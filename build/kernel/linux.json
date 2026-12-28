@@ -1,0 +1,126 @@
+{
+  "linux": {
+    "version": "7.3.11",
+    "commit": "5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f",
+    "url": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz",
+    "sha256": "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
+    "license": "GPL-2.0-only WITH Linux-syscall-note (UAPI exception)"
+  },
+  "pin_controller": {
+    "url": "https://raw.githubusercontent.com/MiCode/Xiaomi_Kernel_OpenSource/345999da0be9cd37afdf87b15449d30b585a7091/drivers/pinctrl/qcom/pinctrl-khaje.c",
+    "sha256": "b5e2f369e5c8e5412575cee2a53c33c9e239d2d057361a02ebc649e20bb1e4a4",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/pinctrl/qcom/pinctrl-khaje.c": "8b21cb507575a9ee3d07040feecf1c2865c1197235131accf07aac757119dd60",
+      "drivers/pinctrl/qcom/Kconfig.msm": "a66660c3a92e4c85dabb4abdbcf8c2b25aa43cb812023fc6b42f4dc098fcec82",
+      "drivers/pinctrl/qcom/Makefile": "7d528044a19d437444502ae3a8f12b0b0fbba923b6605b0f733a1b444847d240"
+    }
+  },
+  "qup_clocks": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "drivers/clk/qcom/gcc-khaje.c": "9bed2fe25abd1e7d2af44256e6fd3f8d4c547b865ebffb9a2d4076b72a557cfd",
+      "include/dt-bindings/clock/qcom,gcc-khaje.h": "a91f06e102c51e76c8ce01a1b38f43049545f6863248cf13883d4dacbec251bb"
+    },
+    "patched_sha256": {
+      "drivers/clk/qcom/Kconfig": "ad06d42c916794de227905835a06b676eb94655e4f98ee9a9d39bd33c3ddd56a",
+      "drivers/clk/qcom/Makefile": "bacea56d9073cc1b73cf2fc41a57c399b01f8ad9400dc6d345a560ca5a6776c9"
+    }
+  },
+  "fuel_gauge": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091/drivers/power/supply/nopmi",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "sm5602_fg.c": "1d1c0b23c5161639cdbcc5645303b891a076b80aa4df3c6434bd604d85a7f0f1",
+      "sm5602_fg.h": "d5d359335ec2a48ff56f05fec06c6210ca8f39c3e34d1e9ec009cd189f673466"
+    },
+    "patched_sha256": {
+      "drivers/power/supply/Kconfig": "8ce5ae343e3214a7f6ad25a1a8a80f3e842ddea3da8047ace1cff35d6d718f34",
+      "drivers/power/supply/Makefile": "cd21f95949e392cf53a38eb29d421876b7bf15e0c9f531159b49620c8fa3d7e3"
+    }
+  },
+  "board_probe": {
+    "source": "topaz.dts",
+    "dtb_sha256": "b886293a98f0ef86ea4b9e2bf687bd777469705aff43b21bb22d6e2a08e7a6cc",
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "reference_sha256": {
+      "topaz-sm5602-khaje-idp-nopmi-overlay.dts": "c6983305607a3d3a940677dd6d97852818c0831b3584156f5f9b57993c4f6d5d",
+      "topaz-sm5602.dtsi": "f86b31c7048a796c7abf64661c5aae646dae4cc2d14c3cbca58222c018cb0730",
+      "bengal-qupv3.dtsi": "667ba9401b489b28bee42cc979bb5d96f116a8155c710aa5c565ca896948bc6c",
+      "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
+      "display/display/touchscreen_m7.dtsi": "b2231c4827952e92807367b29f7cde6bacd512a77e9f39103cecdd46671a4557",
+      "display/display/topaz-sde-display-idp-nopmi-overlay.dts": "d6d33187cbb20359a0417e347900af424ffe71864f8de0d735a6df88e270a70a"
+    },
+    "mpm_source": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091/drivers/irqchip/qcom-mpm.c",
+    "mpm_sha256": "4a70c79189255a3fb893c78e27264a6fa11be95b3e62e65a9b4cc0397c41cad1"
+  },
+  "objects": {
+    "virt": {
+      "SERIAL_AMBA_PL011": "drivers/tty/serial/amba-pl011.o",
+      "VIRTIO_MMIO": "drivers/virtio/virtio_mmio.o",
+      "VIRTIO_INPUT": "drivers/virtio/virtio_input.o",
+      "INPUT_EVDEV": "drivers/input/evdev.o",
+      "VIRTIO_BLK": "drivers/block/virtio_blk.o",
+      "DRM_VIRTIO_GPU": "drivers/gpu/drm/virtio/virtgpu_drv.o",
+      "RTC_DRV_PL031": "drivers/rtc/rtc-pl031.o",
+      "VIRTIO_NET": "drivers/net/virtio_net.o",
+      "VETH": "drivers/net/veth.o",
+      "ZRAM": "drivers/block/zram/zram_drv.o",
+      "ANDROID_BINDER_IPC": "drivers/android/binder.o",
+      "ANDROID_BINDERFS": "drivers/android/binderfs.o"
+    },
+    "topaz": {
+      "PINCTRL_KHAJE": "drivers/pinctrl/qcom/pinctrl-khaje.o",
+      "BATTERY_SM5602": "drivers/power/supply/sm5602_battery.o",
+      "CHARGER_BQ25890": "drivers/power/supply/bq25890_charger.o",
+      "PINCTRL_MSM": "drivers/pinctrl/qcom/pinctrl-msm.o",
+      "COMMON_CLK_QCOM": "drivers/clk/qcom/common.o",
+      "SM_GCC_6225": "drivers/clk/qcom/gcc-khaje.o",
+      "QCOM_GPI_DMA": "drivers/dma/qcom/gpi.o",
+      "ARM_SMMU": "drivers/iommu/arm/arm-smmu/arm-smmu.o",
+      "ARM_QCOM_CPUFREQ_HW": "drivers/cpufreq/qcom-cpufreq-hw.o",
+      "QCOM_SOCINFO": "drivers/soc/qcom/socinfo.o",
+      "QCOM_SMEM": "drivers/soc/qcom/smem.o",
+      "SPMI_MSM_PMIC_ARB": "drivers/spmi/spmi-pmic-arb.o",
+      "MFD_SPMI_PMIC": "drivers/mfd/qcom-spmi-pmic.o",
+      "PINCTRL_QCOM_SPMI_PMIC": "drivers/pinctrl/qcom/pinctrl-spmi-gpio.o",
+      "POWER_RESET_QCOM_PON": "drivers/power/reset/qcom-pon.o",
+      "KEYBOARD_GPIO": "drivers/input/keyboard/gpio_keys.o",
+      "REGULATOR_FIXED_VOLTAGE": "drivers/regulator/fixed.o",
+      "REGULATOR_QCOM_SMD_RPM": "drivers/regulator/qcom_smd-regulator.o",
+      "INPUT_PM8941_PWRKEY": "drivers/input/misc/pm8941-pwrkey.o",
+      "RTC_DRV_PM8XXX": "drivers/rtc/rtc-pm8xxx.o",
+      "SERIAL_QCOM_GENI": "drivers/tty/serial/qcom_geni_serial.o",
+      "QCOM_GENI_SE": "drivers/soc/qcom/qcom-geni-se.o",
+      "I2C_QCOM_GENI": "drivers/i2c/busses/i2c-qcom-geni.o",
+      "SPI_QCOM_GENI": "drivers/spi/spi-geni-qcom.o",
+      "SCSI_UFS_QCOM": "drivers/ufs/host/ufs-qcom.o",
+      "PHY_QCOM_QMP_UFS": "drivers/phy/qualcomm/phy-qcom-qmp-ufs.o",
+      "MMC_SDHCI_MSM": "drivers/mmc/host/sdhci-msm.o",
+      "QCOM_SPMI_ADC5": "drivers/iio/adc/qcom-spmi-adc5.o",
+      "QCOM_TSENS": "drivers/thermal/qcom/tsens.o",
+      "QCOM_SPMI_TEMP_ALARM": "drivers/thermal/qcom/qcom-spmi-temp-alarm.o",
+      "QCOM_SPMI_ADC_TM5": "drivers/thermal/qcom/qcom-spmi-adc-tm5.o",
+      "USB_DWC3_QCOM": "drivers/usb/dwc3/dwc3-qcom.o",
+      "TYPEC_RT1711H": "drivers/usb/typec/tcpm/tcpci_rt1711h.o",
+      "TYPEC_MUX_FSA4480": "drivers/usb/typec/mux/fsa4480.o",
+      "NFC_ST_NCI": "drivers/nfc/st-nci/core.o",
+      "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o",
+      "DRM_MSM": "drivers/gpu/drm/msm/msm_drv.o",
+      "DRM_SIMPLEDRM": "drivers/gpu/drm/sysfb/simpledrm.o",
+      "DRM_MSM_DSI": "drivers/gpu/drm/msm/dsi/dsi.o",
+      "DRM_MSM_DPU": "drivers/gpu/drm/msm/disp/dpu1/dpu_kms.o",
+      "TOUCHSCREEN_EDT_FT5X06": "drivers/input/touchscreen/edt-ft5x06.o",
+      "QCOM_Q6V5_PAS": "drivers/remoteproc/qcom_q6v5_pas.o",
+      "ATH10K_SNOC": "drivers/net/wireless/ath/ath10k/snoc.o",
+      "BT_QCOMSMD": "drivers/bluetooth/btqcomsmd.o",
+      "BT_HCIUART_QCA": "drivers/bluetooth/hci_qca.o",
+      "VIDEO_QCOM_CAMSS": "drivers/media/platform/qcom/camss/camss.o",
+      "SND_SOC": "sound/soc/soc-core.o",
+      "SOUNDWIRE_QCOM": "drivers/soundwire/qcom.o",
+      "SND_SOC_WCD937X": "sound/soc/codecs/wcd937x.o",
+      "SND_SOC_WCD937X_SDW": "sound/soc/codecs/wcd937x-sdw.o"
+    }
+  }
+}

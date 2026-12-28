@@ -1,0 +1,26 @@
+[
+  {
+    "url": "https://raw.githubusercontent.com/MiCode/Xiaomi_Kernel_OpenSource/345999da0be9cd37afdf87b15449d30b585a7091/arch/arm64/configs/gki_defconfig",
+    "sha256": "3801890227b5d2455165ebb95cfcb8675179d41202b1f4d688a5fde27c5589fc"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/TapasKitchen/kernel_common-android13-5.15-lts/00c0734df8e5f973b4ae932ac40cfd80245ac9b0/arch/arm64/configs/gki_defconfig",
+    "sha256": "75066d9afb1a88a597f8e06b7bad04a3aad01fbb8061507a65b7d805e00eb695"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/topnotchfreaks/kernel_msm-5.15/96a892bd69e2e7ce39334494fd1e38de090f3eb8/arch/arm64/configs/gki_defconfig",
+    "sha256": "a390748f674a4b9087331ab49f893973e80400710756a879e6000147bdd3e0f0"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/topnotchfreaks/kernel_msm-5.15/3e3ac8d65805a402115fc0055591eab26eb04d9d/arch/arm64/configs/gki_defconfig",
+    "sha256": "a390748f674a4b9087331ab49f893973e80400710756a879e6000147bdd3e0f0"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/topnotchfreaks/kernel_msm-5.15/f28543db2d1e64fe65f7cd3eb51d4223481b1cb2/arch/arm64/configs/gki_defconfig",
+    "sha256": "4141bcb67417d467209047e436b678c47fe92feb4ae3fbe6469f5c13a187ec22"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/topnotchfreaks/kernel_msm-5.15/ed9d1d06326b3fe7b44c973fe478771afc4183f8/arch/arm64/configs/gki_defconfig",
+    "sha256": "91c934633f51b20a5223ae25390164959bf09d6c2c61b49a204c92dd52442d65"
+  }
+]

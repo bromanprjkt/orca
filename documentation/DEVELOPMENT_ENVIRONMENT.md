@@ -1,0 +1,35 @@
+# Lingkungan pengembangan
+
+Jalankan perintah dari akar repositori sebagai pengguna biasa pada Linux x86_64. Target program ORCA adalah ARM64. Pengujian unit dan perakitan rootfs tidak memerlukan ponsel.
+
+## Pilih alat sesuai pekerjaan
+
+| Pekerjaan | Dependensi |
+|---|---|
+| Validasi dasar | Git, Python 3.12 atau lebih baru, OpenSSL 3, GNU readelf dan shell POSIX. Gunakan [actionlint 1.7.12](https://github.com/rhysd/actionlint/tree/914e7df21a07ef503a81201c76d2b11c789d3fca) dan ShellCheck untuk lint tambahan. |
+| Rootfs | Akses HTTPS atau cache paket yang cocok dengan [manifes Alpine](../build/rootfs/alpine.json). Perakit memverifikasi apk statis dan QEMU user sebelum digunakan. |
+| Kompilasi silang | Clang dan LLD sesuai [manifes toolchain](../build/toolchain/arm64-musl.json). CI memakai 18.1.3, klien ARM64 lokal memakai 23.1.7. |
+| Shell native | Kompilator C++17, make, qmake6, qmllint, Qt 6.12.1 dengan Quick Controls, Test, SVG dan dukungan Wayland. Uji Wayland memakai Weston 16.0.93. |
+| Shell ARM64 | GNU tar, bubblewrap, Weston dan alat `moc` serta `rcc` di `/usr/lib/qt6` dengan hash sesuai [manifes Qt](../build/qt/alpine.json). |
+| QEMU grafis | bsdtar, pustaka GTK dan sesi desktop. Perakit menyiapkan executable dari paket host yang dikunci di `build/qt/`. |
+| Pembandingan Topaz | Git, bubblewrap, GCC, make, flex, bison dan LLVM sesuai manifes. ADB hanya diperlukan untuk inventaris perangkat yang diizinkan. |
+
+Pemeriksa membandingkan hash executable yang dikunci. Dua paket dengan nomor versi sama dapat menghasilkan byte berbeda. Tinjau revisi dan asal paket jika pemeriksaan gagal.
+
+## Direktori kerja
+
+Gunakan sistem berkas Linux yang mendukung izin Unix, symlink dan eksekusi program untuk direktori sementara. Arahkan `TMPDIR` ke volume dengan ruang cukup saat merakit Qt. Simpan rootfs sebagai tar agar metadata tetap utuh saat dipindahkan.
+
+```sh
+python3 -B -m unittest discover -s tests/unit
+actionlint .github/workflows/*.yml
+shellcheck tests/boot/*.sh system/hardware/inventory.sh
+```
+
+Direktori `out/` menampung keluaran lokal. Setiap contoh build memakai direktori tujuan baru. Untuk memeriksa hasil yang sudah tersedia, gunakan perintah verifikasi pada [panduan build](BUILD.md). Paket grafis memerlukan build klien ARM64 yang sudah lulus uji terhadap rootfs yang sama.
+
+## Eksekusi CI
+
+Jalankan build kernel penuh di runner standar melalui [workflow kernel](../.github/workflows/build-kernel.yml). Periksa izin dan kuota sebelum memulai pekerjaan berat. Gunakan batas waktu dan retensi dari workflow. Pisahkan uji ringan dari build yang mengunduh toolchain, komponen kernel atau dependensi grafis.
+
+Catat nama workflow, arsitektur target, revisi, status akhir, nama artefak, checksum, hasil validasi dan masalah yang diketahui. Jika menggunakan cache, pisahkan isinya menurut arsitektur, revisi, toolchain dan hash manifes. Pastikan build bersih tetap berjalan tanpa cache.

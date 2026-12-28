@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include "khaje.dtsi"
+#include "pm6125.dtsi"
+
+/* Compile test only. The physical memory map and carveouts are unknown. */
+/ {
+	model = "ORCA Topaz NFC development board";
+	compatible = "qcom,khaje-idp", "qcom,khaje";
+	/* soc0 reports Khaje 518 revision 1.0. Board/PMIC cells are reference values. */
+	qcom,msm-id = <518 0x10000>;
+	qcom,board-id = <0x30022 0>;
+	qcom,pmic-id = <0x2d 0 0 0>;
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&volume_up_default>;
+
+		key-volume-up {
+			label = "Volume Up";
+			gpios = <&pm6125_gpios 5 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEUP>;
+			debounce-interval = <15>;
+		};
+	};
+};
+
+&i2c1 {
+	fuel-gauge@71 {
+		compatible = "sm,sm5602";
+		reg = <0x71>;
+		status = "disabled";
+	};
+};
+
+&i2c2 {
+	/* Raw axes are ten times the panel resolution. Exact FTS IC is unknown. */
+	touchscreen@38 {
+		compatible = "focaltech,fts";
+		reg = <0x38>;
+		interrupts-extended = <&tlmm 80 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 86 GPIO_ACTIVE_LOW>;
+		touchscreen-size-x = <10800>;
+		touchscreen-size-y = <24000>;
+		status = "disabled";
+	};
+};
+
+&i2c4 {
+	clock-frequency = <400000>;
+
+	/* Keep the vendor identity until the NCI variant and IRQ type are known. */
+	nfc@8 {
+		compatible = "st,st21nfc";
+		reg = <0x08>;
+		status = "disabled";
+	};
+};
+
+&pm6125_gpios {
+	volume_up_default: volume-up-state {
+		pins = "gpio5";
+		function = "normal";
+		input-enable;
+		bias-pull-up;
+		power-source = <0>;
+	};
+};
+
+&pon_pwrkey {
+	status = "okay";
+};
+
+&pon_resin {
+	linux,code = <KEY_VOLUMEDOWN>;
+	status = "okay";
+};

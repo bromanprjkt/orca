@@ -1,0 +1,5 @@
+# Local build, validation and test artifacts
+/out/
+/hasil-build-actions/*.zip
+__pycache__/
+*.py[cod]

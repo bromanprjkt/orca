@@ -1,0 +1,68 @@
+# Rantai boot
+
+Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` hanya menguji kompilasi objek kernel dan device tree. Boot fisik berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. [Hasil integrasi](INTEGRATION.md) mencatat kernel dan hash yang sudah diuji.
+
+## Boot virtual ARM64
+
+[Pengujian layanan](../tests/boot/virt_services.py) menyusun initramfs [newc](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) dari [rootfs tervalidasi](BUILD.md#rootfs-alpine). QEMU memuat Image `7.3.11-orca` dengan konsol serial. BusyBox menjalankan PID 1 dan memanggil OpenRC. Satu proses QEMU menjalankan dua siklus boot dengan keadaan awal bersih.
+
+1. Periksa runlevel `default`, layanan, inventaris paket, perangkat virtio dan loopback. Pastikan tidak ada penanda sesi sebelumnya di `/run`.
+2. Hentikan layanan hostname, uji penolakan nama 65 karakter lalu pulihkan `orca`. Periksa kembali layanan dan jaringan.
+3. Uji UDP melalui hub terisolasi, Binder pada namespace privat dan pembatasan memori dengan zRAM. Catat sampel swap tiap siklus.
+4. Minta reboot pada siklus pertama dan shutdown pada siklus kedua. [Pemeriksa](../scripts/validation/check_services.py) memvalidasi urutan log, rilis, hash dan hasil tiap langkah.
+
+[Pratinjau grafis](QEMU.md) menambahkan Qt melalui SquashFS baca saja. Uji grafis dan uji layanan memakai paket initramfs berbeda. Keduanya bekerja di RAM. Persistensi data dan perpindahan ke media rootfs fisik masih perlu diuji.
+
+### Pembanding minimal
+
+[Uji boot dasar](../scripts/build/virt_boot.py) memakai [linux-virt Alpine](../tests/boot/virt.json), satu CPU Cortex-A53 dan RAM 192 MiB tanpa jaringan, disk atau tampilan. Alat memeriksa format EFI zboot, magic ARM64 dan hash Image. Batas dua boot adalah 900 detik dan log 1 MB. Jalankan hanya peluncur host. [Skrip guest](../tests/boot/guest-check.sh) khusus untuk initramfs uji.
+
+```sh
+python3 -B scripts/build/virt_boot.py out/rootfs out/virt-cycle
+python3 -B scripts/validation/check_build.py out/rootfs --virt out/virt-cycle
+```
+
+Opsi `--kernel-apk PATH` dan `--qemu PATH` menerima berkas lokal yang cocok dengan manifes. Uji dua siklus pada 27 Desember 2026 menghasilkan SHA-256 initramfs `7a53552ece3208a173887c88ff6624eb3b6e5084faefef99920f47838dfdd9dc`.
+
+## Format boot Topaz
+
+[Resep Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/build.config.msm.topaz) menetapkan header v4, halaman 4096 byte, `init_boot`, overlay DT, `vendor_dlkm` dan `system_dlkm`. [BoardConfig](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/BoardConfig.mk), [konfigurasi produk](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/device.mk) dan [fstab](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/rootdir/etc/fstab.qcom) komunitas menyebut ARM64, API awal 33, Virtual A/B, partisi dinamis, LZ4, `slotselect` dan AVB. Tabel memuat batas build referensi. Kapasitas fisik unit belum diukur.
+
+| Komponen | Batas build | Fungsi yang perlu dicocokkan |
+|---|---:|---|
+| `boot` | 128 MiB | Kernel dan [versi header](https://source.android.com/docs/core/architecture/bootloader/boot-image-header). |
+| `init_boot` | 8 MiB | [Ramdisk generik](https://source.android.com/docs/core/architecture/partitions/generic-boot) pada skema perangkat Android 13. |
+| `vendor_boot` | 96 MiB | [DTB, ramdisk vendor, tabel fragmen dan bootconfig](https://source.android.com/docs/core/architecture/partitions/vendor-boot-partitions) pada format v4. |
+| `dtbo` | 24 MiB | Overlay sesuai board, SKU dan urutan penerapan. |
+| `recovery` | 100 MiB | Konfigurasi referensi mengecualikan kernel. Pemulihan dapat bergantung pada komponen boot lain. |
+| `vbmeta`, `vbmeta_system` | Belum diketahui | Rantai verifikasi dan perlindungan rollback. |
+| `super` | 7.168 MiB | [Partisi dinamis](https://source.android.com/docs/core/ota/dynamic_partitions/implement) untuk `odm`, `product`, `system`, `system_dlkm`, `system_ext`, `vendor` dan `vendor_dlkm`. |
+| `metadata`, `userdata`, `persist`, `misc` | Belum diketahui | Enkripsi, data pengguna, kalibrasi dan status boot. |
+| `modem`, `dsp`, `bluetooth` | Belum diketahui | Pemilihan slot dan penyediaan firmware. |
+
+Tiga resep memberi nilai berbeda untuk `super`. Resep kernel Xiaomi memuat `SUPER_IMAGE_SIZE=0x10000000` atau 256 MiB. [Konfigurasi topnotchfreaks](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/BoardConfig.mk) menyebut 6.144 MiB dan Xiaomi Topaz Dev 7.168 MiB. Periksa konteks build, metadata tata letak dan [status snapshot](https://source.android.com/docs/core/ota/virtual_ab) untuk versi unit yang tepat. Nilai tabel ini tidak boleh digunakan sebagai dasar operasi partisi.
+
+## Identifikasi device tree
+
+[Makefile Qualcomm](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/Makefile) pada revisi `c262319f01ff` memuat overlay [Topaz](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/topaz-khaje-idp-nopmi-overlay.dts) dan [Tapas](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/tapas-khaje-idp-nopmi-overlay.dts). Keduanya memakai ID SoC `586 0x10000`, board `0x30022 0`, PMIC `0x2d 0 0 0` dan daftar `compatible` yang sama. [DTSI Topaz](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/topaz-khaje-idp-nopmi.dtsi) menambahkan `st,st21nfc` di `0x08`. Node ini tidak terdapat di [DTSI Tapas](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/tapas-khaje-idp-nopmi.dtsi).
+
+[Referensi Khaje](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/khaje.dtsi) juga memakai ID 586. [Pemetaan MiCode](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/drivers/soc/qcom/socinfo.c) mengaitkan 586 dengan `KHAJEIOT` dan 518 dengan `KHAJE`. [Unit Android](HARDWARE.md) melaporkan 518 revisi 1.0. [Pasangan overlay SM5602](TOPAZ.md#overlay-sm5602) memakai ID 518 dengan board berbeda pada kedua varian. Periksa [metadata tabel DT](https://source.android.com/docs/core/architecture/dto/partitions) dan kecocokan [overlay layar](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/display/display/topaz-khaje-sde-display-idp-nopmi-overlay.dts) sebelum memilih susunan untuk perangkat.
+
+## Referensi kernel dan modul
+
+| Sumber | Temuan dan batas |
+|---|---|
+| [Xiaomi MiCode](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/345999da0be9cd37afdf87b15449d30b585a7091) | [Linux 5.15.41](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/Makefile) dan [fragmen Khaje](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/arch/arm64/configs/vendor/topaz_GKI.config) menjadi acuan awal. Sumber [audio](https://github.com/MiCode/vendor_qcom_opensource_audio-kernel/blob/e7d713af130f28e10e8f58e60b50765fbcea3b7d/Makefile), [kamera](https://github.com/MiCode/vendor_qcom_opensource_camera-kernel/blob/7a9d44aeb19678b5fbe4e4366c8a7004e32c65b1/Makefile) dan [WLAN](https://github.com/MiCode/vendor_qcom_opensource_wlan_qcacld-3.0/blob/f3991203244683ae28fd1758b0e77f991c06a6e3/qcacld-3.0/Makefile) terpisah. [Konfigurasi bersama](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/build.config.msm.common) mengharapkan DT vendor. |
+| [TapasKitchen](https://github.com/TapasKitchen/kernel_common-android13-5.15-lts/tree/00c0734df8e5f973b4ae932ac40cfd80245ac9b0) | Versi [5.15.227](https://github.com/TapasKitchen/kernel_common-android13-5.15-lts/blob/00c0734df8e5f973b4ae932ac40cfd80245ac9b0/Makefile) menggunakan DTB, DTBO dan modul prebuilt. [Pemeriksa KMI](https://github.com/TapasKitchen/kernel_common-android13-5.15-lts/blob/00c0734df8e5f973b4ae932ac40cfd80245ac9b0/tapas/check_kmi.py) membandingkan simbol, CRC dan vermagic. |
+| [topnotchfreaks](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/6cb9b0d656f8b4fa6827f496e6cce7e3317784ac/.github/workflows/main.yml) | Resep memilih [CodeLinaro 5.15.206](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/96a892bd69e2e7ce39334494fd1e38de090f3eb8/Makefile). [Cabang 5.15.194](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/f28543db2d1e64fe65f7cd3eb51d4223481b1cb2/Makefile) memiliki [resep Topaz](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/f28543db2d1e64fe65f7cd3eb51d4223481b1cb2/build.config.msm.topaz) dan [fragmen Khaje](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/f28543db2d1e64fe65f7cd3eb51d4223481b1cb2/arch/arm64/configs/vendor/topaz_GKI.config). Periksa [lisensi builder](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/6cb9b0d656f8b4fa6827f496e6cce7e3317784ac/LICENCE) dan [lisensi kernel](https://github.com/topnotchfreaks/kernel_msm-5.15/blob/f28543db2d1e64fe65f7cd3eb51d4223481b1cb2/COPYING) secara terpisah. |
+| [Konfigurasi perangkat](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/BoardConfig.mk) | Revisi `ef8b7b823abd` menggunakan kernel, DTB, DTBO dan modul prebuilt. Direktori modul `5.15.94` belum membuktikan versi atau kompatibilitas kernel. |
+| [Komponen vendor](https://github.com/topnotchfreaks/vendor_xiaomi_topaz/blob/fde27976aa02c01bd434d7c4aa75bd3520812b99/topaz-vendor.mk) | [Daftar ekstraksi](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/proprietary-files.txt) menyebut `V14.0.8.0.TMGMIXM`. Asal dan izin tiap komponen masih memerlukan pemeriksaan. |
+| [Linux v7.4](https://github.com/torvalds/linux/tree/87b69755cfd30f028f8f8822a7f1ea88036f7d88) | [Daftar DTB](https://github.com/torvalds/linux/blob/87b69755cfd30f028f8f8822a7f1ea88036f7d88/arch/arm64/boot/dts/qcom/Makefile) dan [binding board](https://github.com/torvalds/linux/blob/87b69755cfd30f028f8f8822a7f1ea88036f7d88/Documentation/devicetree/bindings/arm/qcom.yaml) yang ditinjau belum mencantumkan Topaz, Tapas atau SM6225. [Port ORCA](TOPAZ.md) memakai Linux 7.3.11 dengan patch terpisah. |
+
+Periksa [KMI](https://source.android.com/docs/core/architecture/kernel/stable-kmi), konfigurasi efektif, simbol, CRC, tanda tangan, dependensi dan urutan muat untuk satu set kernel dan modul. Bedakan modul [tahap awal](https://github.com/topnotchfreaks/device_xiaomi_topaz-kernel/blob/69659c0b0a518346b27377e5920f5d6bdd30d603/modules/ramdisk/modules.load), [recovery](https://github.com/topnotchfreaks/device_xiaomi_topaz-kernel/blob/69659c0b0a518346b27377e5920f5d6bdd30d603/modules/ramdisk/modules.load.recovery) dan [vendor](https://github.com/topnotchfreaks/device_xiaomi_topaz-kernel/blob/69659c0b0a518346b27377e5920f5d6bdd30d603/modules/vendor/modules.load). Ikuti [panduan pemuatan modul](https://source.android.com/docs/core/architecture/kernel/kernel-module-support) dan [ketentuan distribusi](NOTICE.md). Pastikan pengendali penyimpanan, clock dan pinctrl tersedia sebelum membuka media yang memuat rootfs.
+
+## Batas pengujian fisik
+
+Pada 28 Desember 2026, Android melaporkan slot `_b`, partisi dinamis, Virtual A/B, `dtb_idx=1` dan `dtbo_idx=51`. Properti boot menunjukkan `flash.locked=1`, `vbmeta.device_state=locked` dan `verifiedbootstate=green`. Nilai tersebut berasal dari sistem yang sedang berjalan. Keadaan bootloader, [AVB dan perlindungan rollback](https://source.android.com/docs/security/features/verifiedboot) masih memerlukan verifikasi independen.
+
+Sebelum merencanakan uji fisik, cocokkan DT aktif, peta memori dan area cadangan, format header, lokasi ramdisk, daya, suhu, konsol awal dan jalur [pemulihan](RELEASE.md). Profil Topaz belum menghasilkan image instalasi. Jangan gunakan Image atau initramfs QEMU pada perangkat.

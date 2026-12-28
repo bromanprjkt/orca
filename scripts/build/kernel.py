@@ -1,0 +1,302 @@
+"""Compile ORCA profiles against a pinned Linux release on the manual Ubuntu runner."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zlib
+
+from alpine_sysroot import require
+from arm64_probe import LOCK, ROOT, digest_files, tools
+
+sys.path.insert(0, str(ROOT / "scripts/validation"))
+from kernel_config import parse_config, report
+
+KERNEL = ROOT / "build/kernel"
+PACKAGES = KERNEL / "ubuntu-24.04.json"
+WORKFLOW = ROOT / ".github/workflows/build-kernel.yml"
+SPEC = json.loads((KERNEL / "linux.json").read_text())
+PROFILES = ("virt", "topaz")
+DEVICE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel"
+TREE = DEVICE.parent / "device-tree"
+GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_battery.c")]
+CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
+PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch")}
+SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
+           ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
+           PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch", *GAUGE, *CLOCKS,
+           *(KERNEL / patch for _, patch in PORTS.values()),
+           KERNEL / "common.config", TREE / "khaje.dtsi", TREE / SPEC["board_probe"]["source"],
+           *(KERNEL / (profile + ".config") for profile in PROFILES)]
+
+
+def digest(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def inputs(profile):
+    require(profile in PROFILES, "unknown ORCA kernel profile")
+    return (KERNEL / "common.config").read_text() + (KERNEL / (profile + ".config")).read_text()
+
+
+def check_config(target, profile):
+    expected = parse_config(inputs(profile))
+    actual = parse_config(target.read_text())
+    require(all(expected[k] == "y" for k in SPEC["objects"][profile]), "driver not requested as built-in")
+    expected.update(ARM64="y", ARM_PSCI_FW="y", ARM_GIC="y", SECCOMP="y")
+    missing = {k: actual.get(k, "UNKNOWN") for k, v in expected.items() if actual.get(k) != v}
+    require(not missing, f"Kconfig rejected ORCA settings: {missing}")
+    return report(target.read_bytes())
+
+
+def download(item, path):
+    with urllib.request.urlopen(item["url"], timeout=180) as response, path.open("xb") as out:
+        require(response.url.startswith("https://"), "insecure source redirect")
+        shutil.copyfileobj(response, out, 1024 * 1024)
+    require(digest(path) == item["sha256"], f"checksum mismatch for {path.name}")
+
+
+def apply_pinctrl(src, source):
+    info = SPEC["pin_controller"]
+    require(digest(source) == info["sha256"], "unexpected Khaje pin table")
+    dest = src / "drivers/pinctrl/qcom/pinctrl-khaje.c"
+    with dest.open("xb") as out:
+        out.write(source.read_bytes())
+    subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", KERNEL / "khaje.patch"],
+                   cwd=src, timeout=30, check=True)
+    for name, expected in info["patched_sha256"].items():
+        require(digest(src / name) == expected, f"unexpected patch output for {name}")
+
+
+def apply_ports(src):
+    for name, (files, patch) in PORTS.items():
+        for file in files:
+            with (src / file.relative_to(DEVICE)).open("xb") as target:
+                target.write(file.read_bytes())
+        subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", KERNEL / patch],
+                       cwd=src, timeout=30, check=True)
+        for path, expected in SPEC[name]["patched_sha256"].items():
+            require(digest(src / path) == expected, f"unexpected {name} patch output for {path}")
+
+
+def prepare(work, profile):
+    base = SPEC["linux"]
+    archive = work / "linux.tar.xz"
+    download(base, archive)
+    subprocess.run(["tar", "--no-same-owner", "-xf", archive], cwd=work, check=True, timeout=420)
+    src = work / ("linux-" + base["version"])
+    if profile == "topaz":
+        table = work / "pinctrl-khaje.c"
+        download(SPEC["pin_controller"], table)
+        apply_pinctrl(src, table)
+        apply_ports(src)
+    return src
+
+
+def check_board(src, out, env, log):
+    spec = SPEC["board_probe"]
+    preprocessed, binary = out / "topaz.pp", out / "topaz-probe.dtb"
+    commands = [
+        ["clang", "-E", "-P", "-nostdinc", "-undef", "-D__DTS__", "-x", "assembler-with-cpp",
+         "-I", src / "include", "-I", DEVICE / "include", "-I", src / "arch/arm64/boot/dts/qcom",
+         TREE / spec["source"], "-o", preprocessed],
+        [out / "scripts/dtc/dtc", "-@", "-I", "dts", "-O", "dtb", "-o", binary, preprocessed],
+    ]
+    for command in commands:
+        print(*command, file=log, flush=True)
+        proc = subprocess.run(command, env=env, capture_output=True, timeout=60, text=True)
+        print(proc.stdout, proc.stderr, file=log, flush=True)
+        require(proc.returncode == 0 and not proc.stderr.strip(), "Topaz DT diagnostics, see build.log")
+    require(digest(binary) == spec["dtb_sha256"], "unexpected compiled Topaz tree")
+    return spec
+
+
+def toolchain(work):
+    profile = json.loads(LOCK.read_text())["profiles"]["ubuntu-24.04"]
+    clang, linker, versions = tools(profile, work)
+    prefix = work / "packages"
+    for name, pkg in json.loads(PACKAGES.read_text()).items():
+        path = work / (name + ".deb")
+        with urllib.request.urlopen(pkg["url"], timeout=120) as response, path.open("xb") as file:
+            require(response.url.startswith("https://"), "insecure package redirect")
+            file.write(response.read(32 * 1024 * 1024))
+        require(digest(path) == pkg["sha256"], f"bad Ubuntu package {name}")
+        subprocess.run(["dpkg-deb", "-x", path, prefix], check=True)
+    binaries = prefix / "usr/lib/llvm-18/bin"
+    for name, source in (("clang", clang), ("clang++", clang), ("ld.lld", linker)):
+        (binaries / name).symlink_to(source)
+    env = {"PATH": f"{binaries}:{prefix}/usr/bin:/usr/bin:/bin", "HOME": str(work), "LC_ALL": "C",
+           "KBUILD_BUILD_USER": "orca", "KBUILD_BUILD_HOST": "actions", "KBUILD_BUILD_VERSION": "1"}
+    for tool in ("bc", "patch", "make", "gcc", "flex", "bison", "llvm-nm", "llvm-objcopy", "llvm-dis",
+                 "llvm-ar", "llvm-strip", "llvm-readelf", "llvm-objdump", "llvm-link", "openssl"):
+        flag = "version" if tool == "openssl" else "--version"
+        versions[tool] = subprocess.check_output([tool, flag], env=env, text=True).splitlines()[0]
+    return env, versions
+
+
+def check_object(path, env):
+    # Kbuild may emit ThinLTO bitcode until the final link.
+    with path.open("rb") as file:
+        header = file.read(20)
+    if header.startswith(b"BC\xc0\xde"):
+        ir = subprocess.check_output(["llvm-dis", path, "-o", "-"], env=env, timeout=60)
+        require(b'target triple = "aarch64-' in ir, f"wrong bitcode target in {path}")
+    else:
+        check_elf(header, (1,))
+    symbols = subprocess.check_output(["llvm-nm", "--defined-only", path], env=env, timeout=60)
+    require(symbols.strip(), f"empty object {path}")
+    if path.name == "sm5602_battery.o":
+        refs = subprocess.check_output(["llvm-nm", "--undefined-only", path], env=env, timeout=60)
+        bus = {line.split()[-1] for line in refs.splitlines() if b"i2c_" in line}
+        require(bus == {b"i2c_del_driver", b"i2c_register_driver", b"i2c_smbus_read_word_data"},
+                "unexpected SM5602 bus operations")
+    return digest(path)
+
+
+def check_elf(header, kinds):
+    require(header[:6] == b"\x7fELF\x02\x01" and int.from_bytes(header[16:18], "little") in kinds
+            and header[18:20] == b"\xb7\0", "expected a little-endian AArch64 ELF")
+
+
+def check_image(out):
+    with (out / "vmlinux").open("rb") as file:
+        # A relocatable ARM64 kernel uses ET_DYN. A fixed-address kernel uses ET_EXEC.
+        check_elf(file.read(20), (2, 3))
+    return image_info(out / "arch/arm64/boot/Image", (out / ".config").read_bytes())
+
+
+def image_info(image, config):
+    require(1024 * 1024 < image.stat().st_size <= 128 * 1024**2, "invalid kernel image size")
+    data = image.read_bytes()
+    require(data[56:60] == b"ARMd" and not data[24] & 1, "expected little-endian ARM64 Image")
+    # Check the config that Kbuild actually linked into the raw Image.
+    start = data.find(b"IKCFG_ST\x1f\x8b\x08")
+    end = data.find(b"IKCFG_ED", start + 8)
+    require(0 <= start < end and len(config) <= 2_000_000, "missing kernel config")
+    inflater = zlib.decompressobj(31)
+    try:
+        embedded = inflater.decompress(data[start + 8:end], len(config) + 1)
+    except zlib.error as exc:
+        raise ValueError("corrupt embedded config") from exc
+    require(inflater.eof and not inflater.unused_data and embedded == config, "Image/config mismatch")
+    release = SPEC["linux"]["version"] + "-orca"
+    require(b"Linux version " + release.encode() + b" " in data, "wrong release in Image")
+    return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
+def checksums(directory):
+    return "".join(f"{digest(path)}  {path.name}\n" for path in sorted(directory.iterdir())
+                   if path.name != "SHA256SUMS")
+
+
+def verify(directory, profile, image):
+    require(profile in PROFILES and (not image or profile == "virt"), "unsupported kernel artifact")
+    names = {"build.log", "kernel.config", "manifest.json", "SHA256SUMS"}
+    if image:
+        names.add("Image")
+    require({p.name for p in directory.iterdir()} == names, "wrong kernel file set")
+    for p in directory.iterdir():
+        limit = 128 * 1024**2 if p.name in ("Image", "build.log") else 2_000_000
+        require(p.is_file() and not p.is_symlink() and 0 < p.stat().st_size <= limit, "unsafe kernel artifact")
+    require(checksums(directory) == (directory / "SHA256SUMS").read_text(), "kernel checksum mismatch")
+    info = json.loads((directory / "manifest.json").read_text())
+    revision = info["revision"]
+    require(re.fullmatch("[0-9a-f]{40}", revision) and
+            re.fullmatch(rf"kernel-{revision[:12]}-[0-9]+-[0-9]+", info["build_id"]), "wrong kernel build ID")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        require(revision == os.environ["GITHUB_SHA"] and
+                info["build_id"] == f"kernel-{revision[:12]}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}",
+                "wrong kernel CI run")
+    require(info["project"] == "ORCA" and info["target"] == "aarch64" and info["profile"] == profile and
+            info["kernel"] == SPEC["linux"] and info["release"] == SPEC["linux"]["version"] + "-orca" and
+            info["pin_controller"] == (SPEC["pin_controller"] if profile == "topaz" else None) and
+            all(info[port] == (SPEC[port] if profile == "topaz" else None) for port in PORTS) and
+            info["board_probe"] == (SPEC["board_probe"] if profile == "topaz" else None) and
+            info["source_sha256"] == digest_files(ROOT, SOURCES), "wrong kernel profile or sources")
+    require(info["implementation"] == "IN_PROGRESS" and info["verification"] == "COMPILED" and
+            info["device"] == info["boot"] == "NOT_TESTED",
+            "incorrect compile status")
+    config = directory / "kernel.config"
+    require(info["config"] == check_config(config, profile), "kernel configuration mismatch")
+    require(set(info["objects"]) == set(SPEC["objects"][profile].values()) and
+            all(re.fullmatch("[0-9a-f]{64}", v) for v in info["objects"].values()), "missing driver evidence")
+    pins = json.loads(LOCK.read_text())["profiles"]["ubuntu-24.04"]
+    for name in ("clang", "lld"):
+        require(info["tools"][name]["sha256"] == pins[name + "_sha256"], "wrong toolchain")
+    expected = image_info(directory / "Image", config.read_bytes()) if image else None
+    require(info["image"] == expected, "wrong kernel Image")
+    return info
+
+
+def build(output, image, profile):
+    requested = inputs(profile)
+    targets = list(SPEC["objects"][profile].values())
+    require(not image or profile == "virt", "only QEMU has an image target, Topaz still needs a board port")
+    revision = os.environ.get("GITHUB_SHA", "")
+    require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and re.fullmatch("[0-9a-f]{40}", revision),
+            "run this job manually in GitHub Actions")
+    output.mkdir(parents=True)
+    source = digest_files(ROOT, SOURCES)
+    with tempfile.TemporaryDirectory(prefix="orca-kernel-") as tmp:
+        work = Path(tmp)
+        require(shutil.disk_usage(work).free >= 8 * 1024 ** 3, "need at least 8 GiB of free workspace")
+        env, versions = toolchain(work)
+        src = prepare(work, profile)
+        out = work / "build"
+        out.mkdir()
+        config = out / ".config"
+        fragment = work / "requested.config"
+        fragment.write_text(requested)
+        make = ["make", "-j2", f"O={out}", "ARCH=arm64", "LLVM=1", "LLVM_IAS=1", "HOSTCC=gcc"]
+        with (output / "build.log").open("x") as log:
+            def run(*targets):
+                print("Building", *targets, flush=True)
+                print(*make, *targets, file=log, flush=True)
+                subprocess.run([*make, *targets], cwd=src, env=env, check=True, stdout=log, stderr=subprocess.STDOUT)
+
+            run(f"KCONFIG_ALLCONFIG={fragment}", "alldefconfig")
+            evidence = check_config(config, profile)
+            shutil.copyfile(config, output / "kernel.config")
+            run(*targets)
+            objects = {item: check_object(out / item, env) for item in targets}
+            board = check_board(src, out, env, log) if profile == "topaz" else None
+            if image:
+                run("Image")
+                shutil.copyfile(out / "arch/arm64/boot/Image", output / "Image")
+            release = (out / "include/config/kernel.release").read_text().strip()
+            require(release == SPEC["linux"]["version"] + "-orca", "wrong kernel release")
+            require(digest(config) == evidence["sha256"], "configuration changed during build")
+        result = {"project": "ORCA", "target": "aarch64", "revision": revision, "source_sha256": source,
+                  "build_id": f"kernel-{revision[:12]}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}",
+                  "kernel": SPEC["linux"], "release": release, "profile": profile,
+                  "pin_controller": SPEC["pin_controller"] if profile == "topaz" else None,
+                  **{port: SPEC[port] if profile == "topaz" else None for port in PORTS},
+                  "board_probe": board,
+                  "tools": versions, "config": evidence, "objects": objects,
+                  "image": check_image(out) if image else None, "verification": "COMPILED",
+                  "implementation": "IN_PROGRESS", "boot": "NOT_TESTED", "device": "NOT_TESTED",
+                  "limitations": ["No device boot test", "No verified Topaz DT or power sequence"]}
+        (output / "manifest.json").write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
+        (output / "SHA256SUMS").write_text(checksums(output))
+        verify(output, profile, image)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--target", choices=PROFILES, default="virt", help="ORCA kernel profile")
+    parser.add_argument("--image", action="store_true", help="also compile vmlinux and the raw ARM64 kernel")
+    parser.add_argument("--verify", action="store_true", help="only inspect an extracted artifact")
+    args = parser.parse_args()
+    if args.verify:
+        print(verify(args.output, args.target, args.image)["build_id"], "checks passed")
+    else:
+        build(args.output, args.image, args.target)

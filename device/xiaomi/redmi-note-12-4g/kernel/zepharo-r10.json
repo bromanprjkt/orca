@@ -1,0 +1,9 @@
+{
+  "repository": "topnotchfreaks/kernel_msm-5.15",
+  "commit": "d246c8c17548bb1a2756092cabf34d11eedcde8c",
+  "release": "5.15.216-Zepharo-R10-gd246c8c17548",
+  "reference_sha256": {
+    "Makefile": "b22edd5837bc0ddd7aae9dcae9c4bf185439bebc106b002d918711f65194d191",
+    "arch/arm64/configs/unified_defconfig": "74edde463fb72373fa1b95178ce9a414de6ad9af51ce0edd1879183a96255c3f"
+  }
+}

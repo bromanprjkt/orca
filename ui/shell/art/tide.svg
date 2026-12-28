@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 760" width="390" height="760" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.3" y2="1">
+      <stop stop-color="#051831"/><stop offset=".24" stop-color="#153d81"/>
+      <stop offset=".52" stop-color="#3986d7"/><stop offset=".67" stop-color="#88eeeb"/><stop offset="1" stop-color="#044078"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".97" cy=".04" r=".94">
+      <stop stop-color="#7464dc" stop-opacity=".8"/><stop offset=".65" stop-color="#485bc5" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#266cdb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" y1=".5" x2="1" y2=".1">
+      <stop stop-color="#56b5fb" stop-opacity="0"/><stop offset=".42" stop-color="#86a7ff"/>
+      <stop offset=".78" stop-color="#b7beff"/><stop offset="1" stop-color="#ffd6ec"/>
+    </linearGradient>
+    <linearGradient id="swell" x1=".25" y1=".88" x2=".72" y2=".15">
+      <stop stop-color="#145dbe"/><stop offset=".38" stop-color="#26b5eb"/>
+      <stop offset=".82" stop-color="#9dfefa"/><stop offset="1" stop-color="#fcfeff"/>
+    </linearGradient>
+    <linearGradient id="surf" x1=".38" y1=".1" x2=".45" y2=".85">
+      <stop stop-color="#26c8d1"/><stop offset=".35" stop-color="#087cca"/>
+      <stop offset=".65" stop-color="#08469a"/><stop offset="1" stop-color="#021a4b"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1=".88" x2="1" y2=".13">
+      <stop stop-color="#00357e"/><stop offset=".56" stop-color="#1461cf"/>
+      <stop offset=".83" stop-color="#7d8cf7"/><stop offset="1" stop-color="#dbddff"/>
+    </linearGradient>
+    <linearGradient id="reef" x1=".8" y1=".16" x2=".18" y2=".55">
+      <stop stop-color="#2e70de"/><stop offset=".4" stop-color="#0e2c7f"/>
+      <stop offset=".8" stop-color="#06215a"/><stop offset="1" stop-color="#09183f"/>
+    </linearGradient>
+    <radialGradient id="sea" cx="1.1" cy=".1" r=".99">
+      <stop stop-color="#12d2d4"/><stop offset=".42" stop-color="#02669f"/>
+      <stop offset=".88" stop-color="#052753"/><stop offset="1" stop-color="#051538"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1=".8" x2="1" y2=".2">
+      <stop stop-color="#48cacf" stop-opacity="0"/><stop offset=".48" stop-color="#b4ffff"/>
+      <stop offset=".75" stop-color="#fff"/><stop offset="1" stop-color="#d7c2ff" stop-opacity=".5"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h390v760H0z"/>
+  <path fill="url(#glow)" d="M0 0h390v475H0z"/>
+  <path fill="url(#mist)" opacity=".25" d="M0 360C176 166 287 390 390 132V450H0Z"/>
+  <path fill="url(#mist)" opacity=".68" d="M0 443C93 248 243 377 390 201V537H0Z"/>
+  <path fill="url(#mist)" d="M0 490C137 248 275 400 390 224V501H0Z"/>
+  <path fill="url(#fold)" d="M0 420C130 305 354 404 390 223V635H0Z"/>
+  <path fill="url(#swell)" d="M0 304C98 305 156 474 293 399C345 371 377 305 390 258V680H0Z"/>
+  <path fill="url(#surf)" d="M0 304C97 312 136 472 275 419C343 393 373 328 390 282V680H0Z"/>
+  <path fill="url(#swell)" opacity=".52" d="M0 305C101 313 120 506 265 438C333 406 378 350 390 313C372 413 141 649 0 305Z"/>
+  <path fill="url(#swell)" d="M0 296C114 327 130 531 250 465C166 527 73 286 0 315Z"/>
+  <path fill="url(#rim)" d="M0 292C89 323 156 489 257 422C141 502 94 319 0 292Z"/>
+  <path fill="url(#fold)" d="M0 525C168 467 328 481 390 330V760H0Z"/>
+  <path fill="url(#reef)" d="M0 526C130 493 335 495 390 332V760H0Z"/>
+  <path fill="url(#rim)" d="M0 540C128 484 343 496 390 347C344 505 120 489 0 540Z"/>
+  <path fill="url(#sea)" d="M0 353C112 400 115 574 266 547C337 535 368 487 390 437V760H0Z"/>
+  <path fill="url(#surf)" opacity=".54" d="M0 352C118 411 104 554 251 549C117 573 79 420 0 406Z"/>
+  <path fill="url(#rim)" opacity=".7" d="M0 351C101 389 124 572 262 547C122 575 100 391 0 354Z"/>
+  <path fill="url(#sea)" d="M0 606C118 545 308 626 390 483V760H0Z"/>
+  <path fill="#04102c" opacity=".45" d="M0 631C125 536 300 636 390 504V760H0Z"/>
+</svg>

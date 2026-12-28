@@ -1,0 +1,159 @@
+"""Compile the ORCA client and Qt tests against signed Alpine ARM64 packages on Arch x86_64."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+from alpine_sysroot import require, sha256
+from arm64_probe import LOCK, ROOT, digest_files, tools
+import rootfs
+import shell_host
+
+SPEC = ROOT / "build/qt/alpine.json"
+sys.path.insert(0, str(ROOT / "tests/ui"))
+import arm64_wayland
+
+SOURCES = [SPEC, LOCK, Path(__file__).resolve(), ROOT / "tests/ui/arm64_wayland.py",
+           *rootfs.SOURCES, *shell_host.SOURCES]
+HOST_QT = Path("/usr/lib/qt6")
+MODULES = ("Core", "Gui", "Qml", "Quick", "Test")
+
+
+def acquire(work, base_inputs, packages):
+    base = json.loads(rootfs.LOCK.read_text())
+    spec = json.loads(SPEC.read_text())
+    apk, qemu, runtime = rootfs.acquire(work, base, base_inputs)
+    headers = {}
+    extras = []
+    for name, item in spec["packages"].items():
+        filename = f"{name}-{item['version']}.apk"
+        require(name not in base["packages"] and Path(filename).name == filename, "invalid extra package")
+        require(item["repo"] in ("main", "community") and item["role"] in ("headers", "runtime"), "bad package role")
+        path = (packages or work) / filename
+        if packages is None:
+            url = base["repository"].replace("/main/", f"/{item['repo']}/") + filename
+            with urllib.request.urlopen(url, timeout=180) as response, path.open("xb") as file:
+                require(response.url.startswith("https://"), "insecure APK redirect")
+                shutil.copyfileobj(response, file, 1024 * 1024)
+        with path.open("rb") as file:
+            require(hashlib.file_digest(file, "sha256").hexdigest() == item["sha256"], f"bad APK {name}")
+        extras.append(path)
+        if item["role"] == "headers":
+            headers[name] = path
+        else:
+            runtime.append(path)
+            base["packages"][name] = item
+    subprocess.run([apk, "--no-network", "--keys-dir", work / "aarch64", "verify", *extras],
+                   check=True, timeout=300, stdout=subprocess.DEVNULL)
+    base["world"].extend(spec["world"])
+    rootfs.assemble(work, work / "runtime", base, apk, qemu, runtime)
+    sdk = work / "sdk"
+    sdk.mkdir()
+    for name, path in headers.items():
+        members = ["usr/include/*"]
+        if name == "musl-dev":
+            members.extend(["usr/lib/Scrt1.o", "usr/lib/crti.o", "usr/lib/crtn.o"])
+        subprocess.run(["tar", "--warning=no-unknown-keyword", "-izxf", path, "--no-same-owner",
+                        "--no-same-permissions", "-C", sdk, "--wildcards", *members], check=True, timeout=300)
+    return qemu
+
+
+def compile_shell(work, stage, build_id):
+    spec = json.loads(SPEC.read_text())
+    tc = json.loads(LOCK.read_text())
+    clang, linker, versions = tools(tc["profiles"]["arch"], work)
+    for name, pin in spec["host"].items():
+        require(sha256((HOST_QT / name).read_bytes()) == pin, f"unexpected Qt host tool {name}")
+    qt = shell_host.PROJECT.parent
+    inc = work / "sdk/usr/include"
+    cxx = inc / "c++" / spec["packages"]["libstdc++-dev"]["version"].split("-r")[0]
+    crt = work / "sdk/usr/lib"
+    runtime = work / "runtime"
+    lib = runtime / "usr/lib"
+    env = dict(PATH=os.environ["PATH"], LC_ALL="C", SOURCE_DATE_EPOCH="0", TMPDIR=str(work),
+               LD_LIBRARY_PATH=os.environ.get("LD_LIBRARY_PATH", ""))
+
+    def run(*args):
+        return subprocess.check_output(args, cwd=work, env=env, timeout=240)
+
+    headers = ("Battery.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h")
+    code = b"".join(run(HOST_QT / "moc", "-i", qt / name) for name in headers)
+    code += run(HOST_QT / "rcc", "-name", "shell", shell_host.RESOURCES)
+    (work / "shell_test.moc").write_bytes(run(HOST_QT / "moc", "-i", shell_host.TEST))
+    resource = Path(run(clang, "--print-resource-dir").decode().strip())
+    include = [cxx, cxx / "aarch64-alpine-linux-musl", cxx / "backward", resource / "include", inc, inc / "qt6"]
+    include.extend(inc / "qt6" / ("Qt" + mod) for mod in MODULES)
+    flags = [arg for directory in include for arg in ("-isystem", directory)]
+    for name, entry in (("orca-shell", qt / "main.cpp"), ("orca-shell-test", shell_host.TEST)):
+        # Compile the resource and meta-object definitions with each entry point to limit compiler runs.
+        (work / "unit.cpp").write_bytes(f'#include "{entry.name}"\n'.encode() + code)
+        run(clang, "--no-default-config", "--target=" + tc["target"], "--sysroot=" + str(work / "sdk"),
+            "-nostdinc", "-std=c++17", "-fPIC", "-Os", "-DQT_GUI_LIB", "-DQT_CORE_LIB", "-DQT_NO_DEBUG",
+            "-DORCA_BUILD_ID=" + build_id, "-I", entry.parent, "-I", work, *flags, "-c", "unit.cpp", "-o", "unit.o")
+        program = stage / name
+        modules = MODULES if entry == shell_host.TEST else MODULES[:-1]
+        # Qt Quick is imported from QML. Keep it in DT_NEEDED even without a C++ reference.
+        run(linker, "-m", "aarch64elf", "-pie", "-z", "relro", "-z", "now",
+            "--dynamic-linker=/lib/ld-musl-aarch64.so.1", "-o", program, crt / "Scrt1.o", crt / "crti.o", "unit.o",
+            *(lib / f"libQt6{mod}.so.6" for mod in reversed(modules)), lib / "libstdc++.so.6", lib / "libgcc_s.so.1",
+            runtime / "lib/libc.musl-aarch64.so.1", crt / "crtn.o")
+        elf = run("readelf", "-hldW", program).decode()
+        require(re.search(r"Machine:\s+AArch64", elf) and "/lib/ld-musl-aarch64.so.1]" in elf
+                and "[libQt6Quick.so.6]" in elf and "[libc.musl-aarch64.so.1]" in elf
+                and not re.search(r"RPATH|RUNPATH|libc\.so\.6", elf), f"wrong ABI for {name}")
+        (stage / (name + ".elf.txt")).write_text(elf)
+    return versions
+
+
+def build(output, base_inputs, packages, test_rootfs, compositor):
+    require(os.geteuid() != 0 and not output.exists(), "run unprivileged with a new output directory")
+    source = digest_files(ROOT, SOURCES)
+    with tempfile.TemporaryDirectory(prefix="orca-qt-") as tmp:
+        work = Path(tmp)
+        stage = work / "artifact"
+        stage.mkdir()
+        acquire(work, base_inputs, packages)
+        build_id = "qt-arm64-" + source[:12]
+        versions = compile_shell(work, stage, build_id)
+        spec = json.loads(SPEC.read_text())
+        (stage / "build.log").write_text(f"Qt {spec['qt_version']} for aarch64-linux-musl\n"
+                                         + json.dumps(versions, indent=2) + "\n")
+        tests = None
+        if test_rootfs:
+            try:
+                tests = arm64_wayland.test(work, stage, test_rootfs, compositor, spec)
+            except Exception:
+                for name in ("weston.log", "test.log"):
+                    if (stage / name).is_file():
+                        print((stage / name).read_text(errors="replace")[-2400:], file=sys.stderr)
+                raise
+        require(source == digest_files(ROOT, SOURCES), "sources changed during build")
+        result = dict(project="ORCA", target="aarch64-linux-musl", source_sha256=source, tools=versions,
+                      qt=spec["qt_version"], build_id=build_id, tests=tests,
+                      revision=os.environ.get("GITHUB_SHA"), implementation="IN_PROGRESS",
+                      verification="EMULATOR_TESTED" if tests else "COMPILED", device="NOT_TESTED")
+        (stage / "manifest.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        sums = [f"{sha256(f.read_bytes())}  {f.name}\n" for f in sorted(stage.iterdir())]
+        (stage / "SHA256SUMS").write_text("".join(sums))
+        shutil.copytree(stage, output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--base-inputs", type=Path, help="offline inputs for the 22-package base and host tools")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--packages", type=Path, help="directory with the additional signed Alpine APKs")
+    inputs.add_argument("--fetch", action="store_true", help="download additional APKs from Alpine")
+    parser.add_argument("--test-rootfs", type=Path, help="run ARM64 Qt tests with this base inventory")
+    parser.add_argument("--compositor", choices=("host", "alpine", "alpine-noop"), default="host")
+    args = parser.parse_args()
+    build(args.output, args.base_inputs, args.packages, args.test_rootfs, args.compositor)

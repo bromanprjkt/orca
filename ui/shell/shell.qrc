@@ -1,0 +1,33 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Main.qml</file>
+        <file>Launcher.qml</file>
+        <file>Sheets.qml</file>
+        <file>Edges.qml</file>
+        <file>SearchKeys.qml</file>
+        <file>AboutPhone.qml</file>
+        <file>BootScreen.qml</file>
+        <file>art/info.svg</file>
+        <file>Preferences.qml</file>
+        <file>Notifications.qml</file>
+        <file>ControlCenter.qml</file>
+        <file>StatusStrip.qml</file>
+        <file>art/bell.svg</file>
+        <file>art/focus.svg</file>
+        <file>art/contrast.svg</file>
+        <file>art/clock.svg</file>
+        <file>art/motion.svg</file>
+        <file>art/layers.svg</file>
+        <file>art/sun.svg</file>
+        <file>art/search.svg</file>
+        <file>art/banner.svg</file>
+        <file>art/hand.svg</file>
+        <file>art/tide.svg</file>
+        <file>art/fin.svg</file>
+        <file>art/sliders.svg</file>
+        <file>art/files.svg</file>
+        <file>art/packages.svg</file>
+        <file>art/settings.svg</file>
+        <file>art/terminal.svg</file>
+    </qresource>
+</RCC>

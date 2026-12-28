@@ -1,0 +1,55 @@
+--- a/drivers/pinctrl/qcom/pinctrl-khaje.c
++++ b/drivers/pinctrl/qcom/pinctrl-khaje.c
+@@ -14,6 +14,2 @@
+-#define FUNCTION(fname)					\
+-	[msm_mux_##fname] = {				\
+-		.name = #fname,				\
+-		.groups = fname##_groups,		\
+-		.ngroups = ARRAY_SIZE(fname##_groups),	\
+-	}
++/* The upstream core has no per-bank wake_reg. Only describe MPM routing. */
++#define FUNCTION MSM_PIN_FUNCTION
+@@ -28,4 +24,3 @@
+-		.name = "gpio" #id,			\
+-		.pins = gpio##id##_pins,		\
+-		.npins = (unsigned int)ARRAY_SIZE(gpio##id##_pins),	\
+-		.funcs = (int[]){			\
++		.grp = PINCTRL_PINGROUP("gpio" #id, gpio##id##_pins, \
++					 ARRAY_SIZE(gpio##id##_pins)), \
++		.funcs = (unsigned int[]){			\
+@@ -65,2 +59,0 @@
+-		.wake_reg = base + wake_off,	\
+-		.wake_bit = bit,		\
+@@ -71,3 +64,2 @@
+-		.name = #pg_name,			\
+-		.pins = pg_name##_pins,			\
+-		.npins = (unsigned int)ARRAY_SIZE(pg_name##_pins),	\
++		.grp = PINCTRL_PINGROUP(#pg_name, pg_name##_pins, \
++					 ARRAY_SIZE(pg_name##_pins)), \
+@@ -96,3 +88,2 @@
+-		.name = #pg_name,			\
+-		.pins = pg_name##_pins,			\
+-		.npins = (unsigned int)ARRAY_SIZE(pg_name##_pins),	\
++		.grp = PINCTRL_PINGROUP(#pg_name, pg_name##_pins, \
++					 ARRAY_SIZE(pg_name##_pins)), \
+@@ -1126,2 +1117,2 @@
+-static const struct msm_function khaje_functions[] = {
+-	FUNCTION(gpio),
++static const struct pinfunction khaje_functions[] = {
++	MSM_GPIO_PIN_FUNCTION(gpio),
+@@ -1586 +1576,0 @@
+-	.remove = msm_pinctrl_remove,
+--- a/drivers/pinctrl/qcom/Kconfig.msm
++++ b/drivers/pinctrl/qcom/Kconfig.msm
+@@ -146,0 +147,7 @@
++config PINCTRL_KHAJE
++	bool "Qualcomm Khaje TLMM pin controller (ORCA experiment)"
++	depends on ARM64 && ARCH_QCOM
++	help
++	  Build the Khaje pin tables with the upstream MSM core. TLMM wake
++	  registers from the vendor kernel are not supported by this port.
++
+--- a/drivers/pinctrl/qcom/Makefile
++++ b/drivers/pinctrl/qcom/Makefile
+@@ -18,0 +19 @@
++obj-$(CONFIG_PINCTRL_KHAJE)	+= pinctrl-khaje.o

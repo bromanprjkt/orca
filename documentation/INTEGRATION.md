@@ -1,0 +1,62 @@
+# Hasil integrasi ARM64
+
+Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
+
+## GitHub Actions
+
+Kelima eksekusi [workflow](https://github.com/bromanprjkt/orca/actions) lulus pada percobaan pertama. Waktu menggunakan WIB.
+
+| Run | Mulai | Selesai | Hasil |
+|---|---|---|---|
+| `52291793127` | 19:08:55 | 19:09:04 | Validasi workflow, tautan dan uji unit lulus. |
+| `52291902715` | 19:09:36 | 19:09:53 | Rootfs identik pada dua rakitan. Tujuh mutasi ditolak dan siklus apk lulus. |
+| `52291927978` | 19:09:46 | 19:11:06 | Profil `topaz` mengompilasi 50 objek dan satu DTB uji. Job boot dilewati sesuai konfigurasi. |
+| `52291941712` | 19:09:51 | 19:10:07 | Clang dan LLD 18.1.3 menghasilkan dua ELF identik. Verifikasi setelah unduhan lulus. |
+| `52295300961` | 19:30:13 | 19:42:56 | Profil `virt` mengompilasi 12 objek uji dan Image `7.3.11-orca`. Dua boot, reboot dan shutdown lulus. |
+
+### Hasil build
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `orca-arm64-musl` | 6.944 | `df5be9145bcd1ae7067e5517f56b46bd2060f398e834bd15a6a3867db9a7bd16` |
+| `orca-aarch64.tar` | 13.957.120 | `6c7d7dd79b71d159ba15773378221fb9dcb57616af1d77a01b24f41de44881b1` |
+| `Image` | 10.445.312 | `101da5b3db9257085859df6656330f91095338600161506766414024d9605415` |
+
+QEMU user 11.1.4 menjalankan ELF hasil unduhan dengan loader musl dari rootfs. Program mencetak `ORCA ARM64 musl probe` dan keluar dengan kode 0. Manifes CI mencatat `runtime=NOT_TESTED` karena eksekusi berlangsung terpisah setelah build.
+
+### Arsip GitHub
+
+Ukuran dan SHA-256 ZIP cocok dengan [metadata artefak](https://api.github.com/repos/bromanprjkt/orca/actions/artifacts). Verifikasi berkas internal menggunakan manifes dan `SHA256SUMS`. Workflow rootfs menyimpan hasil pemeriksaan di log job.
+
+| ZIP | Byte | SHA-256 |
+|---|---:|---|
+| `orca-arm64-musl-52291941712-1.zip` | 5.707 | `0db36c940be8144ddd87a6da7e4a6c4cb82456c964679c5fb8293c1b635b51c8` |
+| `orca-kernel-topaz-52291927978-1.zip` | 46.571 | `8220b5ffb96cb60990079e3c83336bc597e309bb248b4aedc72f5059d24f2b40` |
+| `orca-kernel-virt-52295300961-1.zip` | 4.945.340 | `0f5ab8dcbbc797e71ebbc223843fb9eeda7f4db28733bffe3761fadd458d6c49` |
+| `orca-virt-services-52295300961-1.zip` | 5.542 | `82739aa713381d0fc213b221612af3c12197c7b562536c7616c210a34081d709` |
+
+## Layanan di QEMU
+
+QEMU system 11.1.4 menjalankan satu Cortex-A53 virtual dengan RAM 256 MiB. Kedua siklus memulihkan hostname dan loopback melalui OpenRC, mendeteksi framebuffer serta tablet virtio, mengirim UDP dua arah melalui hub terisolasi dan menyelesaikan transaksi Binder pada binderfs privat.
+
+Uji cgroup membatasi memori pada 8 MiB dengan swap zRAM 16 MiB. Pemeriksaan membaca kembali 12 MiB data. Sampel swap mencapai 4.333.568 byte pada boot pertama dan 4.337.664 byte pada boot kedua. Nilai ini hanya menggambarkan beban sintetis tersebut.
+
+## Pemeriksaan komponen
+
+| Lingkup | Hasil |
+|---|---|
+| Validasi dasar | 40 uji unit lulus. actionlint memeriksa empat workflow dan ShellCheck memeriksa skrip boot serta inventaris. |
+| Integritas | [Uji negatif](../tests/integration/reject_mixed_outputs.py) menolak lima kombinasi artefak yang tidak cocok. |
+| Qt native | [Pengujian shell](../tests/ui/shell_test.cpp) lulus 15 kasus pada setiap mode, offscreen dan Weston headless. |
+| Qt ARM64 | [Uji klien](../tests/ui/arm64_wayland.py) melalui QEMU user dan Weston lulus 12 kasus. |
+
+## Pratinjau grafis
+
+Pengujian grafis dilakukan terpisah dari job boot. Kedua paket memakai klien ARM64 dan rendering perangkat lunak.
+
+| Paket | Kernel | Bukti |
+|---|---|---|
+| `preview-2eabcba6d4e5-101da5b3db92` | `7.3.11-orca` | Log serial memuat `ORCA Qt shell loaded`. Dua tangkapan layar memperlihatkan animasi boot dan Beranda. |
+| `preview-2eabcba6d4e5-1397ab0c93d2` | `7.3.11-0-virt` | Delapan tampilan melalui GTK mencakup boot, Beranda, Pusat Kontrol, dua keadaan Notifikasi, Setelan, Tentang ponsel dan gestur kembali ke Beranda. |
+
+Pengujian interaksi lengkap pada kernel ORCA masih terbuka. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.

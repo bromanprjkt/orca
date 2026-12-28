@@ -1,0 +1,92 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic
+
+Flickable {
+    id: about
+    required property var host
+    readonly property var info: host.systemInfo
+    objectName: "aboutPage"
+    contentWidth: width
+    contentHeight: content.height + 14
+    boundsBehavior: Flickable.StopAtBounds
+    clip: true
+    ScrollBar.vertical: ScrollBar {}
+
+    component Detail: Column {
+        id: row
+        required property string label
+        required property string field
+        width: fields.width
+        spacing: 3
+        topPadding: 10
+        Label {
+            x: 16; text: row.label
+            color: about.host.muted; font.pixelSize: 13; font.weight: Font.Medium
+        }
+        Label {
+            objectName: "info-" + row.field
+            x: 16; width: parent.width - 32
+            color: about.host.ink; font.pixelSize: about.host.font.pixelSize
+            text: about.info[row.field] || "Tidak tersedia"
+            wrapMode: Text.Wrap; textFormat: Text.PlainText
+            bottomPadding: 8
+        }
+        Rectangle { x: 16; width: row.width - 32; height: 1; color: about.host.muted; opacity: 0.15 }
+    }
+    Column {
+        id: content
+        width: about.width
+        spacing: 12
+        Rectangle {
+            width: parent.width; height: identity.height + 32; radius: 24
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#082749" }
+                GradientStop { position: 1; color: "#195cb4" }
+            }
+            Column {
+                id: identity
+                x: 18; y: 16; width: parent.width - 36; spacing: 6
+                Row {
+                    spacing: 10
+                    Image { width: 40; height: 32; sourceSize: Qt.size(40, 32); source: "art/fin.svg" }
+                    Label { text: "ORCA"; color: "white"; font.pixelSize: 25; font.letterSpacing: 2; font.bold: true }
+                }
+                Label {
+                    objectName: "info-version"
+                    text: about.info.version ? "Versi ORCA\n" + about.info.version : "Pratinjau shell"
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap; width: parent.width
+                    color: "#d9f9ff"; font.pixelSize: about.width < 300 ? 12 : 13
+                }
+            }
+        }
+        Rectangle {
+            width: parent.width; height: fields.height + 5; radius: 19; color: about.host.surface
+            Column {
+                id: fields
+                width: parent.width
+                Detail { label: "Model perangkat"; field: "model" }
+                Detail { label: "Nama board"; field: "board" }
+                Detail { label: "Kernel"; field: "kernel" }
+                Detail { label: "Arsitektur"; field: "arch" }
+                Detail { label: "SoC"; field: "soc"; visible: !!about.info.soc }
+                Detail { label: "Sistem dasar"; field: "os" }
+                Detail { label: "Build shell"; field: "build" }
+                Detail { label: "Versi Qt"; field: "qt" }
+            }
+        }
+        Label {
+            visible: !!about.info.bootLog
+            text: "Log boot sesi ini"; color: about.host.ink
+            font.pixelSize: about.host.font.pixelSize; font.bold: true
+        }
+        Label {
+            objectName: "bootHistory"; visible: !!text
+            width: parent.width; padding: 14
+            text: about.info.bootLog; color: about.host.ink; font.pixelSize: 14
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            background: Rectangle { radius: 16; color: about.host.surface }
+        }
+    }
+}

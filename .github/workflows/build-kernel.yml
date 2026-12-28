@@ -1,0 +1,98 @@
+name: ORCA ARM64 Linux kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: ORCA driver profile for the pinned upstream Linux tree
+        type: choice
+        required: true
+        default: virt
+        options:
+          - virt
+          - topaz
+      image:
+        description: Build and boot a raw ARM64 Image twice in QEMU (virt only)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orca-kernel
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check inputs
+        env:
+          KERNEL_TARGET: ${{ inputs.target }}
+          BUILD_IMAGE: ${{ inputs.image }}
+        run: |
+          if [[ "$KERNEL_TARGET" == topaz && "$BUILD_IMAGE" == true ]]; then
+            echo 'Topaz requires a validated board port. Choose image=false.'
+            exit 1
+          fi
+          df -h .
+          python3 -B -m unittest discover -v -s tests/unit
+      - name: Compile ORCA Linux for ARM64
+        env:
+          KERNEL_TARGET: ${{ inputs.target }}
+          BUILD_IMAGE: ${{ inputs.image }}
+        run: |
+          args=(--target "$KERNEL_TARGET")
+          if [[ "$BUILD_IMAGE" == "true" ]]; then
+            args+=(--image)
+          fi
+          python3 -B scripts/build/kernel.py out/kernel "${args[@]}"
+          (cd out/kernel && sha256sum --check SHA256SUMS)
+      - name: Save compile evidence and optional QEMU image
+        if: always() && hashFiles('out/kernel/build.log') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orca-kernel-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            out/kernel/build.log
+            out/kernel/kernel.config
+            out/kernel/manifest.json
+            out/kernel/SHA256SUMS
+            out/kernel/Image
+          retention-days: 1
+          if-no-files-found: error
+
+  boot:
+    needs: compile
+    if: inputs.target == 'virt' && inputs.image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orca-kernel-virt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/kernel
+      - name: Verify the Image and assemble a disposable Alpine userspace
+        run: |
+          python3 -B scripts/build/kernel.py out/kernel --target virt --image --verify
+          python3 -B scripts/build/rootfs.py build out/rootfs
+      - name: Exercise ORCA in an isolated ARM64 VM
+        run: |
+          python3 -B tests/boot/virt_services.py out/rootfs out/virt-services --kernel out/kernel
+          (cd out/virt-services && sha256sum --check SHA256SUMS)
+          python3 -B scripts/validation/check_services.py out/rootfs out/virt-services --kernel out/kernel
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orca-virt-services-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/virt-services
+          if-no-files-found: error
+          retention-days: 1

@@ -1,0 +1,176 @@
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / path) for path in ("scripts/build", "scripts/validation")]
+import kernel
+import kernel_config
+import topaz
+import topaz_panels
+import topaz_unit
+
+
+class TopazTest(unittest.TestCase):
+    def test_gauge_decoding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "gauge"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", kernel.GAUGE[0].parent,
+                            Path(__file__).with_name("sm5602_test.c"), "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=5)
+
+    def test_profile_inputs_are_complete(self):
+        for profile in kernel.PROFILES:
+            settings = kernel_config.parse_config(kernel.inputs(profile))
+            paths = kernel.SPEC["objects"][profile]
+            self.assertEqual(len(paths), len(set(paths.values())))
+            for name, path in paths.items():
+                self.assertEqual(settings[name], "y")
+                self.assertRegex(path, r"^(drivers|sound)/[a-z0-9_/-]+\.o$")
+        self.assertTrue(all(p.is_file() for p in kernel.SOURCES))
+        self.assertTrue(set(kernel.GAUGE + kernel.CLOCKS) <= set(kernel.SOURCES))
+        for key in ("linux", "pin_controller"):
+            self.assertRegex(kernel.SPEC[key]["sha256"], r"^[a-f0-9]{64}$")
+        pins = json.loads((kernel.DEVICE / "sources.json").read_text())
+        for name in ("xiaomi", "codelinaro", "zepharo", "google", "tnf_dts", "dts"):
+            self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
+        for name in kernel.PORTS:
+            self.assertIn(pins["xiaomi"]["commit"], kernel.SPEC[name]["reference"])
+
+    def test_qup_clocks_and_inactive_buses(self):
+        clocks, header = (file.read_text() for file in kernel.CLOCKS)
+        ids = dict(re.findall(r"^#define (\w+)\s+(\d+)$", header, re.M))
+        self.assertEqual(len(ids), 20)
+        self.assertEqual(len(ids), len(set(ids.values())))
+        for idx in range(6):
+            gate = f"GCC_QUPV3_WRAP0_S{idx}_CLK"
+            self.assertEqual(int(ids[gate]), 92 + idx * 2)
+            self.assertIn(f"[{gate}] = &se{idx}.clkr", clocks)
+            self.assertIn(f"[{gate}_SRC] = &se{idx}_src.clkr", clocks)
+            self.assertIn(f"QUP_SE({idx}, {0x1f144 + 0x130 * idx:#x})", clocks)
+        dts = (kernel.TREE / "khaje.dtsi").read_text()
+        for node in ("clock-controller@1400000", "geniqup@4ac0000", "i2c@4a84000", "i2c@4a88000", "i2c@4a90000"):
+            head = dts.split(node + " {", 1)[1].split("}", 1)[0].split("{", 1)[0]
+            self.assertIn('status = "disabled";', head)
+        self.assertIn('gpio-reserved-ranges = <14 4>;', dts)
+        board = (kernel.TREE / "topaz.dts").read_text()
+        self.assertIn('status = "disabled";', board.split("fuel-gauge@71 {", 1)[1].split("}", 1)[0])
+        self.assertNotIn("memory@", board)
+
+    def test_topaz_observed_buses(self):
+        soc = (kernel.TREE / "khaje.dtsi").read_text()
+        board = (kernel.TREE / "topaz.dts").read_text()
+        self.assertIn("qcom,msm-id = <518 0x10000>", board)
+        self.assertNotIn("586 0x10000", board)
+        self.assertNotIn("uart@4a90000", soc)
+        self.assertIn('pins = "gpio96", "gpio97";', soc)
+        self.assertIn("touchscreen-size-x = <10800>", board)
+        self.assertIn("touchscreen-size-y = <24000>", board)
+        for driver, se, compatible in (("fts_ts", 2, "focaltech,fts"), ("st21nfc", 4, "st,st21nfc"),
+                                       ("sm5602", 1, "sm,sm5602")):
+            port, addr = topaz_unit.I2C[driver]
+            node = soc.split(f"i2c{se}: i2c@{port} {{")[1].split("}")[0]
+            self.assertIn(f"GCC_QUPV3_WRAP0_S{se}_CLK", node)
+            child = board.split(f"&i2c{se} {{")[1].split("}")[0]
+            self.assertIn(f'compatible = "{compatible}";', child)
+            self.assertIn(f"reg = <0x{addr[-2:]}>;", child)
+            self.assertIn('status = "disabled";', child)
+
+    def test_usb_uses_controller_address_and_filters_output(self):
+        row = "/sys/bus/i2c/drivers/fts_ts/7-0038 ../../platform/4a88000.i2c/i2c-7/7-0038"
+        text = row + "\nro.product.vendor.device=tapas\nother=private-value\n# CONFIG_PID_NS is not set\n"
+        result = topaz_unit.inspect(text)
+        self.assertTrue(result["vendor_conflict"])
+        self.assertTrue(result["i2c_matches"]["fts_ts"])
+        self.assertEqual(result["running_config"]["PID_NS"], "n")
+        self.assertEqual(result["running_config"]["DEVTMPFS"], "UNKNOWN")
+        self.assertNotIn("private-value", json.dumps(result))
+        for wrong in (row.replace("4a88000", "4a90000"), row.replace("i2c-7", "i2c-2"), row + "\n" + row):
+            self.assertFalse(topaz_unit.inspect(wrong)["i2c_matches"]["fts_ts"])
+
+    def test_shared_vendor_name_requires_topaz_and_st21(self):
+        identity = "\n".join(f"{key}={value}" for key, value in topaz_unit.IDENTITY.items())
+        nfc = "/sys/bus/i2c/drivers/st21nfc/2-0008 ../../platform/4a90000.i2c/i2c-2/2-0008"
+        for vendor in ("topaz", "tapas"):
+            text = f"{identity}\nro.product.vendor.device={vendor}\n{nfc}"
+            report = topaz_unit.inspect(text)
+            self.assertEqual(report["variant"], "topaz")
+            self.assertEqual(report["vendor_device"], vendor)
+            self.assertFalse(report["vendor_conflict"])
+            for bad in (text.replace(nfc, ""), text.replace("4a90000", "4a88000"),
+                        text.replace("hwname=topaz", "hwname=tapas"), text.replace("sku=m7n", "sku=m7"),
+                        text.replace("23021RAA2Y", "23021RAAEG"), text.replace(f"vendor.device={vendor}", "vendor.device=other"),
+                        text + "\nro.product.vendor.device=topaz"):
+                self.assertEqual(topaz_unit.inspect(bad)["variant"], "UNKNOWN")
+
+    def test_incomplete_adb_read_is_rejected(self):
+        start = "ro.product.device=topaz\n"
+        complete = start + "ORCA_READ_COMPLETE\n"
+        for status, output in ((0, start), (0, complete + "partial"), (255, start), (1, complete)):
+            reply = subprocess.CompletedProcess([], status, stdout=output)
+            with self.subTest(status=status, output=output), patch.object(subprocess, "run", return_value=reply):
+                with self.assertRaisesRegex(ValueError, "authorized USB"):
+                    topaz_unit.read_usb()
+
+    def test_r10_and_overlay_are_pinned(self):
+        pin = topaz_unit.PROFILE
+        self.assertTrue(pin["release"].endswith("-g" + pin["commit"][:12]))
+        self.assertEqual(pin["repository"], topaz.PINS["zepharo"]["repository"])
+        self.assertIn(topaz.PINS["tnf_dts"]["commit"], kernel.SPEC["board_probe"]["reference"])
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "Makefile").write_text("wrong revision")
+            with self.assertRaisesRegex(ValueError, "unrecognized Zepharo"):
+                topaz_unit.check_reference({}, Path(tmp))
+
+    def test_board_id_requires_a_single_pair(self):
+        prop = "qcom,board-id = <0x30022 0>;"
+        self.assertEqual(topaz.overlay_board_id(prop), [0x30022, 0])
+        self.assertEqual(topaz.overlay_board_id("qcom,board-id=<131106 1>;"), [0x20022, 1])
+        for invalid in ("", prop + prop, "qcom,board-id = <0x30022>;", "qcom,board-id = <1 0>, <2 0>;"):
+            with self.assertRaises(ValueError):
+                topaz.overlay_board_id(invalid)
+
+    def test_matching_soc_is_insufficient_for_nfc(self):
+        def pair(board):
+            return {"merged": True, "common_msm_ids": [518], "compatible": ["sm,sm5602", "focaltech,fts"],
+                    "board": {"board_id": [board, 0]}, "display": {"board_id": [board, 0]}}
+
+        match, control = pair(0x30022), pair(0x20022)
+        match["compatible"].append("st,st21nfc")
+        variants = {"topaz-sm5602": match, "tapas-sm5602": control}
+        sample = {"pins": topaz.PINS, "zepharo": {"tnf": variants}}
+        self.assertTrue(topaz_unit.check_overlay(sample))
+        for target, key, value in ((match, "common_msm_ids", [586]), (control, "merged", False),
+                                   (match, "display", control["display"]), (control, "board", match["board"]),
+                                   (match, "compatible", control["compatible"]),
+                                   (control, "compatible", match["compatible"])):
+            with self.subTest(key=key, value=value):
+                old = target[key]
+                target[key] = value
+                self.assertFalse(topaz_unit.check_overlay(sample))
+                target[key] = old
+
+    def test_iio_provider_aliases(self):
+        result = topaz.channel_report("<&a PSY_IIO_A>, <&b PSY_IIO_B>",
+                                      {"PSY_IIO_A": 1, "PSY_IIO_B": 2}, {"PSY_IIO_C": 1, "PSY_IIO_B": 3})
+        self.assertEqual(result["missing_by_provider"], {"a": ["PSY_IIO_A"]})
+        self.assertEqual(result["reused_ids"]["PSY_IIO_A"]["candidate_names"], ["PSY_IIO_C"])
+        self.assertIn("PSY_IIO_B", result["changed_ids"])
+        with self.assertRaises(ValueError):
+            topaz.iio_channels("#define PSY_IIO_A 1\n#define PSY_IIO_A 2")
+
+    def test_panel_packet_bounds(self):
+        # Synthetic MDSS packet with one data byte, no vendor commands.
+        packet = bytes([0x39, 1, 0, 0, 15, 0, 1, 0])
+        self.assertEqual(topaz_panels.packets(packet * 2)["wait_ms"], 30)
+        for bad in (b"", packet[:-1], packet + b"x", packet[:5] + b"\xff\xff\0",
+                    b"\x39\0" + packet[2:], b"\x99" + packet[1:]):
+            with self.assertRaises(ValueError):
+                topaz_panels.packets(bad)
+        with self.assertRaises(ValueError):
+            topaz_panels.cells("reg = <1>;\nreg = <2>;", "reg")

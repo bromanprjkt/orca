@@ -1,0 +1,52 @@
+{
+  "zepharo": {
+    "repository": "topnotchfreaks/kernel_msm-5.15",
+    "branch": "zepharo",
+    "commit": "ed9d1d06326b3fe7b44c973fe478771afc4183f8"
+  },
+  "codelinaro": {
+    "repository": "topnotchfreaks/kernel_msm-5.15",
+    "branch": "codelinaro",
+    "commit": "96a892bd69e2e7ce39334494fd1e38de090f3eb8"
+  },
+  "google": {
+    "repository": "topnotchfreaks/kernel_msm-5.15",
+    "branch": "google",
+    "commit": "3e3ac8d65805a402115fc0055591eab26eb04d9d"
+  },
+  "xiaomi": {
+    "repository": "MiCode/Xiaomi_Kernel_OpenSource",
+    "branch": "topaz-t-oss",
+    "commit": "345999da0be9cd37afdf87b15449d30b585a7091"
+  },
+  "shelby": {
+    "repository": "shelby-stuffs/android_device_xiaomi_topaz-dev",
+    "branch": "uvite",
+    "commit": "dcf44a2dcf7f1fc2fcff2eca896efbea2b543f03"
+  },
+  "sd685": {
+    "repository": "Xiaomi-SD685-Devs/device_xiaomi_topaz",
+    "branch": "lineage-20",
+    "commit": "f0b5e583abfd471d3e5bf97559ebe203601e229b"
+  },
+  "modules": {
+    "repository": "Xiaomi-SD685-Devs/device_xiaomi_topaz-kernel",
+    "branch": "lineage-20",
+    "commit": "bfd3ba242b3d2a4cf6d5238a351aa2edbbe13ff9"
+  },
+  "dts": {
+    "repository": "xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees",
+    "branch": "main",
+    "commit": "c262319f01ff41f33d942f057d2e04ca1f6e79d8"
+  },
+  "tnf_dts": {
+    "repository": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees",
+    "branch": "lineage-22.1-topaz",
+    "commit": "733af9533a754684023a7839b64e086bb7b9bfcd"
+  },
+  "tnf_modules": {
+    "repository": "topnotchfreaks/android_kernel_xiaomi_sm6225-modules",
+    "branch": "lineage-22.1",
+    "commit": "7ce7a39670ce7b7a857c7c1d02705a225666fe40"
+  }
+}

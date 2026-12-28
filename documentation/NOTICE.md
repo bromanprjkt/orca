@@ -1,0 +1,15 @@
+# Asal dan lisensi komponen
+
+## Kernel Linux
+
+[Manifes kernel](../build/kernel/linux.json) mengunci Linux 7.3.11, revisi sumber, arsip dan hash. [Teks GPL versi 2](../LICENSES/GPL-2.0) berasal dari `LICENSES/preferred/GPL-2.0` dalam arsip Linux yang diperiksa. SHA-256 salinan tersebut adalah `8780e78a1a737e127f25a65f6d95269bffd36158dc261114de7859b490bfc5aa`.
+
+Bagian port kernel, header, DTS dan pengujian dekoder SM5602 yang bertanda `GPL-2.0-only` mengikuti lisensi tersebut. [Sumber Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/345999da0be9cd37afdf87b15449d30b585a7091) menjadi acuan pinctrl Khaje, clock QUPv3 dan pengukur baterai. Berkas clock mempertahankan pemberitahuan hak cipta Qualcomm. Proses build mengambil pinctrl dari sumber yang dikunci.
+
+[Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.
+
+## Userspace dan alat uji
+
+[Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
+
+Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.

@@ -1,0 +1,15 @@
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -11,0 +12,8 @@
++config BATTERY_SM5602
++	bool "Read-only Siliconmitus SM5602 on Topaz"
++	depends on POWER_SUPPLY && I2C=y && OF && ARCH_QCOM
++	help
++	  Expose voltage, charge percentage and the cycle counter from an
++	  already calibrated Topaz fuel gauge. This driver never enables
++	  charging, sets thresholds or changes battery calibration.
++
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -3,0 +4 @@
++obj-$(CONFIG_BATTERY_SM5602)	+= sm5602_battery.o

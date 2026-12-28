@@ -1,0 +1,15 @@
+--- a/drivers/clk/qcom/Kconfig
++++ b/drivers/clk/qcom/Kconfig
+@@ -1602,0 +1603,8 @@
++config SM_GCC_6225
++	bool "Khaje QUPv3 clocks (ORCA experiment)"
++	depends on ARM64 && ARCH_QCOM
++	help
++	  Build the serial engine clock subset of the Khaje GCC. This does
++	  not provide power domain votes, UFS, USB or display clocks. Keep
++	  the controller disabled until board power sequencing is verified.
++
+--- a/drivers/clk/qcom/Makefile
++++ b/drivers/clk/qcom/Makefile
+@@ -181,0 +182 @@
++obj-$(CONFIG_SM_GCC_6225) += gcc-khaje.o

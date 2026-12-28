@@ -1,0 +1,57 @@
+#include "Battery.h"
+#include "SystemInfo.h"
+#include "Inventory.h"
+#include "Memory.h"
+#include "PackageOps.h"
+#include "Terminal.h"
+#include <QCommandLineParser>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QStandardPaths>
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    app.setOrganizationName("ORCA");
+    app.setApplicationName("ORCA Shell");
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addOption({"boot", "Show the boot screen during startup"});
+    parser.addOption({"terminal", "Enable local commands on this computer as the current user"});
+    parser.addOption({"files", "Directory to browse", "path",
+                      QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)});
+    parser.addOption({"database", "Alpine installed database", "path", "/lib/apk/db/installed"});
+    parser.addOption({"package-root", "Manage an offline, disposable Alpine ARM64 tree", "path"});
+    parser.process(app);
+    if (parser.isSet("terminal") && geteuid() == 0) {
+        qCritical("Terminal requires a non-root user.");
+        return 1;
+    }
+    const auto root = PackageOps::packageRoot(parser.value("package-root"));
+    const auto apk = root.isEmpty() ? QString{} : QStandardPaths::findExecutable("apk");
+    if (parser.isSet("package-root") && (geteuid() == 0 || parser.isSet("database")
+                                         || root.isEmpty() || apk.isEmpty())) {
+        qCritical("Use --package-root with a writable Alpine copy and apk as a regular user, without --database.");
+        return 1;
+    }
+    Battery battery;
+    Inventory inventory(parser.value("files"), root.isEmpty() ? parser.value("database")
+                                                            : root + "/lib/apk/db/installed");
+    Memory memory;
+    PackageOps packages(60000, apk, root);
+    Terminal terminal;
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
+                                 {"booting", parser.isSet("boot")},
+                                 {"inventory", QVariant::fromValue(&inventory)},
+                                 {"battery", QVariant::fromValue(&battery)},
+                                 {"memory", QVariant::fromValue(&memory)},
+                                 {"packageOps", QVariant::fromValue(root.isEmpty() ? nullptr : &packages)},
+                                 {"terminal", QVariant::fromValue(parser.isSet("terminal") ? &terminal : nullptr)}});
+    engine.load(QUrl("qrc:/Main.qml"));
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    if (parser.isSet("boot"))
+        qInfo("ORCA Qt shell loaded");
+    return app.exec();
+}
