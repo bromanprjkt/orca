@@ -6,7 +6,8 @@ Artefak di `out/` ditujukan untuk pengembangan. Jalankan alat build dan pengujia
 
 - [Pemeriksa rootfs](../scripts/build/rootfs_check.py) membaca arsip tanpa mengekstrak atau menjalankan isinya. Gunakan paket dari sumber yang sudah diverifikasi. QEMU user dapat mengakses berkas sesuai hak proses host.
 - Profil RAM mengunci akun root. [Inittab](../system/init/inittab) tidak membuka sesi login atau shell debug. Runlevel dasar tidak menyediakan layanan akses jarak jauh. Daftar repositori jaringan apk kosong.
-- [Pratinjau grafis](QEMU.md) memakai mesin virtual tanpa NIC. Uji jaringan memakai hub terisolasi. Pisahkan data pengujian dari berkas pribadi. Pembatasan folder pada Berkas hanya berlaku untuk navigasi.
+- [Pratinjau grafis](QEMU.md) memakai mesin virtual tanpa NIC secara default. `--network` menambah satu NIC virtio dengan DHCP terisolasi tanpa rute atau penerusan port. Uji layanan tetap memakai hub internal. Pisahkan data pengujian dari berkas pribadi. Pembatasan folder pada Berkas hanya berlaku untuk navigasi.
+- [Pengendali Ethernet](../tests/boot/preview_network.sh) berjalan sebagai root di guest `virt` saat diminta. Shell tetap berjalan sebagai `nobody`. FIFO menerima satu byte untuk sambung atau putus pada `eth0`. Nama antarmuka, perintah dan alamat IP tidak diterima dari UI.
 - Simpan token, kunci privat, data biometrik, pengenal unit, dump mentah dan firmware terbatas di luar Git, artefak serta log CI. Tinjau pesan galat dan tangkapan layar sebelum dibagikan.
 
 ## Terminal

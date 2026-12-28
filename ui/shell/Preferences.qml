@@ -171,6 +171,12 @@ Flickable {
                 detail: settings.host.systemInfo.model || settings.host.systemInfo.kernel
                 onClicked: settings.host.showAbout()
             }
+            Option {
+                key: "networkSettings"; symbol: "network"; text: "Jaringan"; toggle: false; tint: "#00796f"
+                keywords: "wi-fi wifi ethernet bluetooth koneksi"
+                detail: "Ethernet, Wi-Fi, dan Bluetooth"
+                onClicked: settings.host.showNetwork()
+            }
         }
         Heading { text: "Tampilan dan waktu"; visible: displayGroup.visible }
         Group {

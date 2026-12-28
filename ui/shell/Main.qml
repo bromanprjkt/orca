@@ -9,8 +9,11 @@ ApplicationWindow {
     required property var systemInfo
     property bool booting: false
     property bool about: false
+    property bool networkPage: false
+    readonly property bool settingDetail: about || networkPage
     required property var inventory
     required property var battery
+    required property var connectivity
     required property var memory
     required property var packageOps
     required property var terminal
@@ -162,7 +165,15 @@ ApplicationWindow {
     function showAbout(): void {
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
+        networkPage = false
         about = true
+        body.forceActiveFocus()
+    }
+    function showNetwork(): void {
+        if (page !== "Pengaturan") launch("Pengaturan")
+        else closePanel()
+        about = false
+        networkPage = true
         body.forceActiveFocus()
     }
     function goHome(edge = "bottom"): void {
@@ -174,6 +185,7 @@ ApplicationWindow {
     function back(edge = "bottom"): void {
         if (panel) closePanel()
         else if (about) about = false
+        else if (networkPage) networkPage = false
         else if (page !== "Berkas" || inventory.folder === "." || !inventory.navigate("..")) goHome(edge)
     }
     function quickSwitch(direction: int): void {
@@ -201,7 +213,7 @@ ApplicationWindow {
         else inventory.unload()
     }
     onPanelChanged: { showingBanner = false; now = new Date() }
-    onPageChanged: { about = false; showingBanner = false; if (page) syncInventory() }
+    onPageChanged: { about = false; networkPage = false; showingBanner = false; if (page) syncInventory() }
     onForegroundChanged: {
         if (!foreground) showingBanner = false
         if (foreground && memory) {
@@ -300,11 +312,11 @@ ApplicationWindow {
                     Button {
                         id: homeButton
                         objectName: "home"
-                        Accessible.name: shell.about ? "Kembali ke Pengaturan" : "Beranda"
+                        Accessible.name: shell.settingDetail ? "Kembali ke Pengaturan" : "Beranda"
                         Layout.preferredWidth: 44
                         Layout.preferredHeight: 44
                         Keys.onReturnPressed: click()
-                        onClicked: shell.about ? shell.back() : shell.goHome()
+                        onClicked: shell.settingDetail ? shell.back() : shell.goHome()
                         background: Rectangle {
                             radius: 22
                             color: homeButton.down ? shell.pressed : shell.surface
@@ -320,7 +332,7 @@ ApplicationWindow {
                         }
                     }
                     Copy {
-                        text: shell.about ? "Tentang ponsel" : shell.shownPage
+                        text: shell.about ? "Tentang ponsel" : shell.networkPage ? "Jaringan" : shell.shownPage
                         font.weight: Font.Bold
                         font.pixelSize: shell.font.pixelSize + 3
                         Layout.fillWidth: true
@@ -336,7 +348,7 @@ ApplicationWindow {
                     focus: true
                     sourceComponent: {
                         switch (shell.shownPage) {
-                        case "Pengaturan": return shell.about ? aboutPage : settings
+                        case "Pengaturan": return shell.about ? aboutPage : shell.networkPage ? networkDetail : settings
                         case "Berkas": return files
                         case "Paket Alpine": return packages
                         case "Terminal": return commandPage
@@ -401,6 +413,7 @@ ApplicationWindow {
         Rectangle { anchors.fill: parent; color: "black"; opacity: shell.dimming / 100; visible: opacity > 0; enabled: false }
     }
     Component { id: aboutPage; AboutPhone { host: shell } }
+    Component { id: networkDetail; NetworkSettings { host: shell } }
     Loader {
         anchors.fill: parent
         active: shell.booting

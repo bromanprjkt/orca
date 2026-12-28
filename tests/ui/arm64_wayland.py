@@ -8,7 +8,7 @@ import tarfile
 import time
 
 CASES = ("rejectInvalidInputs", "workingSet", "memoryPressure", "batteryTelemetry", "previewWithoutTerminal",
-         "gestures", "deviceDetails", "systemPanels", "backgroundAndPaging", "navigationSample")
+         "gestures", "networkSettings", "deviceDetails", "systemPanels", "backgroundAndPaging", "navigationSample")
 
 
 def check_log(text, version):
@@ -75,7 +75,7 @@ def test(work, stage, rootfs, compositor, spec):
     if "weston " + version not in (stage / "weston.log").read_text():
         raise ValueError("unrecognized Weston version")
     for name in ("preview", "controls", "recent", "compact-controls", "paged", "battery-fixture",
-                 "battery-notification", "about", "boot", "notifications-empty", "notifications", "preferences",
+                 "battery-notification", "network", "about", "boot", "notifications-empty", "notifications", "preferences",
                  "search", "touch-search", "banner", "portrait-controls", "gestures", "control-search", "compact-notifications"):
         png = ipc / (name + ".png")
         if png.is_symlink() or not png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):

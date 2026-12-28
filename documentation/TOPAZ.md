@@ -1,4 +1,4 @@
-# Port kernel Topaz
+# Port kernel Topaz dan Tapas
 
 ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../build/kernel/linux.json) mengunci revisi `5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f`, hash arsip, sumber driver, hasil patch dan daftar objek. [Sumber Android 5.15](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) menyediakan referensi perangkat keras dan bahan pembandingan. Alpine menyediakan userspace.
 
@@ -7,10 +7,11 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 | Profil | Implementasi | Verifikasi | Hasil |
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
-| [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 50 objek ARM64 dan satu DTB uji tanpa diagnostik dtc. |
+| [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 58 objek ARM64 dan satu DTB uji. |
+| [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 56 objek ARM64 dan satu DTB uji. |
 | Boot Redmi | `BLOCKED` | `NOT_TESTED` | Peta RAM, urutan daya, integrasi bootloader dan pemulihan masih memerlukan bukti. |
 
-[Pemeriksa objek](../scripts/validation/kernel_objects.py) memeriksa Kconfig, versi rilis, target, format ELF atau bitcode AArch64, simbol dan SHA-256. Sebagian objek merupakan bagian dari driver gabungan. Build dengan LLVM 23.1.7 dan [CI](../.github/workflows/build-kernel.yml) dengan LLVM 18.1.3 menghasilkan daftar objek Topaz dan hash DTB uji yang sama. Konfigurasi lengkap berbeda pada versi toolchain, `ARM64_BTI_KERNEL` dan `ARM64_LSUI`.
+Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/validation/kernel_objects.py) memeriksa Kconfig, versi rilis, target, format ELF atau bitcode AArch64, simbol dan SHA-256. Sebagian objek merupakan bagian dari driver gabungan. [Konfigurasi Khaje](../build/kernel/khaje.config) menampung opsi yang dipakai kedua varian. [Workflow kernel](../.github/workflows/build-kernel.yml) dapat membuat Image ARM64 mentah untuk masing-masing varian. Tahap link Image ponsel belum dijalankan. Riwayat sebelum pemisahan profil tercatat di [hasil integrasi](INTEGRATION.md).
 
 ## Komponen port
 
@@ -18,19 +19,38 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 
 [Patch TLMM](../build/kernel/khaje.patch) menyesuaikan tabel pinctrl Khaje berlisensi GPL-2.0-only dari Xiaomi ke API pinctrl MSM. Tabel mendeskripsikan 114 GPIO dengan jalur 14 sampai 17 dicadangkan. Pemetaan MPM tetap tersedia. Dukungan register wake per bank belum tersedia.
 
-[Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 20 ID untuk GPLL0, GPLL6, pembagi, enam serial engine QUPv3, core dan AHB. Tabel statis mencakup kelompok frekuensi terendah hingga 75 MHz. Verifikasi DFS firmware, clock display, GPU, UFS, USB serta permintaan tegangan CX/MX masih terbuka.
+[Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 37 ID untuk PLL, enam serial engine QUPv3, bus dan UFS. Tabel QUP mencakup frekuensi hingga 75 MHz. GCC juga menyediakan reset dan power domain UFS. Verifikasi DFS firmware, clock display, GPU, USB serta permintaan tegangan CX/MX masih terbuka.
+
+### Penyimpanan UFS dan regulator
+
+[Patch UFS Khaje](../build/kernel/ufs-khaje.patch) menyesuaikan tabel QMP v4 Xiaomi untuk dua lane hingga HS-G3. Driver menerapkan urutan bit RX saat memasuki dan keluar dari analog power collapse. DTB uji mencantumkan pengendali UFS, PHY, reset GPIO, serta regulator `vcc`, `vccq2`, `vdda-phy` dan `vdda-pll` dari PM6125.
+
+[Patch RPM](../build/kernel/rpm-khaje.patch) menambahkan clock TCXO Khaje aktif dan tidur. Device tree memetakan GLINK RPM melalui mailbox APCS serta message RAM dan menyertakan rail PM6125 L4, L11, L18 dan L24. [Manifes](../build/kernel/linux.json) mencatat revisi dan hash sumber Linux serta tabel acuan Xiaomi. RPM, GCC dan UFS masih dinonaktifkan karena interconnect, IOMMU, catu regulator dan urutan daya belum terverifikasi. Fungsi penyimpanan fisik berstatus `NOT_TESTED`.
 
 ### Baterai dan periferal
 
 [SM5602](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/sm5602_battery.c) menggunakan transaksi baca SMBus pada `0x71`. Driver memeriksa ID, status inisialisasi serta dua bagian versi parameter dengan batas minimum 6 dan 2. [Dekoder](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/sm5602_data.h) menolak nilai tidak valid. Antarmuka `power_supply` menyediakan kapasitas, tegangan dalam µV dan siklus baterai. [Uji C](../tests/unit/sm5602_test.c) memeriksa nilai batas. Driver tidak menulis register, mengatur pengisian, mengganti kalibrasi atau mengendalikan suhu.
 
-Kompilasi juga mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm, WCD937x beserta transport SDW, inti ST NCI dan transport I²C. Cocokkan varian IC serta parameter board dengan [ikatan Android](HARDWARE.md#jalur-pengendali) sebelum mengaktifkan driver.
+Kompilasi mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm dan WCD937x beserta transport SDW. Profil Topaz menambahkan inti ST NCI dan transport I²C. Cocokkan varian IC serta parameter board dengan [ikatan Android](HARDWARE.md#jalur-pengendali) sebelum mengaktifkan driver.
 
 ### Device tree
 
-[Khaje](../device/xiaomi/redmi-note-12-4g/device-tree/khaje.dtsi) mencakup delapan CPU, PSCI, timer, GICv3, TLMM, SPMI dan model clock XO. [Topaz](../device/xiaomi/redmi-note-12-4g/device-tree/topaz.dts) menyertakan `pm6125.dtsi`, tombol daya dan volume. SPI 183 untuk SPMI berasal dari pemetaan MPM 86. ID 518 dan revisi 1.0 sesuai `soc0`. Nilai board `0x30022` dan PMIC `0x2d` berasal dari kandidat overlay.
+[Khaje](../device/xiaomi/redmi-note-12-4g/device-tree/khaje.dtsi) mencakup delapan CPU, PSCI, timer, GICv3, TLMM, SPMI dan model clock XO. [Device tree bersama](../device/xiaomi/redmi-note-12-4g/device-tree/redmi-note-12-4g.dtsi) menyertakan PM6125 dan tombol. ID SoC 518 revisi 1.0 cocok dengan pembacaan Topaz. ID board serta PMIC `0x2d` berasal dari overlay referensi, sehingga masih perlu dicocokkan dengan DT aktif.
 
-GCC, QUP, I²C SE1, SE2, SE4, SM5602, sentuhan dan NFC masih dinonaktifkan. Pemetaan RPM, interconnect, IOMMU, DMA, RAM dan area cadangan belum lengkap. SHA-256 DTB uji adalah `b886293a98f0ef86ea4b9e2bf687bd777469705aff43b21bb22d6e2a08e7a6cc`. DTB ini hanya digunakan untuk pemeriksaan kompilasi.
+| Varian | ID board dari sumber | NFC | SHA-256 DTB uji |
+|---|---|---|---|
+| [Topaz](../device/xiaomi/redmi-note-12-4g/device-tree/topaz.dts) | `0x30022 0` | ST21 tersedia sebagai node nonaktif. | `a23be1a0a253e4cc3ac342934fd87929c1695229094ae7611e0173f4e10e75ba` |
+| [Tapas](../device/xiaomi/redmi-note-12-4g/device-tree/tapas.dts) | `0x20022 0` | Tanpa node atau konfigurasi driver NFC. | `43de7aee4894dbd2c591dd6f4b3da6bc4db6865eee9caf0bb808977cb73aad63` |
+
+GCC, RPM, UFS, QUP, I²C SE1, SE2, SE4, SM5602 dan sentuhan masih dinonaktifkan. Pemetaan interconnect, IOMMU, DMA, RAM dan area cadangan belum lengkap. Kedua DTB hanya untuk pemeriksaan kompilasi.
+
+## Radio
+
+Profil Khaje mengompilasi objek inti rfkill, cfg80211, mac80211 dan Bluetooth HCI. Driver radio masih memerlukan identifikasi perangkat. Android pada Topaz mencantumkan `wlan` serta `icnss2`. Bluetooth belum diamati dalam keadaan aktif. Lihat [matriks driver](HARDWARE.md#matriks-driver).
+
+1. Cocokkan identitas radio, transport Wi-Fi dan HCI, jalur regulator dan clock, serta dependensi IOMMU, interconnect, remoteproc dan QRTR dari board aktual. Catat firmware dan data kalibrasi sesuai [hak distribusi](NOTICE.md).
+2. Verifikasi deteksi perangkat dan transisi rfkill. Untuk Wi-Fi, uji pemindaian nl80211, asosiasi, DHCP, DNS dan sambung ulang. Setelah driver lulus, integrasikan `wpa_supplicant` lewat OpenRC dengan penyimpanan kredensial terbatas.
+3. Verifikasi adapter Bluetooth dan event HCI. Setelah driver lulus, uji discovery, pairing dan penghapusan pasangan melalui D-Bus BlueZ. Hubungkan fungsi ini ke shell setelah status adapter dapat dibaca konsisten.
 
 ## Layar dan sentuhan
 

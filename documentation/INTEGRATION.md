@@ -50,6 +50,8 @@ Uji cgroup membatasi memori pada 8 MiB dengan swap zRAM 16 MiB. Pemeriksaan memb
 | Qt native | [Pengujian shell](../tests/ui/shell_test.cpp) lulus 15 kasus pada setiap mode, offscreen dan Weston headless. |
 | Qt ARM64 | [Uji klien](../tests/ui/arm64_wayland.py) melalui QEMU user dan Weston lulus 12 kasus. |
 
+Setelah pemisahan profil Redmi dan penambahan Ethernet, 43 uji unit dan 13 kasus Qt ARM64 lulus. actionlint, ShellCheck dan qmllint juga lulus pada perubahan tersebut.
+
 ## Pratinjau grafis
 
 Pengujian grafis dilakukan terpisah dari job boot. Kedua paket memakai klien ARM64 dan rendering perangkat lunak.
@@ -58,5 +60,12 @@ Pengujian grafis dilakukan terpisah dari job boot. Kedua paket memakai klien ARM
 |---|---|---|
 | `preview-2eabcba6d4e5-101da5b3db92` | `7.3.11-orca` | Log serial memuat `ORCA Qt shell loaded`. Dua tangkapan layar memperlihatkan animasi boot dan Beranda. |
 | `preview-2eabcba6d4e5-1397ab0c93d2` | `7.3.11-0-virt` | Delapan tampilan melalui GTK mencakup boot, Beranda, Pusat Kontrol, dua keadaan Notifikasi, Setelan, Tentang ponsel dan gestur kembali ke Beranda. |
+| `preview-400e0d4a3e2d-101da5b3db92` | `7.3.11-orca` | Sebelas tangkapan layar dan log serial lulus. Uji memakai input tablet virtio tanpa jendela GTK. |
 
-Pengujian interaksi lengkap pada kernel ORCA masih terbuka. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.
+Uji Ethernet memakai Image ORCA dari run `52295300961` dan rakitan shell baru. Tombol **Sambungkan** mendapat alamat `10.0.2.15` dari DHCP QEMU. Tombol **Putuskan** menonaktifkan antarmuka dan melepas alamat. Pemeriksa memverifikasi log serta tiga tampilan di halaman Jaringan. Status jalur ini `EMULATOR_TESTED`.
+
+Uji negatif pada paket ORCA menggunakan media Qt kosong. Layar konsol dan log serial menunjukkan kegagalan pemasangan SquashFS dengan kode 255. Pemeriksa boot normal menolak log itu.
+
+## Profil Redmi Note 12 4G
+
+Pada 28 Desember 2026, konfigurasi Kbuild dari direktori bersih lulus untuk kedua varian. Pemeriksaan lokal mencatat 58 objek ARM64 untuk Topaz dan 56 untuk Tapas. Kedua [DTB uji](TOPAZ.md#device-tree) lulus kompilasi tanpa peringatan dtc dan cocok dengan checksum yang dikunci. Status port kernel `IN_PROGRESS` dengan verifikasi `COMPILED`. Build Image lengkap di GitHub Actions belum dijalankan untuk kedua varian. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, radio, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.

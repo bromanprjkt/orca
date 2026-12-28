@@ -1,0 +1,15 @@
+{
+  "checksums_sha256": "51dc2604caac7f3bfdbcf924312489ebd304fb4d8c73861c78e7a24e1e01a95d",
+  "configs": {
+    "common.config": "9335646653958d7fa60bd0d4268d86336abc3a49dd0b117a18b136cab81043ba",
+    "virt.config": "2137846d8b1eefc5a0ac2e1d778d1ee9e444ed79b07f2fa7cabe432d51026058"
+  },
+  "kernel": {
+    "origin": "orca-reference",
+    "build_id": "kernel-3060253c5f99-52295300961-1",
+    "revision": "3060253c5f9970ab7c580d1b05e49461f6aa09b7",
+    "release": "7.3.11-orca",
+    "image_sha256": "101da5b3db9257085859df6656330f91095338600161506766414024d9605415",
+    "source_sha256": "3fbc0cbe3c6eea41ec601b13e2ee4d108fd61a8dfb1e00367be7cc75110c1d1b"
+  }
+}

@@ -14,7 +14,19 @@ Perintah pertama memeriksa integritas berkas, sumber, asal kernel dan dukungan G
 1. Tunggu pesan `ORCA starting Qt Quick on linuxfb (tty1)`. Setelah Qt memuat shell, animasi boot menampilkan ringkasan log. Ketuk untuk melewatinya.
 2. Buka **Setelan → Tentang ponsel**. Periksa versi kernel, model `QEMU virt` dan board `linux,dummy-virt`. Gulir untuk membaca kembali log boot.
 3. Gunakan tombol kiri untuk menyeret dari tepi layar. Coba [gestur shell](SHELL.md#navigasi), Berkas, Paket, Pusat Kontrol dan Notifikasi.
-4. Tutup jendela untuk mengakhiri sesi. Sistem berjalan di RAM tanpa antarmuka jaringan atau disk fisik. Qt menggunakan SquashFS baca saja. Perubahan sesi hilang ketika VM berhenti.
+4. Tutup jendela untuk mengakhiri sesi. Sistem berjalan di RAM tanpa disk fisik. Qt menggunakan SquashFS baca saja. Perubahan sesi hilang ketika VM berhenti.
+
+### Ethernet virtual
+
+Pratinjau berjalan tanpa adaptor jaringan secara default. Aktifkan adaptor virtio untuk menguji interaksi DHCP di guest.
+
+```sh
+./orca-qemu --bundle out/qemu-orca --network
+```
+
+Buka **Jaringan** dari Pusat Kontrol atau Setelan. Ketuk **Sambungkan** untuk mengaktifkan `eth0` dan meminta alamat dari DHCP QEMU. Setelah terhubung, halaman menampilkan `10.0.2.15`. **Putuskan** menonaktifkan antarmuka dan melepas alamat itu. Log serial merekam setiap perubahan sebagai `ORCA network`.
+
+Guest memakai jaringan QEMU yang terisolasi, tanpa rute default, penerusan port atau akses internet. Peluncur tidak mengubah jaringan host. Model `virt` tidak menyediakan radio Wi-Fi atau Bluetooth.
 
 ### Memilih kernel
 
@@ -41,6 +53,8 @@ python3 -B scripts/build/qemu_preview.py out/rootfs out/shell-arm64 out/qemu-orc
 ```
 
 Perakit mencocokkan hash, konfigurasi kernel tertanam, versi dan manifes. Opsi `--reuse out/qemu-local` pada perintah `qemu_preview.py` memakai ulang Qt dan QEMU dari paket pembanding yang cocok. Driver virtio dan SquashFS profil ORCA sudah tertanam dalam Image. Hindari mencampur modul dari kernel lain.
+
+Untuk menguji perubahan shell secara lokal, `--kernel-reference out/kernel` dapat menggantikan `--kernel out/kernel` apabila artefak cocok dengan [pin Image sebelumnya](../build/kernel/virt-reference.json). Perakit tetap memeriksa checksum, konfigurasi virt, dan identitas build. Opsi ini tidak berlaku di CI. Manifes mencatat asal `orca-reference` agar hasil UI tidak dianggap sebagai build kernel baru.
 
 Untuk merakit pembanding, atur `LINUX_VIRT_APK` ke lokasi [paket Alpine yang dikunci](../tests/boot/virt.json).
 
@@ -72,3 +86,4 @@ Untuk pembanding [Alpine LTS](../tests/boot/lts.json), ganti `--kernel out/kerne
 | `Failed to open tty (Permission denied)` | Periksa pilihan paket dan [startup guest](../tests/boot/preview.sh). Proses Qt berjalan sebagai `nobody` dengan akses terbatas ke `/dev/tty1`, framebuffer dan tablet virtio di dalam guest. |
 | Layar kosong | Cari tahap terakhir yang berhasil di log serial. Periksa pemuatan kernel, init, OpenRC dan pemasangan `qt.sfs` secara berurutan. |
 | Kegagalan mount Qt | Cocokkan checksum berkas dan jalankan [uji kegagalan boot](TESTING.md#antarmuka-dan-kegagalan-boot) pada salinan uji. |
+| Ethernet tidak tersedia | Pastikan paket saat ini dijalankan dengan `--network`. Periksa pemuatan virtio dan pesan `ORCA network` pada log. |

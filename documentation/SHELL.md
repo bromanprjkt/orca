@@ -25,6 +25,12 @@ Shell menyimpan 20 notifikasi terbaru di memori. Notifikasi baterai muncul pada 
 
 Pusat Kontrol menyediakan tema gelap, pengurangan gerakan dan transparansi, serta pintasan. **Redupkan tampilan** memberi lapisan gelap hingga 45% pada jendela. Kecerahan fisik panel tetap sama. [Setelan](../ui/shell/Preferences.qml) juga menyediakan pencarian, format jam, ukuran teks dan panduan gestur.
 
+### Jaringan
+
+[Halaman Jaringan](../ui/shell/NetworkSettings.qml) dapat dibuka dari Pusat Kontrol atau Setelan. Pada [QEMU dengan Ethernet virtual](QEMU.md#ethernet-virtual), tombol **Sambungkan** dan **Putuskan** mengontrol antarmuka virtio. Alamat IPv4 hanya ditampilkan setelah guest menerima dan memasang lease DHCP.
+
+[Pembaca konektivitas](../ui/shell/Connectivity.h) mendeteksi antarmuka Wi-Fi, HCI Bluetooth dan status blokir `rfkill` dari sysfs. Informasi diperbarui saat halaman terlihat. Pemindaian SSID, autentikasi Wi-Fi, pairing Bluetooth dan koneksi internet belum tersedia.
+
 ### Tentang ponsel
 
 [Informasi sistem](../ui/shell/SystemInfo.h) membaca kernel dan arsitektur melalui `uname`, sistem dasar dari `os-release`, serta model dan board dari device tree, DMI atau properti produk yang tersedia. Nama `bengal` memerlukan bukti sistem seperti `ro.board.platform=bengal`. QEMU melaporkan `linux,dummy-virt`. Kolom tanpa data ditandai atau disembunyikan.

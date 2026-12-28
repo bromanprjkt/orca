@@ -1,4 +1,5 @@
 #include "../../ui/shell/Battery.h"
+#include "../../ui/shell/Connectivity.h"
 #include "../../ui/shell/Inventory.h"
 #include "../../ui/shell/Memory.h"
 #include "../../ui/shell/SystemInfo.h"
@@ -24,6 +25,7 @@ class ShellTest : public QObject
     QTemporaryDir temp;
     Battery battery{temp.filePath("power_supply")};
     Memory memory;
+    Connectivity connectivity{temp.filePath("preview"), temp.filePath("sys/class")};
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
                PackageOps *packageOps = nullptr)
@@ -31,6 +33,7 @@ class ShellTest : public QObject
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                      {"inventory", QVariant::fromValue(&inventory)},
                                      {"battery", QVariant::fromValue(&battery)},
+                                     {"connectivity", QVariant::fromValue(&connectivity)},
                                      {"memory", QVariant::fromValue(&memory)},
                                      {"packageOps", QVariant::fromValue(packageOps)},
                                      {"terminal", QVariant::fromValue(terminal)}});
@@ -62,9 +65,8 @@ class ShellTest : public QObject
     void click(const QString &name, bool wait = true)
     {
         settle();
-        QTRY_VERIFY2(item(name), qPrintable(name));
+        QTRY_VERIFY2(item(name) && item(name)->width() >= 44 && item(name)->height() >= 44, qPrintable(name));
         const auto *button = item(name);
-        QVERIFY(button->width() >= 44 && button->height() >= 44);
         const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
         QVERIFY2(window->contentItem()->boundingRect().contains(point), qPrintable(name));
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
@@ -423,11 +425,15 @@ private slots:
         swipe(bottom, bottom - QPoint(0, 17));
         QCOMPARE(page(), "Berkas");
         auto *touch = QTest::createTouchDevice();
+        QSignalSpy lifted(window, SIGNAL(liftChanged()));
+        QVERIFY(lifted.isValid());
         QTest::touchEvent(window, touch).press(0, bottom, window);
-        QTest::touchEvent(window, touch).move(0, up, window);
-        QTRY_VERIFY(window->property("lift").toReal() > 0);
-        QTest::touchEvent(window, touch).release(0, up, window);
+        // Queue release with the move so a slow renderer cannot turn this swipe into a hold.
+        auto drag = QTest::touchEvent(window, touch, false);
+        drag.move(0, up, window).commit(false);
+        drag.release(0, up, window).commit();
         QTRY_COMPARE(page(), QString());
+        QVERIFY(!lifted.isEmpty());
         settle();
         QVERIFY(inventory.entries().isEmpty());
         click("Paket Alpine");
@@ -491,6 +497,70 @@ private slots:
         swipe(center, center - QPoint(0, 125));
         QVERIFY(!item("recent-Berkas"));
         click("dismissPanel");
+    }
+
+    void networkSettings()
+    {
+        const auto write = [&](const QString &path, const QByteArray &data) {
+            QFile file(temp.filePath(path));
+            QVERIFY(QDir().mkpath(QFileInfo(file).path()));
+            QVERIFY(file.open(QFile::WriteOnly));
+            QCOMPARE(file.write(data), data.size());
+        };
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        if (QGuiApplication::platformName() == "offscreen")
+            window->resize(360, 640);
+        click("openControls");
+        click("networkToggle");
+        QTRY_VERIFY(item("networkPage"));
+        QCOMPARE(connectivity.wifi(), "unavailable");
+        QCOMPARE(connectivity.bluetooth(), "unavailable");
+        QCOMPARE(connectivity.ethernet(), "unavailable");
+        QVERIFY(!item("ethernetButton") && !connectivity.setEthernet(true));
+        capture("network");
+        click("home");
+        QTRY_VERIFY(item("settingsSearch"));
+        item("settingsSearch")->setProperty("text", "wifi");
+        QTRY_VERIFY(item("networkSettings") && !item("theme"));
+        click("networkSettings");
+        QTRY_VERIFY(item("networkPage"));
+        QVERIFY(QDir().mkpath(temp.filePath("sys/class/net/wlan0/wireless")));
+        QVERIFY(QDir().mkpath(temp.filePath("sys/class/bluetooth/hci0")));
+        write("preview/state", "off");
+        write("preview/request", "unchanged");
+        connectivity.refresh();
+        QCOMPARE(connectivity.wifi(), "detected");
+        QCOMPARE(connectivity.bluetooth(), "detected");
+        QTRY_VERIFY(item("ethernetButton") && item("ethernetButton")->isEnabled());
+        click("ethernetButton");
+        QFile request(temp.filePath("preview/request"));
+        QVERIFY(request.open(QIODevice::ReadOnly));
+        QCOMPARE(request.readAll(), "unchanged");
+        write("sys/class/rfkill/rfkill1/type", "wlan");
+        write("sys/class/rfkill/rfkill1/soft", "1");
+        write("sys/class/rfkill/rfkill2/type", "bluetooth");
+        write("sys/class/rfkill/rfkill2/hard", "1");
+        write("preview/state", "connecting");
+        connectivity.refresh();
+        QCOMPARE(connectivity.wifi(), "soft-blocked");
+        QCOMPARE(connectivity.bluetooth(), "hard-blocked");
+        QVERIFY(!connectivity.setEthernet(false));
+        QTRY_VERIFY(!item("ethernetButton")->isEnabled());
+        write("preview/state", "connected 10.0.2.15");
+        connectivity.refresh();
+        QCOMPARE(connectivity.ipv4(), "10.0.2.15");
+        QTRY_VERIFY(item("ethernetStatus")->property("text").toString().contains(connectivity.ipv4()));
+        QCOMPARE(item("ethernetButton")->property("text").toString(), "Putuskan");
+        write("preview/state", "connected invalid");
+        connectivity.refresh();
+        QVERIFY(connectivity.ipv4().isEmpty() && !item("ethernetButton"));
+        write("preview/state", "error");
+        connectivity.refresh();
+        QTRY_VERIFY(item("ethernetButton") && item("ethernetButton")->isEnabled());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(item("settingsSearch"));
     }
 
     void deviceDetails()

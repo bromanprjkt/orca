@@ -84,7 +84,7 @@ def compile_shell(work, stage, build_id):
     def run(*args):
         return subprocess.check_output(args, cwd=work, env=env, timeout=240)
 
-    headers = ("Battery.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h")
+    headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h")
     code = b"".join(run(HOST_QT / "moc", "-i", qt / name) for name in headers)
     code += run(HOST_QT / "rcc", "-name", "shell", shell_host.RESOURCES)
     (work / "shell_test.moc").write_bytes(run(HOST_QT / "moc", "-i", shell_host.TEST))

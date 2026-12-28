@@ -1,6 +1,6 @@
-# Perangkat keras Redmi Note 12 4G NFC
+# Perangkat keras Redmi Note 12 4G
 
-ORCA menargetkan varian `topaz` dengan NFC. [Katalog perangkat](https://storage.googleapis.com/play_public/supported_devices.csv) mengaitkan `23021RAA2Y` dengan Topaz dan mencantumkan `23021RAAEG`, `23027RAD4I` serta `23028RA60L` sebagai Tapas. [Spesifikasi Xiaomi](https://www.mi.com/id/product/redmi-note-12/specs/) menyebut Snapdragon 685, Adreno 610, LPDDR4X, UFS 2.2 dan ketersediaan NFC sesuai pasar.
+ORCA menyiapkan profil kernel `topaz` dengan NFC dan `tapas` tanpa NFC. [Katalog perangkat](https://storage.googleapis.com/play_public/supported_devices.csv) mengaitkan `23021RAA2Y` dengan Topaz dan mencantumkan `23021RAAEG`, `23027RAD4I` serta `23028RA60L` sebagai Tapas. [Spesifikasi Xiaomi](https://www.mi.com/id/product/redmi-note-12/specs/) menyebut Snapdragon 685, Adreno 610, LPDDR4X, UFS 2.2 dan ketersediaan NFC sesuai pasar.
 
 ## Identitas perangkat
 
@@ -18,6 +18,8 @@ ORCA menargetkan varian `topaz` dengan NFC. [Katalog perangkat](https://storage.
 
 Properti `ro.product.device` dan `ro.boot.hwname` menyebut `topaz`, sedangkan `ro.product.vendor.device` menyebut `tapas`. [Libinit komunitas](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/libinit/init_topaz.cpp) memilih identitas produk melalui properti boot. Profil menerima nama vendor tersebut hanya bila identitas lain cocok dan tepat satu `st21nfc` terikat pada SE4 di `0x08`. Android juga mencantumkan `android.hardware.nfc`. Tanpa bukti itu, pertahankan status `UNKNOWN`.
 
+Inventaris ini hanya mencakup unit Topaz. Pemetaan Tapas bersumber dari [overlay referensi](TOPAZ.md#overlay-sm5602) dan belum diperiksa pada unit fisik.
+
 ### Jalur pengendali
 
 [Pemeriksa](../scripts/validation/topaz_unit.py) menggunakan alamat MMIO pengendali dan alamat I²C karena nomor adaptor dapat berubah saat boot.
@@ -32,12 +34,12 @@ SE1 juga memperlihatkan `ovti,wl2866d-i2c` di `0x28` dan `sipa` di `0x2b`. Pemet
 
 ## Matriks driver
 
-Seluruh pengujian fungsi fisik di ORCA masih berstatus `NOT_TESTED`. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
+Seluruh pengujian fungsi fisik di ORCA masih berstatus `NOT_TESTED`. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
 
 | Subsistem | Observasi dan kandidat | Bukti penerimaan pada ORCA |
 |---|---|---|
 | CPU, RAM dan clock | `gcc-khaje`, `pinctrl-khaje`, `qnoc-bengal`. | Cocokkan SoC dan DT, inti aktif, RAM, frekuensi dan kestabilan suhu. |
-| Penyimpanan dan microSD | UFS QMP v4 Khaje, `ufs_qcom`, `sdhci-msm`. | Deteksi media dan baca media uji dari initramfs tanpa menggunakan data pribadi. |
+| Penyimpanan dan microSD | [QMP UFS Khaje](TOPAZ.md#penyimpanan-ufs-dan-regulator), `ufs_qcom` dan `sdhci-msm` berstatus `COMPILED`. | Deteksi media dan baca media uji dari initramfs tanpa menggunakan data pribadi. |
 | USB-C | `usbpd`, `dwc3-msm`, PHY, `tcpc_rt1711h` dan FSA4480. | Periksa peran USB, deteksi kabel, jalur diagnostik awal dan pengisian aman. |
 | Layar | AMOLED 6,67 inci. Dua [varian M7](TOPAZ.md#layar-dan-sentuhan) tersedia di sumber. Akses `panel_info` ditolak. | Konfirmasi panel, DSI, mode KMS, presentasi bingkai, peredupan dan siklus daya. |
 | GPU | `msm_kgsl`, EGL Adreno, `a610_zap.mdt` dan `a630_sqe.fw`. | Verifikasi [ABI render](ARCHITECTURE.md#tampilan-dan-input), EGL/GLES, impor buffer dan presentasi. |

@@ -56,7 +56,8 @@ class KernelArtifactTest(unittest.TestCase):
 
     def test_profiles_and_files(self):
         self.assertEqual(kernel.verify(self.base, "virt", True), self.info)
-        for target, image in (("virt", False), ("topaz", False), ("topaz", True), ("unknown", False)):
+        for target, image in (("virt", False), ("topaz", False), ("topaz", True), ("tapas", False),
+                              ("tapas", True), ("unknown", False)):
             with self.subTest(target=target, image=image), self.assertRaises(ValueError):
                 kernel.verify(self.base, target, image)
         (self.base / "vendor.ko").touch()
@@ -94,6 +95,47 @@ class KernelArtifactTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "VIRTIO_NET"):
             kernel.check_config(self.config, "virt")
 
+    def test_phone_artifacts(self):
+        preamble = self.image.read_bytes().split(b"IKCFG_ST", 1)[0]
+        for profile, other in (("topaz", "tapas"), ("tapas", "topaz")):
+            with self.subTest(profile=profile):
+                output = self.base / profile
+                output.mkdir()
+                config = output / "kernel.config"
+                config.write_text(kernel.inputs(profile) + "CONFIG_ARM64=y\nCONFIG_ARM_PSCI_FW=y\n"
+                                  "CONFIG_ARM_GIC=y\nCONFIG_SECCOMP=y\n")
+                (output / "build.log").write_text("phone artifact parser fixture\n")
+                dtb = output / kernel.board_dtb(profile)
+                fixture = (profile + " DTB fixture").encode()
+                dtb.write_bytes(fixture)
+                with patch.dict(kernel.BOARDS[profile], dtb_sha256=kernel.digest(dtb)):
+                    info = self.info | dict(profile=profile, board_probe=kernel.BOARDS[profile],
+                                            pin_controller=kernel.SPEC["pin_controller"],
+                                            config=kernel.check_config(config, profile), image=None,
+                                            objects=dict.fromkeys(kernel.objects_for(profile).values(), "a" * 64))
+                    info.update({port: kernel.SPEC[port] for port in kernel.PORTS})
+                    manifest = output / "manifest.json"
+                    checksums = output / "SHA256SUMS"
+                    manifest.write_text(json.dumps(info))
+                    checksums.write_text(kernel.checksums(output))
+                    self.assertEqual(kernel.verify(output, profile, False), info)
+                    with self.assertRaisesRegex(ValueError, "file set"):
+                        kernel.verify(output, other, False)
+
+                    image = output / "Image"
+                    image.write_bytes(preamble + b"IKCFG_ST" + gzip.compress(config.read_bytes()) + b"IKCFG_ED")
+                    info["image"] = kernel.image_info(image, config.read_bytes())
+                    manifest.write_text(json.dumps(info))
+                    checksums.write_text(kernel.checksums(output))
+                    self.assertEqual(kernel.verify(output, profile, True), info)
+                    with self.assertRaisesRegex(ValueError, "file set"):
+                        kernel.verify(output, profile, False)
+
+                    dtb.write_bytes(fixture + b"changed")
+                    checksums.write_text(kernel.checksums(output))
+                    with self.assertRaisesRegex(ValueError, "wrong board probe DTB"):
+                        kernel.verify(output, profile, True)
+
     def test_preview_rejects_foreign_modules(self):
         fields = ("build_id", "revision", "source_sha256", "release")
         info = {k: self.info[k] for k in fields}
@@ -106,8 +148,52 @@ class KernelArtifactTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build ID"):
             qemu_preview.check_kernel(bundle, self.image)
 
+    def test_preview_reference_is_pinned_and_local(self):
+        prior = "a" * 64
+        self.write(source_sha256=prior)
+        pinned = self.base.parent / (self.base.name + "-pin.json")
+        self.addCleanup(pinned.unlink)
+        fields = ("build_id", "revision", "release")
+        expected = {key: self.info[key] for key in fields} | {
+            "origin": "orca-reference", "source_sha256": prior, "image_sha256": kernel.digest(self.image)}
+        pinned.write_text(json.dumps({
+            "checksums_sha256": kernel.digest(self.base / "SHA256SUMS"),
+            "configs": {name: kernel.digest(kernel.KERNEL / name) for name in ("common.config", "virt.config")},
+            "kernel": expected,
+        }))
+        with patch.object(kernel, "REFERENCE", pinned):
+            with self.assertRaisesRegex(ValueError, "sources"):
+                kernel.verify(self.base, "virt", True)
+            self.assertEqual(kernel.preview_reference(self.base), expected)
+            with patch.dict(os.environ, GITHUB_ACTIONS="true"), self.assertRaisesRegex(ValueError, "local only"):
+                kernel.preview_reference(self.base)
+            self.write(source_sha256=prior, revision="c" * 40)
+            with self.assertRaisesRegex(ValueError, "unrecognized reference"):
+                kernel.preview_reference(self.base)
+
 
 class GuestChecks(unittest.TestCase):
+    def test_preview_network_is_opt_in(self):
+        offline = qemu_preview.command()
+        self.assertIn("-nic", offline)
+        self.assertEqual(offline[offline.index("-nic") + 1], "none")
+        self.assertNotIn("-netdev", offline)
+        self.assertNotIn("orca_preview_net=1", offline[-1])
+        network = qemu_preview.command(network=True)
+        self.assertNotIn("-nic", network)
+        self.assertEqual(network[network.index("-netdev") + 1],
+                         "user,id=orca,restrict=on,ipv6=off,dhcpstart=10.0.2.15")
+        self.assertIn("virtio-net-device,netdev=orca", network)
+        self.assertIn("orca_preview_net=1", network[-1])
+        steps = ["ORCA network: " + step for step in qemu_preview_test.NETWORK_STEPS]
+        lease = qemu_preview_test.DHCP_LEASE + ", lease time 86400"
+        qemu_preview_test.check_network("\r\n".join(steps[:2] + [lease] + steps[2:]), True)
+        qemu_preview_test.check_network("", False)
+        with self.assertRaisesRegex(ValueError, "missing QEMU DHCP lease"):
+            qemu_preview_test.check_network("\n".join(steps + [lease]), True)
+        with self.assertRaisesRegex(ValueError, "state sequence"):
+            qemu_preview_test.check_network("\n".join(steps), False)
+
     def test_dependency_order_and_rejections(self):
         dep = "kernel/ui.ko.gz: kernel/base.ko.gz\nkernel/base.ko.gz:\n"
         self.assertEqual(virt_init.module_paths(dep, ["ui", "base"]), ["kernel/base.ko.gz", "kernel/ui.ko.gz"])

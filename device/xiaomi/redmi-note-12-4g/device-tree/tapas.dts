@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+
+#include "redmi-note-12-4g.dtsi"
+
+/ {
+	model = "ORCA Tapas development board";
+	qcom,board-id = <0x20022 0>;
+};

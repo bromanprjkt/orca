@@ -1,15 +1,28 @@
 --- a/drivers/clk/qcom/Kconfig
 +++ b/drivers/clk/qcom/Kconfig
-@@ -1602,0 +1603,8 @@
+@@ -1620,6 +1620,15 @@
+ 	  Say Y if you want to use peripheral devices such as UART,
+ 	  SPI, I2C, USB, SD/UFS, PCIe etc.
+ 
 +config SM_GCC_6225
-+	bool "Khaje QUPv3 clocks (ORCA experiment)"
++	bool "Khaje QUPv3 and UFS clocks"
 +	depends on ARM64 && ARCH_QCOM
++	select QCOM_GDSC
 +	help
-+	  Build the serial engine clock subset of the Khaje GCC. This does
-+	  not provide power domain votes, UFS, USB or display clocks. Keep
-+	  the controller disabled until board power sequencing is verified.
++	  Build the Khaje GCC subset for the QUP serial engines and UFS.
++	  Keep the controller disabled until board power sequencing and
++	  voltage votes have been verified.
 +
+ config SM_GCC_6350
+ 	tristate "SM6350 Global Clock Controller"
+ 	depends on ARM64 || COMPILE_TEST
 --- a/drivers/clk/qcom/Makefile
 +++ b/drivers/clk/qcom/Makefile
-@@ -181,0 +182 @@
+@@ -180,6 +180,7 @@
+ obj-$(CONFIG_SM_GCC_4450) += gcc-sm4450.o
+ obj-$(CONFIG_SM_GCC_6115) += gcc-sm6115.o
+ obj-$(CONFIG_SM_GCC_6125) += gcc-sm6125.o
 +obj-$(CONFIG_SM_GCC_6225) += gcc-khaje.o
+ obj-$(CONFIG_SM_GCC_6350) += gcc-sm6350.o
+ obj-$(CONFIG_SM_GCC_6375) += gcc-sm6375.o
+ obj-$(CONFIG_SM_GCC_7150) += gcc-sm7150.o

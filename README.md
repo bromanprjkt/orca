@@ -1,8 +1,8 @@
 # ORCA
 
-ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G NFC (`topaz`). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
+ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
 
-**Pratinjau tersedia di QEMU ARM64.** Kernel `7.3.11-orca` berhasil menjalankan dua siklus boot dan memuat Beranda. Port Topaz masih dalam pengembangan. Belum tersedia image untuk dipasang di ponsel.
+**Pratinjau tersedia di QEMU ARM64.** Kernel `7.3.11-orca` berhasil menjalankan dua siklus boot dan memuat Beranda. Port Topaz dan Tapas masih dalam pengembangan. Belum tersedia image untuk dipasang di ponsel.
 
 ## Menjalankan ORCA
 
@@ -13,7 +13,7 @@ Untuk checkout baru, ikuti [panduan perakitan QEMU](documentation/QEMU.md#meraki
 ./orca-qemu --bundle out/qemu-orca
 ```
 
-Buka **Setelan → Tentang ponsel** untuk melihat versi kernel dan log boot. Seret dari sudut kiri atas untuk membuka Notifikasi atau dari kanan atas untuk membuka Pusat Kontrol. Sesi berjalan di RAM. Menutup QEMU menghapus perubahan dalam sesi tersebut.
+Buka **Setelan → Tentang ponsel** untuk melihat versi kernel dan log boot. Seret dari sudut kiri atas untuk membuka Notifikasi atau dari kanan atas untuk membuka Pusat Kontrol. Untuk mencoba Ethernet virtual, tambahkan `--network` lalu pilih **Jaringan → Sambungkan**. Jaringan uji memakai DHCP dan terisolasi dari internet. Sesi berjalan di RAM dan perubahan hilang saat QEMU ditutup.
 
 Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding ini memakai kernel Alpine `7.3.11-0-virt`. [Panduan shell](documentation/SHELL.md) menjelaskan gestur, pengaturan dan batas tiap aplikasi.
 
@@ -22,9 +22,10 @@ Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding 
 | Target | Hasil pengujian | Batas |
 |---|---|---|
 | QEMU `virt` | Boot, OpenRC, reboot, shutdown, input virtual, UDP, Binder dan zRAM lulus. Shell berjalan dengan rendering perangkat lunak. | Performa GPU dan konsumsi daya pada ponsel belum diukur. |
-| Redmi Note 12 4G NFC | Kompilasi 50 objek kernel dan satu DTB uji lulus. Inventaris Android mengonfirmasi Khaje ID 518 dan ST21. | Boot fisik menunggu validasi device tree, memori, daya dan pemulihan. |
+| Topaz | Profil Khaje dengan driver kandidat NFC ST21. Inventaris Android mengonfirmasi Khaje ID 518 dan ST21. | DTB uji. Boot fisik menunggu validasi device tree, memori, daya dan pemulihan. |
+| Tapas | Profil Khaje dengan ID board tersendiri dan NFC dinonaktifkan. | DTB uji. Identitas dan periferal belum diperiksa pada unit Tapas. |
 
-[Status pengembangan](documentation/ROADMAP.md) mencatat hasil setiap komponen. Lihat [port Topaz](documentation/TOPAZ.md) untuk detail driver dan [matriks perangkat keras](documentation/HARDWARE.md) untuk bukti yang masih diperlukan.
+[Status pengembangan](documentation/ROADMAP.md) mencatat hasil setiap komponen. Lihat [port Topaz dan Tapas](documentation/TOPAZ.md) untuk detail driver dan [matriks perangkat keras](documentation/HARDWARE.md) untuk bukti yang masih diperlukan.
 
 ## Pengembangan
 

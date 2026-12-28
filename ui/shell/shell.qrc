@@ -9,6 +9,8 @@
         <file>BootScreen.qml</file>
         <file>art/info.svg</file>
         <file>Preferences.qml</file>
+        <file>NetworkSettings.qml</file>
+        <file>art/network.svg</file>
         <file>Notifications.qml</file>
         <file>ControlCenter.qml</file>
         <file>StatusStrip.qml</file>

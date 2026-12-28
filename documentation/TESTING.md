@@ -36,10 +36,12 @@ Siapkan [paket QEMU](QEMU.md#merakit-pratinjau). Gunakan direktori baru untuk ti
 ```sh
 python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-test --gtk
 python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-test --gtk --verify
-python3 -B tests/integration/qemu_boot_failure.py out/qemu-local out/failure-test
+python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-network --network
+python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-network --network --verify
+python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 ```
 
-[Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta delapan tangkapan layar. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut. Kode keluar yang teramati pada paket pembanding adalah 255.
+[Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta delapan tangkapan layar. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut. Kode keluar yang teramati pada kedua paket adalah 255.
 
 ## Identitas perangkat
 

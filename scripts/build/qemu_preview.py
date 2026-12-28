@@ -19,13 +19,20 @@ import virt_init
 from virt_boot import CONFIG, kernel_image
 
 GUEST = ROOT / "tests/boot/preview.sh"
-SOURCES = [Path(__file__).resolve(), CONFIG, GUEST, ROOT / "scripts/build/virt_boot.py", *shell_arm64.SOURCES]
-MODULES = ("virtio_mmio", "evdev", "virtio_input", "virtio-gpu", "virtio_blk", "squashfs")
+NETWORK = GUEST.with_name("preview_network.sh")
+LEASE = GUEST.with_name("preview_lease.sh")
+SOURCES = [Path(__file__).resolve(), CONFIG, GUEST, NETWORK, LEASE, kernel.REFERENCE, Path(kernel.__file__),
+           ROOT / "scripts/build/virt_boot.py", *shell_arm64.SOURCES]
+MODULES = ("virtio_mmio", "evdev", "virtio_input", "virtio-gpu", "virtio_blk", "squashfs", "virtio_net")
 
 
-def assemble(base, program, apk, artifact, output, source):
+def assemble(base, program, apk, artifact, output, source, reference=None):
     inputs = json.loads(CONFIG.read_text())
-    if artifact:
+    if reference:
+        inputs["kernel"] = kernel.preview_reference(reference)
+        image = (reference / "Image").read_bytes()
+        modules, drivers = [], []
+    elif artifact:
         info = kernel.verify(artifact, "virt", image=True)
         inputs["kernel"] = {"origin": "orca", "release": info["release"], "build_id": info["build_id"],
                             "revision": info["revision"], "source_sha256": info["source_sha256"],
@@ -41,6 +48,8 @@ def assemble(base, program, apk, artifact, output, source):
     preview_id = "preview-" + source[:12] + "-" + inputs["kernel"]["image_sha256"][:12]
     files = {"etc/orca-release": (0o644, (preview_id + "\n").encode()),
              "preview/orca-shell": (0o755, program.read_bytes()),
+             "preview/network": (0o700, NETWORK.read_bytes()),
+             "preview/lease": (0o700, LEASE.read_bytes()),
              "expected-release": (0o600, inputs["kernel"]["release"].encode())}
     virt_init.initramfs(base, output / "preview.cpio", drivers, GUEST.read_bytes(), files)
     return inputs, modules, preview_id
@@ -49,7 +58,9 @@ def assemble(base, program, apk, artifact, output, source):
 def check_kernel(manifest, image):
     info = manifest["inputs"]["kernel"]
     expected = json.loads(CONFIG.read_text())["kernel"]
-    if info["origin"] == "orca":
+    if info["origin"] == "orca-reference":
+        require(info == kernel.preview_reference() and manifest["modules"] == [], "invalid reference Image or modules")
+    elif info["origin"] == "orca":
         rev = info["revision"]
         require(re.fullmatch("[0-9a-f]{40}", rev) and
                 re.fullmatch(rf"kernel-{rev[:12]}-[0-9]+-[0-9]+", info["build_id"]), "invalid kernel build ID")
@@ -65,14 +76,19 @@ HOST = ROOT / "build/qt/qemu-arch.json"
 SOURCES.extend([HOST, ROOT / "orca-qemu", Path(virt_init.__file__)])
 
 
-def command(display="gtk,gl=off,show-menubar=off,show-cursor=on", serial="stdio"):
+def command(display="gtk,gl=off,show-menubar=off,show-cursor=on", serial="stdio", network=False):
+    nic = (["-netdev", "user,id=orca,restrict=on,ipv6=off,dhcpstart=10.0.2.15",
+            "-device", "virtio-net-device,netdev=orca"] if network else ["-nic", "none"])
+    boot = "console=ttyAMA0 vt.global_cursor_default=0 panic=0 video=Virtual-1:360x640@60e -- orca_preview=virt"
+    if network:
+        boot += " orca_preview_net=1"
     return ["./host/qemu-system-aarch64", "-name", "ORCA ARM64", "-machine", "virt,accel=tcg",
-            "-cpu", "cortex-a53", "-m", "384M", "-smp", "1", "-nodefaults", "-nic", "none",
+            "-cpu", "cortex-a53", "-m", "384M", "-smp", "1", "-nodefaults", *nic,
             "-display", display, "-global", "virtio-mmio.force-legacy=false",
             "-device", "virtio-gpu-device,xres=360,yres=640", "-device", "virtio-tablet-device",
             "-drive", "if=none,id=qt,format=raw,readonly=on,file=qt.sfs", "-device", "virtio-blk-device,drive=qt",
             "-monitor", "none", "-serial", serial, "-kernel", "Image", "-initrd", "preview.cpio",
-            "-append", "console=ttyAMA0 vt.global_cursor_default=0 panic=0 video=Virtual-1:360x640@60e -- orca_preview=virt"]
+            "-append", boot]
 
 
 def checked_environment(folder):
@@ -94,12 +110,15 @@ def checked_environment(folder):
 def launch():
     parser = argparse.ArgumentParser(description="Jalankan ORCA ARM64 di QEMU")
     parser.add_argument("--check", action="store_true", help="periksa berkas dan GTK tanpa memulai QEMU")
+    parser.add_argument("--network", action="store_true", help="sediakan Ethernet virtual terisolasi tanpa internet")
     parser.add_argument("--bundle", type=Path, default=ROOT / "out/qemu-local", help="lokasi hasil qemu_preview.py")
     args = parser.parse_args()
     folder = args.bundle.resolve()
     env = checked_environment(folder)
     release = json.loads((folder / "manifest.json").read_text())["inputs"]["kernel"]["release"]
     print(f"ORCA ARM64 — kernel {release}", flush=True)
+    if args.network:
+        print("Ethernet virtual terisolasi. Buka Setelan → Jaringan untuk menyambungkan.", flush=True)
     if args.check:
         print("ORCA ARM64 — checksum, sumber dan QEMU GTK OK")
         return
@@ -110,7 +129,7 @@ def launch():
     logs.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(prefix="boot-", suffix=".log", dir=logs, delete=False) as log:
         print(f"Log boot tersimpan di {log.name}", flush=True)
-        result = run_logged(command(), folder, env, log, sys.stdout.buffer)
+        result = run_logged(command(network=args.network), folder, env, log, sys.stdout.buffer)
     raise SystemExit(result)
 
 
@@ -181,7 +200,8 @@ def build(args):
         work = Path(tmp)
         stage = work / "preview"
         stage.mkdir()
-        inputs, modules, preview_id = assemble(base, shell / "orca-shell", args.kernel_apk, args.kernel, stage, source)
+        inputs, modules, preview_id = assemble(base, shell / "orca-shell", args.kernel_apk, args.kernel, stage, source,
+                                              args.kernel_reference)
         if args.reuse:
             checked_environment(args.reuse.resolve())
             previous = json.loads((args.reuse / "manifest.json").read_text())
@@ -219,6 +239,7 @@ if __name__ == "__main__":
     origin = parser.add_mutually_exclusive_group(required=True)
     origin.add_argument("--kernel-apk", type=Path, help="pinned Alpine linux-virt package")
     origin.add_argument("--kernel", type=Path, help="directory with a verified ORCA virt Image and manifest")
+    origin.add_argument("--kernel-reference", type=Path, help="pinned earlier ORCA virt artifact for local previews")
     parser.add_argument("--host-packages", type=Path)
     parser.add_argument("--reuse", type=Path, help="reuse only Qt and QEMU from a matching verified local preview")
     parser.add_argument("--base-inputs", type=Path)

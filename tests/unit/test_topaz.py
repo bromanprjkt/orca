@@ -27,13 +27,13 @@ class TopazTest(unittest.TestCase):
     def test_profile_inputs_are_complete(self):
         for profile in kernel.PROFILES:
             settings = kernel_config.parse_config(kernel.inputs(profile))
-            paths = kernel.SPEC["objects"][profile]
+            paths = kernel.objects_for(profile)
             self.assertEqual(len(paths), len(set(paths.values())))
             for name, path in paths.items():
                 self.assertEqual(settings[name], "y")
-                self.assertRegex(path, r"^(drivers|sound)/[a-z0-9_/-]+\.o$")
+                self.assertRegex(path, r"^(drivers|sound|net)/[a-z0-9_/-]+\.o$")
         self.assertTrue(all(p.is_file() for p in kernel.SOURCES))
-        self.assertTrue(set(kernel.GAUGE + kernel.CLOCKS) <= set(kernel.SOURCES))
+        self.assertTrue(set(kernel.GAUGE + kernel.CLOCKS + kernel.UFS_PHY) <= set(kernel.SOURCES))
         for key in ("linux", "pin_controller"):
             self.assertRegex(kernel.SPEC[key]["sha256"], r"^[a-f0-9]{64}$")
         pins = json.loads((kernel.DEVICE / "sources.json").read_text())
@@ -44,8 +44,9 @@ class TopazTest(unittest.TestCase):
 
     def test_qup_clocks_and_inactive_buses(self):
         clocks, header = (file.read_text() for file in kernel.CLOCKS)
-        ids = dict(re.findall(r"^#define (\w+)\s+(\d+)$", header, re.M))
-        self.assertEqual(len(ids), 20)
+        clock_definitions = header.split("/* GCC block reset", 1)[0]
+        ids = dict(re.findall(r"^#define (\w+)\s+(\d+)$", clock_definitions, re.M))
+        self.assertEqual(len(ids), 37)
         self.assertEqual(len(ids), len(set(ids.values())))
         for idx in range(6):
             gate = f"GCC_QUPV3_WRAP0_S{idx}_CLK"
@@ -58,13 +59,58 @@ class TopazTest(unittest.TestCase):
             head = dts.split(node + " {", 1)[1].split("}", 1)[0].split("{", 1)[0]
             self.assertIn('status = "disabled";', head)
         self.assertIn('gpio-reserved-ranges = <14 4>;', dts)
-        board = (kernel.TREE / "topaz.dts").read_text()
+        board = (kernel.TREE / "redmi-note-12-4g.dtsi").read_text() + (kernel.TREE / "topaz.dts").read_text()
         self.assertIn('status = "disabled";', board.split("fuel-gauge@71 {", 1)[1].split("}", 1)[0])
         self.assertNotIn("memory@", board)
 
+    def test_ufs_compiles_with_its_power_dependencies_disabled(self):
+        driver, header = (file.read_text() for file in kernel.CLOCKS)
+        for label in re.findall(r"^#define (GCC_\w*UFS\w*)\s+\d+$", header, re.M):
+            self.assertIn(f"[{label}] =", driver)
+        soc = (kernel.TREE / "khaje.dtsi").read_text()
+        host = soc.split("ufs_mem_hc: ufshc@4804000 {", 1)[1].split("};", 1)[0]
+        phy = soc.split("ufs_mem_phy: phy@4807000 {", 1)[1].split("};", 1)[0]
+        for body in (host, phy, soc.split("rpm: remoteproc {", 1)[1].split("glink-edge", 1)[0]):
+            self.assertIn('status = "disabled";', body)
+        for setting in ("limit-hs-gear = <3>", "lanes-per-direction = <2>", "<&ufs_mem_phy>",
+                        "vcc-supply = <&pm6125_l24>", "vccq2-supply = <&pm6125_l11>"):
+            self.assertIn(setting, host)
+        for setting in ('"qcom,sm6225-qmp-ufs-phy"', "<&ufs_mem_hc 0>",
+                        "vdda-phy-supply = <&pm6125_l4>", "vdda-pll-supply = <&pm6125_l18>"):
+            self.assertIn(setting, phy)
+        for profile in kernel.BOARDS:
+            options = kernel.objects_for(profile)
+            for option in ("QCOM_APCS_IPC", "RPMSG_QCOM_GLINK_RPM", "QCOM_CLK_SMD_RPM",
+                           "REGULATOR_QCOM_SMD_RPM", "SCSI_UFS_QCOM", "PHY_QCOM_QMP_UFS"):
+                self.assertIn(option, options)
+
+    def test_phone_profiles_select_only_their_own_hardware(self):
+        self.assertEqual(set(kernel.BOARDS), {"topaz", "tapas"})
+        common = (kernel.TREE / "redmi-note-12-4g.dtsi").read_text()
+        self.assertNotIn("nfc@", common)
+        self.assertNotIn("qcom,board-id", common)
+        for profile, expected_id in (("topaz", 0x30022), ("tapas", 0x20022)):
+            board = kernel.BOARDS[profile]
+            source = (kernel.TREE / board["source"]).read_text()
+            self.assertIn('#include "redmi-note-12-4g.dtsi"', source)
+            self.assertEqual(topaz.overlay_board_id(source), [expected_id, 0])
+            self.assertEqual("nfc@8" in source, profile == "topaz")
+            self.assertEqual("st,st21nfc" in source, profile == "topaz")
+            self.assertIn(topaz.PINS["tnf_dts"]["commit"], board["reference"])
+            for suffix in (".dtsi", "-khaje-idp-nopmi-overlay.dts"):
+                pin = board["reference_sha256"][profile + "-sm5602" + suffix]
+                self.assertRegex(pin, r"^[0-9a-f]{64}$")
+            config = kernel_config.parse_config(kernel.inputs(profile))
+            self.assertEqual(config["NFC"], "y" if profile == "topaz" else "n")
+            probes = kernel.objects_for(profile)
+            for option in ("RFKILL", "MAC80211", "CFG80211", "BT", "ATH10K_SNOC", "BT_HCIUART_QCA"):
+                self.assertIn(option, probes)
+            self.assertEqual(any(k.startswith("NFC_") for k in probes), profile == "topaz")
+        self.assertNotEqual(kernel.BOARDS["topaz"]["dtb_sha256"], kernel.BOARDS["tapas"]["dtb_sha256"])
+
     def test_topaz_observed_buses(self):
         soc = (kernel.TREE / "khaje.dtsi").read_text()
-        board = (kernel.TREE / "topaz.dts").read_text()
+        board = (kernel.TREE / "redmi-note-12-4g.dtsi").read_text() + (kernel.TREE / "topaz.dts").read_text()
         self.assertIn("qcom,msm-id = <518 0x10000>", board)
         self.assertNotIn("586 0x10000", board)
         self.assertNotIn("uart@4a90000", soc)

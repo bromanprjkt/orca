@@ -1,4 +1,5 @@
 #include "Battery.h"
+#include "Connectivity.h"
 #include "SystemInfo.h"
 #include "Inventory.h"
 #include "Memory.h"
@@ -8,6 +9,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
+#include <csignal>
 
 int main(int argc, char **argv)
 {
@@ -17,6 +19,7 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"boot", "Show the boot screen during startup"});
+    parser.addOption({"preview-network", "Enable the isolated QEMU virtual Ethernet control"});
     parser.addOption({"terminal", "Enable local commands on this computer as the current user"});
     parser.addOption({"files", "Directory to browse", "path",
                       QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)});
@@ -35,6 +38,10 @@ int main(int argc, char **argv)
         return 1;
     }
     Battery battery;
+    const bool previewNetwork = parser.isSet("preview-network");
+    if (previewNetwork)
+        std::signal(SIGPIPE, SIG_IGN);
+    Connectivity connectivity(previewNetwork ? QStringLiteral("/run/orca-network") : QString{});
     Inventory inventory(parser.value("files"), root.isEmpty() ? parser.value("database")
                                                             : root + "/lib/apk/db/installed");
     Memory memory;
@@ -45,6 +52,7 @@ int main(int argc, char **argv)
                                  {"booting", parser.isSet("boot")},
                                  {"inventory", QVariant::fromValue(&inventory)},
                                  {"battery", QVariant::fromValue(&battery)},
+                                 {"connectivity", QVariant::fromValue(&connectivity)},
                                  {"memory", QVariant::fromValue(&memory)},
                                  {"packageOps", QVariant::fromValue(root.isEmpty() ? nullptr : &packages)},
                                  {"terminal", QVariant::fromValue(parser.isSet("terminal") ? &terminal : nullptr)}});

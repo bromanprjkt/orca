@@ -20,20 +20,26 @@ sys.path.insert(0, str(ROOT / "scripts/validation"))
 from kernel_config import parse_config, report
 
 KERNEL = ROOT / "build/kernel"
+REFERENCE = KERNEL / "virt-reference.json"
 PACKAGES = KERNEL / "ubuntu-24.04.json"
 WORKFLOW = ROOT / ".github/workflows/build-kernel.yml"
 SPEC = json.loads((KERNEL / "linux.json").read_text())
-PROFILES = ("virt", "topaz")
+BOARDS = {"topaz": SPEC["board_probe"], "tapas": SPEC["tapas_board_probe"]}
+PROFILES = ("virt", *BOARDS)
 DEVICE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel"
 TREE = DEVICE.parent / "device-tree"
 GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_battery.c")]
 CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
-PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch")}
+UFS_PHY = [DEVICE / "drivers/phy/qualcomm/phy-qcom-qmp-ufs-khaje.h"]
+PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
+         "ufs_phy": (UFS_PHY, "ufs-khaje.patch"), "rpm": ((), "rpm-khaje.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
-           PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch", *GAUGE, *CLOCKS,
+           PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch",
+           *(file for files, _ in PORTS.values() for file in files),
            *(KERNEL / patch for _, patch in PORTS.values()),
-           KERNEL / "common.config", TREE / "khaje.dtsi", TREE / SPEC["board_probe"]["source"],
+           KERNEL / "common.config", KERNEL / "khaje.config", TREE / "khaje.dtsi",
+           TREE / "redmi-note-12-4g.dtsi", *(TREE / board["source"] for board in BOARDS.values()),
            *(KERNEL / (profile + ".config") for profile in PROFILES)]
 
 
@@ -42,15 +48,27 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def objects_for(profile):
+    require(profile in PROFILES, "unknown ORCA kernel profile")
+    if profile in BOARDS:
+        return {**SPEC["objects"]["khaje"], **SPEC["objects"].get(profile, {})}
+    return SPEC["objects"][profile]
+
+
 def inputs(profile):
     require(profile in PROFILES, "unknown ORCA kernel profile")
-    return (KERNEL / "common.config").read_text() + (KERNEL / (profile + ".config")).read_text()
+    parts = ["common"] + (["khaje"] if profile in BOARDS else []) + [profile]
+    return "".join((KERNEL / (part + ".config")).read_text() for part in parts)
+
+
+def board_dtb(profile):
+    return f"{profile}-probe.dtb"
 
 
 def check_config(target, profile):
     expected = parse_config(inputs(profile))
     actual = parse_config(target.read_text())
-    require(all(expected[k] == "y" for k in SPEC["objects"][profile]), "driver not requested as built-in")
+    require(all(expected[k] == "y" for k in objects_for(profile)), "driver not requested as built-in")
     expected.update(ARM64="y", ARM_PSCI_FW="y", ARM_GIC="y", SECCOMP="y")
     missing = {k: actual.get(k, "UNKNOWN") for k, v in expected.items() if actual.get(k) != v}
     require(not missing, f"Kconfig rejected ORCA settings: {missing}")
@@ -93,7 +111,7 @@ def prepare(work, profile):
     download(base, archive)
     subprocess.run(["tar", "--no-same-owner", "-xf", archive], cwd=work, check=True, timeout=420)
     src = work / ("linux-" + base["version"])
-    if profile == "topaz":
+    if profile in BOARDS:
         table = work / "pinctrl-khaje.c"
         download(SPEC["pin_controller"], table)
         apply_pinctrl(src, table)
@@ -101,9 +119,9 @@ def prepare(work, profile):
     return src
 
 
-def check_board(src, out, env, log):
-    spec = SPEC["board_probe"]
-    preprocessed, binary = out / "topaz.pp", out / "topaz-probe.dtb"
+def check_board(src, out, env, log, profile):
+    spec = BOARDS[profile]
+    preprocessed, binary = out / f"{profile}.pp", out / board_dtb(profile)
     commands = [
         ["clang", "-E", "-P", "-nostdinc", "-undef", "-D__DTS__", "-x", "assembler-with-cpp",
          "-I", src / "include", "-I", DEVICE / "include", "-I", src / "arch/arm64/boot/dts/qcom",
@@ -114,8 +132,8 @@ def check_board(src, out, env, log):
         print(*command, file=log, flush=True)
         proc = subprocess.run(command, env=env, capture_output=True, timeout=60, text=True)
         print(proc.stdout, proc.stderr, file=log, flush=True)
-        require(proc.returncode == 0 and not proc.stderr.strip(), "Topaz DT diagnostics, see build.log")
-    require(digest(binary) == spec["dtb_sha256"], "unexpected compiled Topaz tree")
+        require(proc.returncode == 0 and not proc.stderr.strip(), f"{profile} DT diagnostics, see build.log")
+    require(digest(binary) == spec["dtb_sha256"], f"unexpected compiled {profile} tree")
     return spec
 
 
@@ -198,10 +216,33 @@ def checksums(directory):
 
 
 def verify(directory, profile, image):
-    require(profile in PROFILES and (not image or profile == "virt"), "unsupported kernel artifact")
+    return _verify(directory, profile, image, digest_files(ROOT, SOURCES))
+
+
+def preview_reference(directory=None):
+    """Allow one prior CI Image for local UI testing, never as evidence for a new build."""
+    require(os.environ.get("GITHUB_ACTIONS") != "true", "reference Image is local only")
+    pin = json.loads(REFERENCE.read_text())
+    expected = pin["kernel"]
+    for name in ("common.config", "virt.config"):
+        require(digest(KERNEL / name) == pin["configs"][name], "different virt configuration")
+    require(expected["release"] == SPEC["linux"]["version"] + "-orca", "different kernel release")
+    if directory is not None:
+        require(digest(directory / "SHA256SUMS") == pin["checksums_sha256"], "unrecognized reference artifact")
+        info = _verify(directory, "virt", True, expected["source_sha256"])
+        require(all(expected[k] == info[k] for k in ("revision", "build_id", "release")) and
+                expected["image_sha256"] == info["image"]["sha256"], "wrong reference Image")
+    return expected
+
+
+def _verify(directory, profile, image, source_digest):
+    require(profile in PROFILES, "unsupported kernel artifact")
+    board = BOARDS.get(profile)
     names = {"build.log", "kernel.config", "manifest.json", "SHA256SUMS"}
     if image:
         names.add("Image")
+    if board:
+        names.add(board_dtb(profile))
     require({p.name for p in directory.iterdir()} == names, "wrong kernel file set")
     for p in directory.iterdir():
         limit = 128 * 1024**2 if p.name in ("Image", "build.log") else 2_000_000
@@ -217,16 +258,18 @@ def verify(directory, profile, image):
                 "wrong kernel CI run")
     require(info["project"] == "ORCA" and info["target"] == "aarch64" and info["profile"] == profile and
             info["kernel"] == SPEC["linux"] and info["release"] == SPEC["linux"]["version"] + "-orca" and
-            info["pin_controller"] == (SPEC["pin_controller"] if profile == "topaz" else None) and
-            all(info[port] == (SPEC[port] if profile == "topaz" else None) for port in PORTS) and
-            info["board_probe"] == (SPEC["board_probe"] if profile == "topaz" else None) and
-            info["source_sha256"] == digest_files(ROOT, SOURCES), "wrong kernel profile or sources")
+            info["pin_controller"] == (SPEC["pin_controller"] if profile in BOARDS else None) and
+            all(info.get(port) == (SPEC[port] if board else None) for port in PORTS) and
+            info["board_probe"] == board and
+            info["source_sha256"] == source_digest, "wrong kernel profile or sources")
+    if board:
+        require(digest(directory / board_dtb(profile)) == board["dtb_sha256"], "wrong board probe DTB")
     require(info["implementation"] == "IN_PROGRESS" and info["verification"] == "COMPILED" and
             info["device"] == info["boot"] == "NOT_TESTED",
             "incorrect compile status")
     config = directory / "kernel.config"
     require(info["config"] == check_config(config, profile), "kernel configuration mismatch")
-    require(set(info["objects"]) == set(SPEC["objects"][profile].values()) and
+    require(set(info["objects"]) == set(objects_for(profile).values()) and
             all(re.fullmatch("[0-9a-f]{64}", v) for v in info["objects"].values()), "missing driver evidence")
     pins = json.loads(LOCK.read_text())["profiles"]["ubuntu-24.04"]
     for name in ("clang", "lld"):
@@ -238,8 +281,7 @@ def verify(directory, profile, image):
 
 def build(output, image, profile):
     requested = inputs(profile)
-    targets = list(SPEC["objects"][profile].values())
-    require(not image or profile == "virt", "only QEMU has an image target, Topaz still needs a board port")
+    targets = list(objects_for(profile).values())
     revision = os.environ.get("GITHUB_SHA", "")
     require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and re.fullmatch("[0-9a-f]{40}", revision),
             "run this job manually in GitHub Actions")
@@ -267,7 +309,9 @@ def build(output, image, profile):
             shutil.copyfile(config, output / "kernel.config")
             run(*targets)
             objects = {item: check_object(out / item, env) for item in targets}
-            board = check_board(src, out, env, log) if profile == "topaz" else None
+            board = check_board(src, out, env, log, profile) if profile in BOARDS else None
+            if board:
+                shutil.copyfile(out / board_dtb(profile), output / board_dtb(profile))
             if image:
                 run("Image")
                 shutil.copyfile(out / "arch/arm64/boot/Image", output / "Image")
@@ -277,13 +321,13 @@ def build(output, image, profile):
         result = {"project": "ORCA", "target": "aarch64", "revision": revision, "source_sha256": source,
                   "build_id": f"kernel-{revision[:12]}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}",
                   "kernel": SPEC["linux"], "release": release, "profile": profile,
-                  "pin_controller": SPEC["pin_controller"] if profile == "topaz" else None,
-                  **{port: SPEC[port] if profile == "topaz" else None for port in PORTS},
+                  "pin_controller": SPEC["pin_controller"] if profile in BOARDS else None,
+                  **{port: SPEC[port] if profile in BOARDS else None for port in PORTS},
                   "board_probe": board,
                   "tools": versions, "config": evidence, "objects": objects,
                   "image": check_image(out) if image else None, "verification": "COMPILED",
                   "implementation": "IN_PROGRESS", "boot": "NOT_TESTED", "device": "NOT_TESTED",
-                  "limitations": ["No device boot test", "No verified Topaz DT or power sequence"]}
+                  "limitations": ["No boot test in compile stage", "Phone DT and power sequences are unverified"]}
         (output / "manifest.json").write_text(json.dumps(result, sort_keys=True, indent=2) + "\n")
         (output / "SHA256SUMS").write_text(checksums(output))
         verify(output, profile, image)

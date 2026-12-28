@@ -23,7 +23,8 @@ ASSETS = [PROJECT.parent / node.text for node in ET.parse(RESOURCES).iter("file"
 SOURCES = [PROJECT, TEST, Path(__file__).resolve(), RESOURCES, PROJECT.with_name("main.cpp"),
            PROJECT.with_name("Inventory.h"), PROJECT.with_name("Memory.h"),
            PROJECT.with_name("PackageOps.h"), PROJECT.with_name("Terminal.h"),
-           PROJECT.with_name("Battery.h"), PROJECT.with_name("SystemInfo.h"), *ASSETS]
+           PROJECT.with_name("Battery.h"), PROJECT.with_name("Connectivity.h"),
+           PROJECT.with_name("SystemInfo.h"), *ASSETS]
 
 
 def run(*args, cwd=None, env=None):

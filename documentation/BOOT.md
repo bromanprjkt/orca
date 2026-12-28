@@ -1,6 +1,6 @@
 # Rantai boot
 
-Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` hanya menguji kompilasi objek kernel dan device tree. Boot fisik berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. [Hasil integrasi](INTEGRATION.md) mencatat kernel dan hash yang sudah diuji.
+Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` dan `tapas` menghasilkan bukti kompilasi objek serta DTB uji. Build dapat menyertakan Image ARM64 mentah untuk pemeriksaan di CI. Boot fisik berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. [Hasil integrasi](INTEGRATION.md) mencatat verifikasi per profil.
 
 ## Boot virtual ARM64
 
@@ -66,3 +66,13 @@ Periksa [KMI](https://source.android.com/docs/core/architecture/kernel/stable-km
 Pada 28 Desember 2026, Android melaporkan slot `_b`, partisi dinamis, Virtual A/B, `dtb_idx=1` dan `dtbo_idx=51`. Properti boot menunjukkan `flash.locked=1`, `vbmeta.device_state=locked` dan `verifiedbootstate=green`. Nilai tersebut berasal dari sistem yang sedang berjalan. Keadaan bootloader, [AVB dan perlindungan rollback](https://source.android.com/docs/security/features/verifiedboot) masih memerlukan verifikasi independen.
 
 Sebelum merencanakan uji fisik, cocokkan DT aktif, peta memori dan area cadangan, format header, lokasi ramdisk, daya, suhu, konsol awal dan jalur [pemulihan](RELEASE.md). Profil Topaz belum menghasilkan image instalasi. Jangan gunakan Image atau initramfs QEMU pada perangkat.
+
+## Kelayakan dual boot
+
+Boot manager Android dan ORCA berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. Pada keadaan bootloader terakhir yang tercatat, belum ditemukan jalur yang didukung untuk memasang pemilih OS sambil mempertahankan bootloader, partisi dan data Android. ORCA juga belum mencapai boot fisik mandiri.
+
+[Virtual A/B](https://source.android.com/docs/core/ota/virtual_ab) memakai slot dan snapshot untuk pembaruan Android. [Konfigurasi Topaz](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/device.mk) mengaktifkan mekanisme ini. `super` memuat partisi logis Android, dan [fstab](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/rootdir/etc/fstab.qcom) mencantumkan `userdata` dan `metadata` tanpa pemilihan slot. Memakai satu slot untuk OS kedua dapat mengganggu pembaruan atau pemulihan Android.
+
+[Port Windows komunitas](https://github.com/MakrSas/topaz-woa/tree/2029e1f02f0728c9ed668424e2621cc5bc384a09) melaporkan boot alternatif pada keluarga perangkat ini. Tata letak yang dipakai menambah partisi dan mencadangkan slot untuk UEFI. Susunan tersebut berada di luar batas pengembangan ORCA.
+
+Boot satu sesi ke RAM dapat ditinjau terpisah jika didukung bootloader unit pengujian. [Fastboot AOSP](https://android.googlesource.com/platform/system/core/+/android-16.0.0_r1/fastboot/fastboot.cpp) mengirim image sementara melalui operasi `boot`. Dukungan protokol ini tidak menjamin bootloader Topaz menerima image ORCA atau meneruskan DTB serta ramdisk yang sesuai. Jalur tersebut belum diuji untuk ORCA dan tidak menyediakan menu boot permanen.

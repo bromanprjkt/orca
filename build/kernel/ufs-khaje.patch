@@ -1,0 +1,159 @@
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c
+@@ -34,6 +34,7 @@
+ #include "phy-qcom-qmp-qserdes-txrx-ufs-v6.h"
+ #include "phy-qcom-qmp-qserdes-txrx-ufs-v7.h"
+ #include "phy-qcom-qmp-qserdes-txrx-ufs-v8.h"
++#include "phy-qcom-qmp-ufs-khaje.h"
+ 
+ /* QPHY_PCS_READY_STATUS bit */
+ #define PCS_READY				BIT(0)
+@@ -1186,6 +1187,7 @@
+ 
+ 	/* true, if PCS block has no separate SW_RESET register */
+ 	bool no_pcs_sw_reset;
++	bool rx_clock_edge_power_collapse;
+ };
+ 
+ struct qmp_ufs {
+@@ -1551,6 +1553,36 @@
+ 	.regs			= ufsphy_v2_regs_layout,
+ 
+ 	.no_pcs_sw_reset	= true,
++};
++
++static const struct regulator_bulk_data khaje_ufsphy_vreg_l[] = {
++	{ .supply = "vdda-phy", .init_load_uA = 85700 },
++	{ .supply = "vdda-pll", .init_load_uA = 18300 },
++};
++
++static const struct qmp_phy_cfg khaje_ufsphy_cfg = {
++	.lanes			= 2,
++	.max_supported_gear	= UFS_HS_G3,
++	.offsets		= &qmp_ufs_offsets,
++
++	.tbls = {
++		.serdes		= khaje_ufsphy_serdes,
++		.serdes_num	= ARRAY_SIZE(khaje_ufsphy_serdes),
++		.tx		= khaje_ufsphy_tx,
++		.tx_num		= ARRAY_SIZE(khaje_ufsphy_tx),
++		.rx		= khaje_ufsphy_rx,
++		.rx_num		= ARRAY_SIZE(khaje_ufsphy_rx),
++		.pcs		= khaje_ufsphy_pcs,
++		.pcs_num	= ARRAY_SIZE(khaje_ufsphy_pcs),
++	},
++	.tbls_hs_b = {
++		.serdes		= khaje_ufsphy_hs_b_serdes,
++		.serdes_num	= ARRAY_SIZE(khaje_ufsphy_hs_b_serdes),
++	},
++	.vreg_list		= khaje_ufsphy_vreg_l,
++	.num_vregs		= ARRAY_SIZE(khaje_ufsphy_vreg_l),
++	.regs			= ufsphy_v4_regs_layout,
++	.rx_clock_edge_power_collapse = true,
+ };
+ 
+ static const struct qmp_phy_cfg sm7150_ufsphy_cfg = {
+@@ -2058,6 +2090,23 @@
+ 		qmp_ufs_init_all(qmp, &cfg->tbls_hs_b);
+ }
+ 
++/* Khaje needs the RX clock-edge bit set during analog power collapse. */
++static void qmp_ufs_rx_clock_edge(struct qmp_ufs *qmp, bool collapse)
++{
++	if (!qmp->cfg->rx_clock_edge_power_collapse)
++		return;
++
++	if (collapse) {
++		qphy_setbits(qmp->rx, QSERDES_V4_RX_RX_INTERFACE_MODE, BIT(5));
++		if (qmp->cfg->lanes >= 2)
++			qphy_setbits(qmp->rx2, QSERDES_V4_RX_RX_INTERFACE_MODE, BIT(5));
++	} else {
++		qphy_clrbits(qmp->rx, QSERDES_V4_RX_RX_INTERFACE_MODE, BIT(5));
++		if (qmp->cfg->lanes >= 2)
++			qphy_clrbits(qmp->rx2, QSERDES_V4_RX_RX_INTERFACE_MODE, BIT(5));
++	}
++}
++
+ static int qmp_ufs_power_on(struct phy *phy)
+ {
+ 	struct qmp_ufs *qmp = phy_get_drvdata(phy);
+@@ -2075,6 +2124,7 @@
+ 	if (ret)
+ 		goto err_disable_regulators;
+ 
++	qmp_ufs_rx_clock_edge(qmp, false);
+ 	qphy_setbits(pcs, cfg->regs[QPHY_PCS_POWER_DOWN_CONTROL], SW_PWRDN);
+ 	return 0;
+ 
+@@ -2096,6 +2146,9 @@
+ 	if (ret)
+ 		return ret;
+ 
++	if (cfg->rx_clock_edge_power_collapse)
++		qphy_setbits(pcs, cfg->regs[QPHY_SW_RESET], SW_RESET);
++
+ 	qmp_ufs_init_registers(qmp, cfg);
+ 
+ 	ret = reset_control_deassert(qmp->ufs_reset);
+@@ -2128,6 +2181,7 @@
+ 	/* Put PHY into POWER DOWN state: active low */
+ 	qphy_clrbits(qmp->pcs, cfg->regs[QPHY_PCS_POWER_DOWN_CONTROL],
+ 			SW_PWRDN);
++	qmp_ufs_rx_clock_edge(qmp, true);
+ 
+ 	clk_bulk_disable_unprepare(qmp->num_clks, qmp->clks);
+ 
+@@ -2431,6 +2485,9 @@
+ 		.compatible = "qcom,sm6125-qmp-ufs-phy",
+ 		.data = &sm6115_ufsphy_cfg,
+ 	}, {
++		.compatible = "qcom,sm6225-qmp-ufs-phy",
++		.data = &khaje_ufsphy_cfg,
++	}, {
+ 		.compatible = "qcom,sm6350-qmp-ufs-phy",
+ 		.data = &sdm845_ufsphy_cfg,
+ 	}, {
+--- a/Documentation/devicetree/bindings/phy/qcom,sc8280xp-qmp-ufs-phy.yaml
++++ b/Documentation/devicetree/bindings/phy/qcom,sc8280xp-qmp-ufs-phy.yaml
+@@ -50,6 +50,7 @@
+           - qcom,sdm845-qmp-ufs-phy
+           - qcom,sm6115-qmp-ufs-phy
+           - qcom,sm6125-qmp-ufs-phy
++          - qcom,sm6225-qmp-ufs-phy
+           - qcom,sm6350-qmp-ufs-phy
+           - qcom,sm7150-qmp-ufs-phy
+           - qcom,sm8150-qmp-ufs-phy
+@@ -120,6 +121,7 @@
+               - qcom,sdm845-qmp-ufs-phy
+               - qcom,sm6115-qmp-ufs-phy
+               - qcom,sm6125-qmp-ufs-phy
++              - qcom,sm6225-qmp-ufs-phy
+               - qcom,sm6350-qmp-ufs-phy
+               - qcom,sm7150-qmp-ufs-phy
+               - qcom,sm8150-qmp-ufs-phy
+--- a/Documentation/devicetree/bindings/ufs/qcom,ufs.yaml
++++ b/Documentation/devicetree/bindings/ufs/qcom,ufs.yaml
+@@ -22,6 +22,7 @@
+           - qcom,sdm845-ufshc
+           - qcom,sm6115-ufshc
+           - qcom,sm6125-ufshc
++          - qcom,sm6225-ufshc
+           - qcom,sm6350-ufshc
+           - qcom,sm8150-ufshc
+   required:
+@@ -37,6 +38,7 @@
+           - qcom,sdm845-ufshc
+           - qcom,sm6115-ufshc
+           - qcom,sm6125-ufshc
++          - qcom,sm6225-ufshc
+           - qcom,sm6350-ufshc
+           - qcom,sm8150-ufshc
+       - const: qcom,ufshc
+@@ -68,6 +70,7 @@
+           contains:
+             enum:
+               - qcom,sdm845-ufshc
++              - qcom,sm6225-ufshc
+               - qcom,sm6350-ufshc
+               - qcom,sm8150-ufshc
+     then:

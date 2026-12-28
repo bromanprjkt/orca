@@ -1,0 +1,76 @@
+--- a/drivers/clk/qcom/clk-smd-rpm.c
++++ b/drivers/clk/qcom/clk-smd-rpm.c
+@@ -1218,6 +1218,17 @@
+ 	.num_icc_clks = ARRAY_SIZE(sm_qnoc_icc_clks)
+ };
+ 
++/* Khaje TCXO votes needed by GCC and UFS. */
++static struct clk_smd_rpm *sm6225_clks[] = {
++	[RPM_SMD_XO_CLK_SRC] = &clk_smd_rpm_branch_bi_tcxo,
++	[RPM_SMD_XO_A_CLK_SRC] = &clk_smd_rpm_branch_bi_tcxo_a,
++};
++
++static const struct rpm_smd_clk_desc rpm_clk_sm6225 = {
++	.clks = sm6225_clks,
++	.num_clks = ARRAY_SIZE(sm6225_clks),
++};
++
+ static struct clk_smd_rpm *sm6375_clks[] = {
+ 	[RPM_SMD_XO_CLK_SRC] = &clk_smd_rpm_branch_bi_tcxo,
+ 	[RPM_SMD_XO_A_CLK_SRC] = &clk_smd_rpm_branch_bi_tcxo_a,
+@@ -1305,6 +1316,7 @@
+ 	{ .compatible = "qcom,rpmcc-sdm660",  .data = &rpm_clk_sdm660  },
+ 	{ .compatible = "qcom,rpmcc-sm6115",  .data = &rpm_clk_sm6115  },
+ 	{ .compatible = "qcom,rpmcc-sm6125",  .data = &rpm_clk_sm6125  },
++	{ .compatible = "qcom,rpmcc-sm6225",  .data = &rpm_clk_sm6225  },
+ 	{ .compatible = "qcom,rpmcc-sm6375",  .data = &rpm_clk_sm6375  },
+ 	{ }
+ };
+--- a/Documentation/devicetree/bindings/clock/qcom,rpmcc.yaml
++++ b/Documentation/devicetree/bindings/clock/qcom,rpmcc.yaml
+@@ -49,6 +49,7 @@
+               - qcom,rpmcc-sdm660
+               - qcom,rpmcc-sm6115
+               - qcom,rpmcc-sm6125
++              - qcom,rpmcc-sm6225
+               - qcom,rpmcc-sm6375
+           - const: qcom,rpmcc
+       - items:
+@@ -135,6 +136,7 @@
+               - qcom,rpmcc-shikra
+               - qcom,rpmcc-sm6115
+               - qcom,rpmcc-sm6125
++              - qcom,rpmcc-sm6225
+ 
+     then:
+       properties:
+--- a/Documentation/devicetree/bindings/mailbox/qcom,apcs-kpss-global.yaml
++++ b/Documentation/devicetree/bindings/mailbox/qcom,apcs-kpss-global.yaml
+@@ -44,6 +44,7 @@
+               - qcom,sm4250-apcs-hmss-global
+               - qcom,sm6115-apcs-hmss-global
+               - qcom,sm6125-apcs-hmss-global
++              - qcom,sm6225-apcs-hmss-global
+           - const: qcom,msm8994-apcs-kpss-global
+       - items:
+           - enum:
+--- a/Documentation/devicetree/bindings/remoteproc/qcom,rpm-proc.yaml
++++ b/Documentation/devicetree/bindings/remoteproc/qcom,rpm-proc.yaml
+@@ -90,6 +90,7 @@
+           - qcom,shikra-rpm-proc
+           - qcom,sm6115-rpm-proc
+           - qcom,sm6125-rpm-proc
++          - qcom,sm6225-rpm-proc
+           - qcom,sm6375-rpm-proc
+       - const: qcom,rpm-proc
+ 
+--- a/Documentation/devicetree/bindings/soc/qcom/qcom,smd-rpm.yaml
++++ b/Documentation/devicetree/bindings/soc/qcom/qcom,smd-rpm.yaml
+@@ -60,6 +60,7 @@
+               - qcom,rpm-shikra
+               - qcom,rpm-sm6115
+               - qcom,rpm-sm6125
++              - qcom,rpm-sm6225
+               - qcom,rpm-sm6375
+           - const: qcom,glink-smd-rpm
+ 

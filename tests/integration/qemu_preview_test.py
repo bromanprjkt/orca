@@ -70,6 +70,29 @@ def gesture(vm, x, y, end):
 
 
 VIEWS = ("boot", "home", "controls", "notifications-empty", "notifications", "settings", "about", "return")
+NETWORK_VIEWS = ("network-off", "network-on", "network-disconnected")
+NETWORK_STEPS = ("off", "connecting", "connected 10.0.2.15", "off")
+DHCP_LEASE = "udhcpc: lease of 10.0.2.15 obtained from 10.0.2.2"
+
+
+def network_states(log):
+    prefix = "ORCA network: "
+    return tuple(line.removeprefix(prefix) for line in log.splitlines() if line.startswith(prefix))
+
+
+def check_network(log, enabled):
+    if network_states(log) != (NETWORK_STEPS if enabled else ()):
+        raise ValueError("wrong Ethernet state sequence")
+    if enabled:
+        start = log.index("ORCA network: connecting")
+        end = log.index("ORCA network: connected", start)
+        if DHCP_LEASE not in log[start:end]:
+            raise ValueError("missing QEMU DHCP lease")
+
+
+def ethernet_frame(rgb):
+    # Exclude rounding, the page title and the changing status-bar clock.
+    return b"".join(rgb[3*(360*y+58):3*(360*y+302)] for y in range(118, 228))
 
 
 def matches(name, rgb):
@@ -99,6 +122,11 @@ def matches(name, rgb):
             # Teal switch for the enabled 24-hour clock.
             return light and sum(r < 14 and 118 < g < 132 and 114 < b < 129 for r, g, b in pixels(285, 430)) > 200
         return light and sum(r < 35 and g < 102 and b > 70 for r, g, b in pixels(115, 190)) > 15000
+    if name in NETWORK_VIEWS:
+        # Light Ethernet card, with the blue action label below the status text.
+        label = (tuple(rgb[3*(360*y+x):3*(360*y+x+1)]) for y in range(188, 253) for x in range(86, 274))
+        return (sum(min(pixel) == 255 for pixel in pixels(105, 180)) > 18000
+                and sum(r < 70 and 70 < g < 140 and b > 145 for r, g, b in label) > 28)
     if name in ("notifications-empty", "notifications"):
         # The centered empty message is replaced by a white notification card.
         card = sum(min(pixel) > 247 for pixel in pixels(175, 265))
@@ -107,31 +135,49 @@ def matches(name, rgb):
     raise ValueError("unknown view " + name)
 
 
-def capture(vm, output, name, deadline):
+def capture(vm, output, name, deadline, network_step=0, baseline=None):
     serial = output / "serial.log"
+    ready = None
     while time.monotonic() < deadline:
         time.sleep(0.25 if name == "boot" else 1)
         if vm.poll() is not None:
             raise RuntimeError("QEMU exited before " + name)
-        if not check_serial(serial.read_text(errors="replace")):
+        log = serial.read_text(errors="replace")
+        if not check_serial(log):
             continue
+        if network_step:
+            states = network_states(log)
+            if states != NETWORK_STEPS[:len(states)]:
+                raise ValueError(f"unexpected Ethernet states: {states}")
+            if len(states) < network_step:
+                continue
+            ready = ready or time.monotonic()
+            if time.monotonic() - ready < 1.5:
+                continue
         file = output / "frame.ppm"
         request(vm, "screendump", filename=str(file), format="ppm")
         header, size, peak, rgb = file.read_bytes().split(b"\n", 3)
         if (header, size, peak) != (b"P6", b"360 640", b"255") or len(rgb) != 360 * 640 * 3:
             raise ValueError("unexpected QEMU scanout")
         if matches(name, rgb):
+            card = ethernet_frame(rgb) if network_step else None
+            if (name == "network-on" and card == baseline or
+                    name == "network-disconnected" and card != baseline):
+                continue
             request(vm, "screendump", filename=str(output / (name + ".png")), format="png")
             print(name, "OK", flush=True)
-            return
+            return card
     raise TimeoutError("No matching frame for " + name)
 
 
-def test(bundle, output, gtk):
+def test(bundle, output, gtk, network):
     env = qemu_preview.checked_environment(bundle)
     output.mkdir(parents=True)
     serial = "file:" + str(output / "serial.log")
-    cmd = qemu_preview.command(serial=serial) if gtk else qemu_preview.command(display="none", serial=serial)
+    options = {"network": network, "serial": serial}
+    if not gtk:
+        options["display"] = "none"
+    cmd = qemu_preview.command(**options)
     started = time.monotonic()
     with subprocess.Popen([*cmd, "-qmp", "stdio"], cwd=bundle, env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as vm:
@@ -144,6 +190,15 @@ def test(bundle, output, gtk):
             for view, path in zip(VIEWS[2:], actions, strict=True):
                 gesture(vm, *path)
                 capture(vm, output, view, time.monotonic() + 90)
+            if network:
+                gesture(vm, 325, 29, 29)
+                capture(vm, output, "controls", time.monotonic() + 90)
+                gesture(vm, 103, 435, 435)
+                off = capture(vm, output, "network-off", time.monotonic() + 90, network_step=1)
+                gesture(vm, 180, 214, 214)
+                capture(vm, output, "network-on", time.monotonic() + 90, network_step=3, baseline=off)
+                gesture(vm, 180, 214, 214)
+                capture(vm, output, "network-disconnected", time.monotonic() + 90, network_step=4, baseline=off)
             request(vm, "quit")
             if vm.wait(timeout=15) != 0:
                 raise RuntimeError("QEMU shutdown failed")
@@ -158,13 +213,14 @@ def test(bundle, output, gtk):
         raise ValueError("unexpected kernel release or frontend restart")
     report = dict(build_id=manifest["build_id"], release=release,
                   bundle_sha256=hashlib.sha256((bundle / "SHA256SUMS").read_bytes()).hexdigest(),
-                  elapsed_seconds=round(time.monotonic() - started), gtk=gtk, verification="EMULATOR_TESTED",
+                  elapsed_seconds=round(time.monotonic() - started), gtk=gtk, network=network,
+                  verification="EMULATOR_TESTED",
                   implementation="IMPLEMENTED", device="NOT_TESTED", gpu="NOT_TESTED")
     (output / "result.json").write_text(json.dumps(report, indent=2) + "\n")
     (output / "SHA256SUMS").write_text(qemu_preview.sums(output))
 
 
-def verify(bundle, output, gtk):
+def verify(bundle, output, gtk, network):
     qemu_preview.checked_environment(bundle)
     if (output / "SHA256SUMS").read_text() != qemu_preview.sums(output):
         raise ValueError("wrong capture checksums")
@@ -174,17 +230,20 @@ def verify(bundle, output, gtk):
     log = (output / "serial.log").read_text(errors="replace")
     if not check_serial(log) or log.count("Linux version " + release + " ") != 1:
         raise ValueError("incomplete boot evidence")
+    check_network(log, network)
     if (report["bundle_sha256"] != hashlib.sha256((bundle / "SHA256SUMS").read_bytes()).hexdigest() or
             report["build_id"] != manifest["build_id"] or report["release"] != release or report["gtk"] is not gtk or
-            report["verification"] != "EMULATOR_TESTED" or report["gpu"] != "NOT_TESTED" or
+            report.get("network", False) is not network or report["verification"] != "EMULATOR_TESTED" or
+            report["gpu"] != "NOT_TESTED" or
             report["device"] != "NOT_TESTED"):
         raise ValueError("capture belongs to a different preview")
-    for name in VIEWS:
+    views = VIEWS + (NETWORK_VIEWS if network else ())
+    for name in views:
         with (output / (name + ".png")).open("rb") as file:
             header = file.read(24)
         if header != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (360).to_bytes(4, "big") + (640).to_bytes(4, "big"):
             raise ValueError(f"wrong {name} dimensions")
-    print(report["build_id"], "verified preview and", len(VIEWS), "captures")
+    print(report["build_id"], "verified preview and", len(views), "captures")
 
 
 if __name__ == "__main__":
@@ -192,8 +251,9 @@ if __name__ == "__main__":
     parser.add_argument("bundle", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--gtk", action="store_true")
+    parser.add_argument("--network", action="store_true", help="check the virtual Ethernet DHCP cycle too")
     parser.add_argument("--verify", action="store_true", help="check earlier results without starting another VM")
     args = parser.parse_args()
     if not args.verify:
-        test(args.bundle.resolve(), args.output.resolve(), args.gtk)
-    verify(args.bundle.resolve(), args.output.resolve(), args.gtk)
+        test(args.bundle.resolve(), args.output.resolve(), args.gtk, args.network)
+    verify(args.bundle.resolve(), args.output.resolve(), args.gtk, args.network)

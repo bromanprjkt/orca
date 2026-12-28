@@ -24,8 +24,8 @@
       "include/dt-bindings/clock/qcom,gcc-khaje.h": "a91f06e102c51e76c8ce01a1b38f43049545f6863248cf13883d4dacbec251bb"
     },
     "patched_sha256": {
-      "drivers/clk/qcom/Kconfig": "ad06d42c916794de227905835a06b676eb94655e4f98ee9a9d39bd33c3ddd56a",
-      "drivers/clk/qcom/Makefile": "bacea56d9073cc1b73cf2fc41a57c399b01f8ad9400dc6d345a560ca5a6776c9"
+      "drivers/clk/qcom/Kconfig": "18e1dbfd0dbad1453b9630e1a4f5648fd44f86f46452fc2891a22fe06ab0887c",
+      "drivers/clk/qcom/Makefile": "68c04fcdbd9c39ff0d57f286088040f48679852e738cbd5420a1c69155babc6c"
     }
   },
   "fuel_gauge": {
@@ -42,7 +42,7 @@
   },
   "board_probe": {
     "source": "topaz.dts",
-    "dtb_sha256": "b886293a98f0ef86ea4b9e2bf687bd777469705aff43b21bb22d6e2a08e7a6cc",
+    "dtb_sha256": "a23be1a0a253e4cc3ac342934fd87929c1695229094ae7611e0173f4e10e75ba",
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
     "reference_sha256": {
       "topaz-sm5602-khaje-idp-nopmi-overlay.dts": "c6983305607a3d3a940677dd6d97852818c0831b3584156f5f9b57993c4f6d5d",
@@ -50,7 +50,12 @@
       "bengal-qupv3.dtsi": "667ba9401b489b28bee42cc979bb5d96f116a8155c710aa5c565ca896948bc6c",
       "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
       "display/display/touchscreen_m7.dtsi": "b2231c4827952e92807367b29f7cde6bacd512a77e9f39103cecdd46671a4557",
-      "display/display/topaz-sde-display-idp-nopmi-overlay.dts": "d6d33187cbb20359a0417e347900af424ffe71864f8de0d735a6df88e270a70a"
+      "display/display/topaz-sde-display-idp-nopmi-overlay.dts": "d6d33187cbb20359a0417e347900af424ffe71864f8de0d735a6df88e270a70a",
+      "khaje.dtsi": "f2563d82c91cc17c0ac0162c8c890a919a58960248eb25c00601b3ea64780d56",
+      "khaje-idp.dtsi": "b5e827d2b13082c621f1fa170a6627fef182ccb319b4e568fa6470d2e51f2cca",
+      "khaje-regulator.dtsi": "a62cfe890d42f246f7155f2538e6ecb6bee0d42db662b9aa0bb9c88d1080145f",
+      "pm6125-rpm-regulator.dtsi": "c81e7a2f2768398c43bcd111d139e1d796f253836ff33ba268ce3ac1a1a0a2f7",
+      "bengal-gdsc.dtsi": "4f4a81ec8086424837b4baa39bd1160e7a86061e6fefacacc1dacf155e8e1027"
     },
     "mpm_source": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091/drivers/irqchip/qcom-mpm.c",
     "mpm_sha256": "4a70c79189255a3fb893c78e27264a6fa11be95b3e62e65a9b4cc0397c41cad1"
@@ -71,6 +76,10 @@
       "ANDROID_BINDERFS": "drivers/android/binderfs.o"
     },
     "topaz": {
+      "NFC_ST_NCI": "drivers/nfc/st-nci/core.o",
+      "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o"
+    },
+    "khaje": {
       "PINCTRL_KHAJE": "drivers/pinctrl/qcom/pinctrl-khaje.o",
       "BATTERY_SM5602": "drivers/power/supply/sm5602_battery.o",
       "CHARGER_BQ25890": "drivers/power/supply/bq25890_charger.o",
@@ -105,8 +114,6 @@
       "USB_DWC3_QCOM": "drivers/usb/dwc3/dwc3-qcom.o",
       "TYPEC_RT1711H": "drivers/usb/typec/tcpm/tcpci_rt1711h.o",
       "TYPEC_MUX_FSA4480": "drivers/usb/typec/mux/fsa4480.o",
-      "NFC_ST_NCI": "drivers/nfc/st-nci/core.o",
-      "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o",
       "DRM_MSM": "drivers/gpu/drm/msm/msm_drv.o",
       "DRM_SIMPLEDRM": "drivers/gpu/drm/sysfb/simpledrm.o",
       "DRM_MSM_DSI": "drivers/gpu/drm/msm/dsi/dsi.o",
@@ -120,7 +127,59 @@
       "SND_SOC": "sound/soc/soc-core.o",
       "SOUNDWIRE_QCOM": "drivers/soundwire/qcom.o",
       "SND_SOC_WCD937X": "sound/soc/codecs/wcd937x.o",
-      "SND_SOC_WCD937X_SDW": "sound/soc/codecs/wcd937x-sdw.o"
+      "SND_SOC_WCD937X_SDW": "sound/soc/codecs/wcd937x-sdw.o",
+      "RFKILL": "net/rfkill/core.o",
+      "CFG80211": "net/wireless/nl80211.o",
+      "MAC80211": "net/mac80211/main.o",
+      "BT": "net/bluetooth/hci_core.o",
+      "QCOM_APCS_IPC": "drivers/mailbox/qcom-apcs-ipc-mailbox.o",
+      "RPMSG_QCOM_GLINK_RPM": "drivers/rpmsg/qcom_glink_rpm.o",
+      "QCOM_SMD_RPM": "drivers/soc/qcom/smd-rpm.o",
+      "QCOM_CLK_SMD_RPM": "drivers/clk/qcom/clk-smd-rpm.o"
+    }
+  },
+  "tapas_board_probe": {
+    "source": "tapas.dts",
+    "dtb_sha256": "43de7aee4894dbd2c591dd6f4b3da6bc4db6865eee9caf0bb808977cb73aad63",
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "reference_sha256": {
+      "tapas-sm5602-khaje-idp-nopmi-overlay.dts": "5c6a0c63c47b03052f43a0a286d0dd8b9fb2dcaf823abb6e20432e1f060aa7f9",
+      "tapas-sm5602.dtsi": "85a4316711c22b74cde4937501a0613e2cac7c6cdff730a3cec8a0dc2b574759",
+      "bengal-qupv3.dtsi": "667ba9401b489b28bee42cc979bb5d96f116a8155c710aa5c565ca896948bc6c",
+      "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
+      "khaje.dtsi": "f2563d82c91cc17c0ac0162c8c890a919a58960248eb25c00601b3ea64780d56",
+      "khaje-idp.dtsi": "b5e827d2b13082c621f1fa170a6627fef182ccb319b4e568fa6470d2e51f2cca",
+      "khaje-regulator.dtsi": "a62cfe890d42f246f7155f2538e6ecb6bee0d42db662b9aa0bb9c88d1080145f",
+      "pm6125-rpm-regulator.dtsi": "c81e7a2f2768398c43bcd111d139e1d796f253836ff33ba268ce3ac1a1a0a2f7",
+      "bengal-gdsc.dtsi": "4f4a81ec8086424837b4baa39bd1160e7a86061e6fefacacc1dacf155e8e1027"
+    }
+  },
+  "ufs_phy": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091/drivers/phy/qualcomm",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "phy-qcom-ufs-qmp-v4-khaje.c": "aad2eae8aeba83244a6876b0b36638601573f087476365e7fab344cea1c335ae",
+      "phy-qcom-ufs-qmp-v4-khaje.h": "89258f4e160c165f571ea6d9099a69c6b384931b41bdd7d4ec4a2bf616ae3120"
+    },
+    "patched_sha256": {
+      "drivers/phy/qualcomm/phy-qcom-qmp-ufs.c": "b0d7652df3baba5b58d55836f201d20ff9d6d82f6966a3369649f5c3a0d1ddc3",
+      "Documentation/devicetree/bindings/phy/qcom,sc8280xp-qmp-ufs-phy.yaml": "7d8695b522ec890bead6003cc15011fab5bb2c5dce5e024b59d8ac5664c06961",
+      "Documentation/devicetree/bindings/ufs/qcom,ufs.yaml": "dbc757f8f7bd033be8a6b8682c6d6d2a7cc3ad7fddb034517fbf4ea719325bda"
+    }
+  },
+  "rpm": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "drivers/clk/qcom/clk-smd-rpm.c": "280af5547a1c9491975b5aa1cd28dee6cd0ef25edfa9ee5049917cc02e9aced7",
+      "drivers/mailbox/qcom-apcs-ipc-mailbox.c": "0bde049220a9bdb1bc560b61a30ed4edefac2a1f9c950a12f83e2de2a112ff9d"
+    },
+    "patched_sha256": {
+      "drivers/clk/qcom/clk-smd-rpm.c": "892ae46b1ec6010ce41ea9d4eec12625d171cfe7442caf1202a2d80d20868bf4",
+      "Documentation/devicetree/bindings/clock/qcom,rpmcc.yaml": "5cece4109f1959777bd5361df8882d7d70d459a9aef0de22a2799e733705f9e5",
+      "Documentation/devicetree/bindings/mailbox/qcom,apcs-kpss-global.yaml": "e47fb75f4f4baed8b64b90a3f474cb1ffb0bef46f2bec3393c11a04673adeac8",
+      "Documentation/devicetree/bindings/remoteproc/qcom,rpm-proc.yaml": "452a46acbfa5b2ba7811e615dcd4b0cafef9280597cc4e4f59135dce1a11a2b7",
+      "Documentation/devicetree/bindings/soc/qcom/qcom,smd-rpm.yaml": "818ea57a9b23f9068bb58443f8a9ea1c2938e9bbb21c8ff29ee19582e9306556"
     }
   }
 }

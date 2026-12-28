@@ -66,7 +66,12 @@ export QT_PLUGIN_PATH=/usr/lib/qt6/plugins QML_IMPORT_PATH=/usr/lib/qt6/qml
 export QT_QUICK_CONTROLS_STYLE=Basic XDG_RUNTIME_DIR=/run/orca TZ=Asia/Jakarta
 export QT_QPA_PRESERVE_CONSOLE_STATE=1
 export XDG_CONFIG_HOME=/tmp/orca XDG_CACHE_HOME=/tmp/orca
+set -- --boot --files /tmp/orca/Berkas --database /run/qt/lib/apk/db/installed
+if grep -qw orca_preview_net=1 /proc/cmdline; then
+    /bin/sh /preview/network &
+    set -- "$@" --preview-network
+fi
 stage="Memulai antarmuka Qt Quick"
 boot_step "$stage"
 echo 'ORCA starting Qt Quick on linuxfb (tty1). Tunggu beranda di jendela QEMU.'
-start-stop-daemon --start --user nobody --no-new-privs --exec /preview/orca-shell -- --boot --files /tmp/orca/Berkas --database /run/qt/lib/apk/db/installed
+start-stop-daemon --start --user nobody --no-new-privs --exec /preview/orca-shell -- "$@"

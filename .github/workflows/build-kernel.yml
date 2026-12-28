@@ -7,12 +7,13 @@ on:
         description: ORCA driver profile for the pinned upstream Linux tree
         type: choice
         required: true
-        default: virt
+        default: topaz
         options:
           - virt
           - topaz
+          - tapas
       image:
-        description: Build and boot a raw ARM64 Image twice in QEMU (virt only)
+        description: Compile a raw ARM64 Image. Only the virt profile runs a boot test.
         required: true
         type: boolean
         default: false
@@ -33,14 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check inputs
-        env:
-          KERNEL_TARGET: ${{ inputs.target }}
-          BUILD_IMAGE: ${{ inputs.image }}
         run: |
-          if [[ "$KERNEL_TARGET" == topaz && "$BUILD_IMAGE" == true ]]; then
-            echo 'Topaz requires a validated board port. Choose image=false.'
-            exit 1
-          fi
           df -h .
           python3 -B -m unittest discover -v -s tests/unit
       - name: Compile ORCA Linux for ARM64
@@ -54,7 +48,7 @@ jobs:
           fi
           python3 -B scripts/build/kernel.py out/kernel "${args[@]}"
           (cd out/kernel && sha256sum --check SHA256SUMS)
-      - name: Save compile evidence and optional QEMU image
+      - name: Save compile evidence and optional raw ARM64 Image
         if: always() && hashFiles('out/kernel/build.log') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -65,6 +59,7 @@ jobs:
             out/kernel/manifest.json
             out/kernel/SHA256SUMS
             out/kernel/Image
+            out/kernel/*-probe.dtb
           retention-days: 1
           if-no-files-found: error
 

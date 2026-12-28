@@ -1,0 +1,2 @@
+# Unified diff context prefixes tabs and blank lines with a space, even at EOF.
+build/kernel/*.patch whitespace=-blank-at-eol,-space-before-tab,-blank-at-eof

@@ -34,8 +34,13 @@ Flickable {
         Accessible.checked: selected
         Keys.onReturnPressed: click()
         onClicked: {
-            if (key === "settings") { center.host.about = false; center.host.launch("Pengaturan") }
+            if (key === "settings") {
+                center.host.about = false
+                center.host.networkPage = false
+                center.host.launch("Pengaturan")
+            }
             else if (key === "about") center.host.showAbout()
+            else if (key === "network") center.host.showNetwork()
             else if (key === "notifications") center.host.openPanel("notifications")
             else center.host.toggle(key)
         }
@@ -153,10 +158,10 @@ Flickable {
             Action { key: "motion"; text: "Kurangi gerakan"; symbol: "motion"; selected: center.host.motionSetting }
             Action { key: "opacity"; text: "Kurangi transparansi"; symbol: "layers"; selected: center.host.opacitySetting }
         }
-        Action {
-            key: "about"; symbol: "info"; shortcut: true
-            text: "Tentang ponsel"
-            Layout.preferredWidth: center.width
+        RowLayout {
+            spacing: content.spacing
+            Action { key: "network"; symbol: "network"; text: "Jaringan"; shortcut: true }
+            Action { key: "about"; symbol: "info"; text: "Tentang ponsel"; shortcut: true }
         }
         RowLayout {
             spacing: content.spacing

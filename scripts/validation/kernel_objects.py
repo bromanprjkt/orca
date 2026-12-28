@@ -29,7 +29,7 @@ def inspect(build, profile, output):
     require(f'CONFIG_CC_VERSION_TEXT="{versions["clang"]["version"]}"' in config.read_text().splitlines(),
             "unexpected Kconfig compiler")
     objects = {}
-    for option, path in kernel.SPEC["objects"][profile].items():
+    for option, path in kernel.objects_for(profile).items():
         obj = build / path
         command = obj.with_name(f".{obj.name}.cmd")
         text = command.read_text()
@@ -38,9 +38,9 @@ def inspect(build, profile, output):
         objects[path] = {"sha256": kernel.check_object(obj, os.environ), "cmd_sha256": kernel.digest(command),
                          "builtin": option}
     board = None
-    if profile == "topaz":
-        board = kernel.digest(build / "topaz-probe.dtb")
-        require(board == kernel.SPEC["board_probe"]["dtb_sha256"], "unexpected board probe")
+    if profile in kernel.BOARDS:
+        board = kernel.digest(build / f"{profile}-probe.dtb")
+        require(board == kernel.BOARDS[profile]["dtb_sha256"], "unexpected board probe")
     source = digest_files(ROOT, SOURCES)
     info = dict(project="ORCA", profile=profile, target="aarch64", kernel=kernel.SPEC["linux"],
                 build_id=f"local-objects-{profile}-{source[:12]}-{flags['sha256'][:12]}",
