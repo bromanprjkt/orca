@@ -1,13 +1,17 @@
+#include "AppServices.h"
 #include "Battery.h"
 #include "Connectivity.h"
 #include "SystemInfo.h"
 #include "Inventory.h"
+#include "ScreenLock.h"
 #include "Memory.h"
 #include "PackageOps.h"
 #include "Terminal.h"
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QScreen>
 #include <QStandardPaths>
 #include <csignal>
 
@@ -42,16 +46,28 @@ int main(int argc, char **argv)
     if (previewNetwork)
         std::signal(SIGPIPE, SIG_IGN);
     Connectivity connectivity(previewNetwork ? QStringLiteral("/run/orca-network") : QString{});
+    if (!parser.isSet("files") && !parser.value("files").isEmpty())
+        QDir().mkpath(parser.value("files"));
     Inventory inventory(parser.value("files"), root.isEmpty() ? parser.value("database")
                                                             : root + "/lib/apk/db/installed");
+    AppServices services(inventory);
     Memory memory;
     PackageOps packages(60000, apk, root);
     Terminal terminal;
+    const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    ScreenLock screenLock(config.isEmpty() ? QString{} : config + "/security");
+    app.installEventFilter(&screenLock);
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &screenLock,
+                     [&screenLock](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationSuspended || state == Qt::ApplicationHidden) screenLock.lock();
+    });
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                  {"booting", parser.isSet("boot")},
                                  {"inventory", QVariant::fromValue(&inventory)},
                                  {"battery", QVariant::fromValue(&battery)},
+                                 {"screenLock", QVariant::fromValue(&screenLock)},
+                                 {"appServices", QVariant::fromValue(&services)},
                                  {"connectivity", QVariant::fromValue(&connectivity)},
                                  {"memory", QVariant::fromValue(&memory)},
                                  {"packageOps", QVariant::fromValue(root.isEmpty() ? nullptr : &packages)},
@@ -59,6 +75,16 @@ int main(int argc, char **argv)
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+        QObject::connect(window, &QQuickWindow::sceneGraphInitialized, window, [window] {
+            const auto api = window->rendererInterface()->graphicsApi();
+            const char *renderer = api == QSGRendererInterface::OpenGL ? "OpenGL"
+                                 : api == QSGRendererInterface::Vulkan ? "Vulkan"
+                                 : api == QSGRendererInterface::Software ? "software" : "other";
+            qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz", renderer,
+                  window->screen() ? window->screen()->refreshRate() : 0.0);
+        }, Qt::QueuedConnection);
+    }
     if (parser.isSet("boot"))
         qInfo("ORCA Qt shell loaded");
     return app.exec();

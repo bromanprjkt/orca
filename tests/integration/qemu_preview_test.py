@@ -101,8 +101,14 @@ def matches(name, rgb):
         return zip(region[::3], region[1::3], region[2::3])
 
     if name in ("home", "return"):
-        # Orange Alpine package icon in the dock.
-        return sum(r > 225 and 65 < g < 195 and b < 125 for r, g, b in pixels(490, 605)) > 350
+        # The default dock has Files on the left and Camera on the right.
+        def dock(left, right):
+            region = b"".join(rgb[3*(360*y+left):3*(360*y+right)] for y in range(482, 574))
+            return zip(region[::3], region[1::3], region[2::3])
+
+        return (sum(r < 125 and g > 160 and b > 225 for r, g, b in dock(52, 117)) > 650
+                and sum(102 < r < 231 and 140 < g < 242 and 158 < b < 255 and r < g < b and b-r < 68
+                        for r, g, b in dock(240, 308)) > 1100)
     if name == "boot":
         # Check the kernel line too. A desktop-sized first frame cuts off the bottom of the log.
         return (sum((r, g, b) == (6, 24, 49) for r, g, b in pixels(15, 90)) > 21000
@@ -110,17 +116,16 @@ def matches(name, rgb):
                 and sum(g > 196 and b > 206 and r < 155 for r, g, b in pixels(380, 445)) > 100
                 and sum(b > 180 for r, g, b in pixels(475, 598)) > 400)
     if name == "controls":
-        # Wait for the bottom shortcuts to replace the dock as well as the slider to appear.
-        return (sum(min(pixel) > 245 for pixel in pixels(260, 289)) > 390
-                and sum(abs(r - 96) < 5 and abs(g - 124) < 5 and abs(b - 152) < 5
-                        for r, g, b in pixels(260, 289)) > 1700
-                and sum(min(pixel) > 226 for pixel in pixels(475, 524)) > 400
+        # Dark sheet with a title, two controls and the Settings shortcut.
+        return (850 < sum(min(pixel) > 225 for pixel in pixels(55, 105)) < 3000
+                and 480 < sum(min(pixel) > 225 for pixel in pixels(117, 210)) < 2000
+                and 190 < sum(min(pixel) > 225 for pixel in pixels(215, 275)) < 1200
                 and not matches("home", rgb))
     if name in ("settings", "about"):
         light = sum(r == 237 and g == 243 and b == 251 for r, g, b in pixels(0, 92)) > 18000
         if name == "settings":
             # Teal switch for the enabled 24-hour clock.
-            return light and sum(r < 14 and 118 < g < 132 and 114 < b < 129 for r, g, b in pixels(285, 430)) > 200
+            return light and sum(r < 14 and 118 < g < 132 and 114 < b < 129 for r, g, b in pixels(355, 535)) > 200
         return light and sum(r < 35 and g < 102 and b > 70 for r, g, b in pixels(115, 190)) > 15000
     if name in NETWORK_VIEWS:
         # Light Ethernet card, with the blue action label below the status text.
@@ -193,7 +198,7 @@ def test(bundle, output, gtk, network):
             if network:
                 gesture(vm, 325, 29, 29)
                 capture(vm, output, "controls", time.monotonic() + 90)
-                gesture(vm, 103, 435, 435)
+                gesture(vm, 103, 164, 164)
                 off = capture(vm, output, "network-off", time.monotonic() + 90, network_step=1)
                 gesture(vm, 180, 214, 214)
                 capture(vm, output, "network-on", time.monotonic() + 90, network_step=3, baseline=off)

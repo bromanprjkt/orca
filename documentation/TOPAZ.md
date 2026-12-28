@@ -7,8 +7,8 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 | Profil | Implementasi | Verifikasi | Hasil |
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
-| [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 58 objek ARM64 dan satu DTB uji. |
-| [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 56 objek ARM64 dan satu DTB uji. |
+| [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 62 objek ARM64 dan satu DTB uji. |
+| [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 59 objek ARM64 dan satu DTB uji. |
 | Boot Redmi | `BLOCKED` | `NOT_TESTED` | Peta RAM, urutan daya, integrasi bootloader dan pemulihan masih memerlukan bukti. |
 
 Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/validation/kernel_objects.py) memeriksa Kconfig, versi rilis, target, format ELF atau bitcode AArch64, simbol dan SHA-256. Sebagian objek merupakan bagian dari driver gabungan. [Konfigurasi Khaje](../build/kernel/khaje.config) menampung opsi yang dipakai kedua varian. [Workflow kernel](../.github/workflows/build-kernel.yml) dapat membuat Image ARM64 mentah untuk masing-masing varian. Tahap link Image ponsel belum dijalankan. Riwayat sebelum pemisahan profil tercatat di [hasil integrasi](INTEGRATION.md).
@@ -33,13 +33,21 @@ Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/v
 
 Kompilasi mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm dan WCD937x beserta transport SDW. Profil Topaz menambahkan inti ST NCI dan transport I²C. Cocokkan varian IC serta parameter board dengan [ikatan Android](HARDWARE.md#jalur-pengendali) sebelum mengaktifkan driver.
 
+### Sidik jari
+
+[Pemetaan Khaje](https://github.com/topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees/blob/733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje-idp.dtsi) mencantumkan FPC1020 dan Goodix. Kedua kandidat memakai TLMM 83 untuk IRQ, 104 untuk reset dan 65 untuk suplai. Sumber [Zepharo](https://github.com/topnotchfreaks/kernel_msm-5.15/tree/ed9d1d06326b3fe7b44c973fe478771afc4183f8) memakai tepi naik dan memilih implementasi berdasarkan sensor. Keberadaan dua modul di konfigurasi kernel tidak menentukan sensor pada unit.
+
+[Probe ORCA](../device/xiaomi/redmi-note-12-4g/kernel/drivers/misc/topaz-fingerprint-irq.c) hanya meminta IRQ eksklusif agar kernel dapat menghitung interupsi di `/proc/interrupts`. Node Topaz tetap `disabled`. Probe tidak mengubah suplai atau reset, tidak mengambil data biometrik dan tidak mengirim peristiwa input. Profil Tapas tidak memilihnya. Status kompilasi probe `COMPILED`. Pendaftaran sidik jari dan autentikasi berstatus `BLOCKED` / `NOT_TESTED`.
+
+[Pemeriksa USB](../scripts/validation/topaz_unit.py) membaca tautan perangkat yang terikat ke driver platform `fpc1020` atau `goodix_fp` saat Android berjalan. Keluaran `fingerprint_driver` tetap `UNKNOWN` bila bukti tidak ada atau ambigu. Sebelum mengaktifkan node, verifikasi unit, pemilik GPIO dan regulator. Autentikasi memerlukan jalur tepercaya untuk pendaftaran, pencocokan dan penghapusan templat. IRQ sendiri tidak dapat membuka layar.
+
 ### Device tree
 
 [Khaje](../device/xiaomi/redmi-note-12-4g/device-tree/khaje.dtsi) mencakup delapan CPU, PSCI, timer, GICv3, TLMM, SPMI dan model clock XO. [Device tree bersama](../device/xiaomi/redmi-note-12-4g/device-tree/redmi-note-12-4g.dtsi) menyertakan PM6125 dan tombol. ID SoC 518 revisi 1.0 cocok dengan pembacaan Topaz. ID board serta PMIC `0x2d` berasal dari overlay referensi, sehingga masih perlu dicocokkan dengan DT aktif.
 
 | Varian | ID board dari sumber | NFC | SHA-256 DTB uji |
 |---|---|---|---|
-| [Topaz](../device/xiaomi/redmi-note-12-4g/device-tree/topaz.dts) | `0x30022 0` | ST21 tersedia sebagai node nonaktif. | `a23be1a0a253e4cc3ac342934fd87929c1695229094ae7611e0173f4e10e75ba` |
+| [Topaz](../device/xiaomi/redmi-note-12-4g/device-tree/topaz.dts) | `0x30022 0` | ST21 tersedia sebagai node nonaktif. | `3ea09049b9191ddf871458fa3116b2ee125635941f5b9e91483a918e1863e736` |
 | [Tapas](../device/xiaomi/redmi-note-12-4g/device-tree/tapas.dts) | `0x20022 0` | Tanpa node atau konfigurasi driver NFC. | `43de7aee4894dbd2c591dd6f4b3da6bc4db6865eee9caf0bb808977cb73aad63` |
 
 GCC, RPM, UFS, QUP, I²C SE1, SE2, SE4, SM5602 dan sentuhan masih dinonaktifkan. Pemetaan interconnect, IOMMU, DMA, RAM dan area cadangan belum lengkap. Kedua DTB hanya untuk pemeriksaan kompilasi.

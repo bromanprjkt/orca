@@ -28,11 +28,11 @@ Item {
     }
     Row {
         id: leading
-        x: 17
+        x: strip.width < 340 ? 10 : 17
         height: strip.height
         spacing: 6
         Image {
-            visible: strip.desktop
+            visible: strip.desktop && strip.width >= 340
             anchors.verticalCenter: parent.verticalCenter
             width: 26; height: 21
             source: "art/fin.svg"
@@ -70,22 +70,72 @@ Item {
             }
         }
     }
+    Row {
+        anchors.right: level.visible ? level.left : cell.left
+        anchors.rightMargin: 7
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 6
+        Item {
+            id: signalBars
+            objectName: "cellularStatus"
+            width: 18; height: 18
+            readonly property int quality: strip.host.connectivity.cellular
+            Accessible.role: Accessible.Indicator
+            Accessible.name: quality < 0 ? "Sinyal tidak tersedia" : "Sinyal " + quality + "%"
+            Repeater {
+                model: 4
+                Rectangle {
+                    required property int index
+                    x: index * 5; width: 3; height: 4 + index * 3; radius: 1
+                    y: 15 - height
+                    color: strip.ink
+                    opacity: signalBars.quality > index * 25 ? 1 : 0.36
+                }
+            }
+            Slash { visible: signalBars.quality < 0 }
+        }
+        Item {
+            id: wifi
+            width: 18; height: 18
+            objectName: "wifiStatus"
+            readonly property bool linked: strip.host.connectivity.wifi === "connected"
+            Accessible.role: Accessible.Indicator
+            Accessible.name: linked ? "Wi-Fi terhubung" : "Wi-Fi tidak terhubung"
+            Button {
+                anchors.fill: parent
+                padding: 0; focusPolicy: Qt.NoFocus
+                background: null
+                icon.source: "art/wifi.svg"
+                icon.color: strip.ink
+                icon.width: 18; icon.height: 18
+                opacity: wifi.linked ? 1 : 0.36
+                Accessible.ignored: true
+            }
+            Slash { visible: !wifi.linked }
+        }
+    }
+    component Slash: Rectangle {
+        width: 20; height: 1.6; radius: 1
+        anchors.centerIn: parent
+        rotation: 45
+        color: strip.ink
+    }
     Label {
         id: level
         objectName: "batteryLevel"
-        anchors.right: cell.visible ? cell.left : controls.left
-        anchors.rightMargin: 6
+        anchors.right: cell.left
+        anchors.rightMargin: 4
         anchors.verticalCenter: parent.verticalCenter
         visible: strip.host.battery.percent >= 0
         color: strip.ink
         font.pixelSize: strip.width < 360 ? 12 : 14
         font.weight: Font.DemiBold
-        text: visible ? (strip.host.battery.charging ? "Mengisi " : "Baterai ") + strip.host.battery.percent + "%" : ""
-        Accessible.name: text
+        text: visible ? strip.host.battery.percent + "%" : ""
+        Accessible.name: (strip.host.battery.charging ? "Mengisi " : "Baterai ") + text
     }
     Rectangle {
         id: cell
-        visible: level.visible && strip.width >= 360
+        objectName: "batteryIcon"
         width: 23; height: 13; radius: 4
         anchors.right: controls.left
         anchors.rightMargin: 4
@@ -95,7 +145,14 @@ Item {
         Rectangle {
             x: 2; y: 2; height: 9; radius: 2
             width: Math.round(19 * Math.max(0, strip.host.battery.percent) / 100)
-            color: strip.ink
+            color: strip.host.battery.charging ? "#19c58a" : strip.host.battery.percent <= 20 ? "#fa606b" : strip.ink
+        }
+        Label {
+            visible: !level.visible
+            anchors.centerIn: parent
+            text: "?"
+            Accessible.name: "Data baterai tidak tersedia"
+            font.pixelSize: 10; font.bold: true; color: strip.ink
         }
     }
     Target {

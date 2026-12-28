@@ -1,0 +1,24 @@
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -5,4 +5,13 @@
+ 
+ menu "Misc devices"
++
++config XIAOMI_TOPAZ_FINGERPRINT_IRQ
++	tristate "Xiaomi Topaz fingerprint interrupt diagnostics"
++	depends on OF && (ARCH_QCOM || COMPILE_TEST)
++	help
++	  Count interrupts on the fingerprint line of the Xiaomi Redmi Note 12
++	  4G NFC. The count is available in /proc/interrupts when the device
++	  tree enables the diagnostic node. This does not access sensor data
++	  or implement fingerprint authentication.
+ 
+ config SENSORS_LIS3LV02D
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -4,4 +4,5 @@
+ #
+ 
++obj-$(CONFIG_XIAOMI_TOPAZ_FINGERPRINT_IRQ) += topaz-fingerprint-irq.o
+ obj-$(CONFIG_IBMVMC)		+= ibmvmc.o
+ obj-$(CONFIG_AD525X_DPOT)	+= ad525x_dpot.o

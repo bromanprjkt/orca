@@ -18,6 +18,8 @@ import rootfs
 import shell_host
 
 SPEC = ROOT / "build/qt/alpine.json"
+PHONE = SPEC.with_name("phone.json")
+ANDROID = SPEC.with_name("waydroid.json")
 sys.path.insert(0, str(ROOT / "tests/ui"))
 import arm64_wayland
 
@@ -27,9 +29,25 @@ HOST_QT = Path("/usr/lib/qt6")
 MODULES = ("Core", "Gui", "Qml", "Quick", "Test")
 
 
-def acquire(work, base_inputs, packages):
-    base = json.loads(rootfs.LOCK.read_text())
+def profile(extra=()):
     spec = json.loads(SPEC.read_text())
+    for path in extra:
+        layer = json.loads(path.read_text())
+        packages = layer["packages"]
+        require(not packages.keys() & spec["packages"].keys(), "duplicate packages in profile")
+        require(set(layer["world"]) <= packages.keys(), "missing profile package")
+        require(all(item["role"] == "runtime" and item["license"]
+                    and re.fullmatch("[0-9a-f]{40}", item["aports_commit"])
+                    and re.fullmatch("[0-9a-f]{64}", item["sha256"]) for item in packages.values()),
+                "invalid runtime lock")
+        spec["world"].extend(layer["world"])
+        spec["packages"].update(packages)
+    return spec
+
+
+def acquire(work, base_inputs, packages, extra=()):
+    base = json.loads(rootfs.LOCK.read_text())
+    spec = profile(extra)
     apk, qemu, runtime = rootfs.acquire(work, base, base_inputs)
     headers = {}
     extras = []
@@ -84,7 +102,7 @@ def compile_shell(work, stage, build_id):
     def run(*args):
         return subprocess.check_output(args, cwd=work, env=env, timeout=240)
 
-    headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h")
+    headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h", "ScreenLock.h", "AppServices.h")
     code = b"".join(run(HOST_QT / "moc", "-i", qt / name) for name in headers)
     code += run(HOST_QT / "rcc", "-name", "shell", shell_host.RESOURCES)
     (work / "shell_test.moc").write_bytes(run(HOST_QT / "moc", "-i", shell_host.TEST))
@@ -113,17 +131,42 @@ def compile_shell(work, stage, build_id):
     return versions
 
 
-def build(output, base_inputs, packages, test_rootfs, compositor):
+def phone_runtime(work, stage, spec, android):
+    root = work / "runtime"
+    library = root / "usr/lib"
+    for required in ("usr/bin/firefox", "usr/lib/firefox/firefox", "usr/bin/mmcli",
+                     "usr/lib/qt6/qml/QtMultimedia/qmldir", "usr/lib/qt6/plugins/multimedia/libffmpegmediaplugin.so",
+                     "usr/lib/dri/msm_dri.so", "usr/lib/dri/swrast_dri.so",
+                     "usr/lib/libweston-" + spec["weston_version"].split(".")[0] + "/drm-backend.so"):
+        require((root / required).resolve().is_relative_to(root) and (root / required).is_file(),
+                f"missing phone runtime {required}")
+    if android:
+        require((root / "usr/bin/waydroid").resolve().is_relative_to(library)
+                and (root / "usr/bin/waydroid").is_file(), "missing Waydroid CLI")
+    shutil.copy2(stage / "orca-shell", root / "usr/bin/orca-shell")
+    # This is a sysroot for lab testing. APK hooks and privileged services are
+    # deliberately not initialized during assembly.
+    require(not any(not path.is_symlink() and path.is_file() and path.stat().st_mode & 0o6000 for path in root.rglob("*")),
+            "unexpected set-id binary in phone runtime")
+    rootfs.archive(root, stage / "orca-phone-runtime.tar")
+
+
+def build(output, base_inputs, packages, test_rootfs, compositor, phone=False, waydroid=False):
     require(os.geteuid() != 0 and not output.exists(), "run unprivileged with a new output directory")
-    source = digest_files(ROOT, SOURCES)
+    require(phone or not waydroid, "Waydroid tooling requires --phone-apps")
+    extra = [PHONE] if phone else []
+    if waydroid:
+        extra.append(ANDROID)
+    sources = SOURCES + extra
+    source = digest_files(ROOT, sources)
     with tempfile.TemporaryDirectory(prefix="orca-qt-") as tmp:
         work = Path(tmp)
         stage = work / "artifact"
         stage.mkdir()
-        acquire(work, base_inputs, packages)
+        acquire(work, base_inputs, packages, extra)
         build_id = "qt-arm64-" + source[:12]
         versions = compile_shell(work, stage, build_id)
-        spec = json.loads(SPEC.read_text())
+        spec = profile(extra)
         (stage / "build.log").write_text(f"Qt {spec['qt_version']} for aarch64-linux-musl\n"
                                          + json.dumps(versions, indent=2) + "\n")
         tests = None
@@ -135,13 +178,22 @@ def build(output, base_inputs, packages, test_rootfs, compositor):
                     if (stage / name).is_file():
                         print((stage / name).read_text(errors="replace")[-2400:], file=sys.stderr)
                 raise
-        require(source == digest_files(ROOT, SOURCES), "sources changed during build")
+        if phone:
+            phone_runtime(work, stage, spec, waydroid)
+        require(source == digest_files(ROOT, sources), "sources changed during build")
         result = dict(project="ORCA", target="aarch64-linux-musl", source_sha256=source, tools=versions,
                       qt=spec["qt_version"], build_id=build_id, tests=tests,
                       revision=os.environ.get("GITHUB_SHA"), implementation="IN_PROGRESS",
                       verification="EMULATOR_TESTED" if tests else "COMPILED", device="NOT_TESTED")
+        if phone:
+            result.update(runtime="orca-phone-runtime.tar", runtime_kind="testing-sysroot", waydroid_cli=waydroid,
+                          android_images=False, packages={name: info["version"] for name, info in spec["packages"].items()
+                                                          if info["role"] == "runtime"})
         (stage / "manifest.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
-        sums = [f"{sha256(f.read_bytes())}  {f.name}\n" for f in sorted(stage.iterdir())]
+        sums = []
+        for path in sorted(stage.iterdir()):
+            with path.open("rb") as file:
+                sums.append(f"{hashlib.file_digest(file, 'sha256').hexdigest()}  {path.name}\n")
         (stage / "SHA256SUMS").write_text("".join(sums))
         shutil.copytree(stage, output)
 
@@ -155,5 +207,8 @@ if __name__ == "__main__":
     inputs.add_argument("--fetch", action="store_true", help="download additional APKs from Alpine")
     parser.add_argument("--test-rootfs", type=Path, help="run ARM64 Qt tests with this base inventory")
     parser.add_argument("--compositor", choices=("host", "alpine", "alpine-noop"), default="host")
+    parser.add_argument("--phone-apps", action="store_true", help="assemble an optional ARM64 test sysroot with phone apps")
+    parser.add_argument("--waydroid-tools", action="store_true", help="add Waydroid CLI and LXC, without Android images")
     args = parser.parse_args()
-    build(args.output, args.base_inputs, args.packages, args.test_rootfs, args.compositor)
+    build(args.output, args.base_inputs, args.packages, args.test_rootfs, args.compositor,
+          args.phone_apps, args.waydroid_tools)

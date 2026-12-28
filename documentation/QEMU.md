@@ -13,7 +13,7 @@ Perintah pertama memeriksa integritas berkas, sumber, asal kernel dan dukungan G
 
 1. Tunggu pesan `ORCA starting Qt Quick on linuxfb (tty1)`. Setelah Qt memuat shell, animasi boot menampilkan ringkasan log. Ketuk untuk melewatinya.
 2. Buka **Setelan → Tentang ponsel**. Periksa versi kernel, model `QEMU virt` dan board `linux,dummy-virt`. Gulir untuk membaca kembali log boot.
-3. Gunakan tombol kiri untuk menyeret dari tepi layar. Coba [gestur shell](SHELL.md#navigasi), Berkas, Paket, Pusat Kontrol dan Notifikasi.
+3. Gunakan tombol kiri untuk menyeret dari tepi layar. Coba [gestur shell](SHELL.md#navigasi), Berkas, PIN layar, Pusat Kontrol dan Notifikasi. Kamera dan peramban memerlukan [profil aplikasi](SHELL.md#profil-aplikasi-arm64) serta perangkat atau sesi yang mendukungnya.
 4. Tutup jendela untuk mengakhiri sesi. Sistem berjalan di RAM tanpa disk fisik. Qt menggunakan SquashFS baca saja. Perubahan sesi hilang ketika VM berhenti.
 
 ### Ethernet virtual

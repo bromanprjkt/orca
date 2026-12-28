@@ -29,6 +29,7 @@ Flickable {
         switch (state) {
         case "hard-blocked": return "Radio diblokir perangkat keras."
         case "soft-blocked": return "Radio diblokir perangkat lunak."
+        case "connected": return "Wi-Fi tersambung. Akses internet belum diperiksa."
         case "detected": return "Adaptor terdeteksi. Pengaturan koneksi belum tersedia."
         default: return "Adaptor tidak terdeteksi."
         }
@@ -61,6 +62,7 @@ Flickable {
         spacing: 14
         Rectangle {
             Layout.fillWidth: true
+            visible: network.ethernet !== "unavailable"
             implicitHeight: ethernetBox.implicitHeight + 32
             radius: 20
             color: network.host.surface
@@ -124,6 +126,12 @@ Flickable {
                 anchors.margins: 16
                 spacing: 12
                 Detail { Layout.fillWidth: true; label: "Wi-Fi"; note: network.radioDetail(network.connection.wifi) }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: network.host.muted; opacity: 0.18 }
+                Detail {
+                    Layout.fillWidth: true; label: "Seluler"
+                    note: network.connection.cellular < 0 ? "Data sinyal belum tersedia."
+                          : "Kualitas sinyal " + network.connection.cellular + "%"
+                }
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: network.host.muted; opacity: 0.18 }
                 Detail { Layout.fillWidth: true; label: "Bluetooth"; note: network.radioDetail(network.connection.bluetooth) }
             }

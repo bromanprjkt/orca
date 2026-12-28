@@ -40,9 +40,16 @@
       "drivers/power/supply/Makefile": "cd21f95949e392cf53a38eb29d421876b7bf15e0c9f531159b49620c8fa3d7e3"
     }
   },
+  "fingerprint_irq": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje-idp.dtsi",
+    "patched_sha256": {
+      "drivers/misc/Kconfig": "91b77ef0bb7a952150f7ab6245401bbe1a944c036401987d153b96aae774f12e",
+      "drivers/misc/Makefile": "592ae2febe71f00775de4b27d47a8582e86444f5156bfd848c6ad6af284720b7"
+    }
+  },
   "board_probe": {
     "source": "topaz.dts",
-    "dtb_sha256": "a23be1a0a253e4cc3ac342934fd87929c1695229094ae7611e0173f4e10e75ba",
+    "dtb_sha256": "3ea09049b9191ddf871458fa3116b2ee125635941f5b9e91483a918e1863e736",
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
     "reference_sha256": {
       "topaz-sm5602-khaje-idp-nopmi-overlay.dts": "c6983305607a3d3a940677dd6d97852818c0831b3584156f5f9b57993c4f6d5d",
@@ -77,9 +84,13 @@
     },
     "topaz": {
       "NFC_ST_NCI": "drivers/nfc/st-nci/core.o",
-      "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o"
+      "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o",
+      "XIAOMI_TOPAZ_FINGERPRINT_IRQ": "drivers/misc/topaz-fingerprint-irq.o"
     },
     "khaje": {
+      "SECURITY_YAMA": "security/yama/yama_lsm.o",
+      "ANDROID_BINDER_IPC": "drivers/android/binder.o",
+      "ANDROID_BINDERFS": "drivers/android/binderfs.o",
       "PINCTRL_KHAJE": "drivers/pinctrl/qcom/pinctrl-khaje.o",
       "BATTERY_SM5602": "drivers/power/supply/sm5602_battery.o",
       "CHARGER_BQ25890": "drivers/power/supply/bq25890_charger.o",

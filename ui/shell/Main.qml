@@ -10,15 +10,19 @@ ApplicationWindow {
     property bool booting: false
     property bool about: false
     property bool networkPage: false
-    readonly property bool settingDetail: about || networkPage
+    property bool pinPage: false
+    property var screenLock: null
+    property var appServices: null
+    readonly property bool locked: !!screenLock && screenLock.locked
+    readonly property bool settingDetail: about || networkPage || pinPage
     required property var inventory
     required property var battery
     required property var connectivity
     required property var memory
     required property var packageOps
     required property var terminal
-    readonly property var apps: terminal ? ["Berkas", "Paket Alpine", "Pengaturan", "Terminal"]
-                                          : ["Berkas", "Paket Alpine", "Pengaturan"]
+    readonly property var apps: ["Berkas"].concat(packageOps ? ["Paket Alpine"] : [], ["Pengaturan", "Kamera"],
+                          appServices?.browserAvailable ? ["Firefox"] : [], terminal ? ["Terminal"] : [])
     property string page: ""
     property string panel: ""
     property string shownPage: ""
@@ -40,14 +44,14 @@ ApplicationWindow {
     readonly property color surface: dark ? "#12253d" : "white"
     readonly property color base: dark ? "#081528" : "#edf3fb"
     readonly property real lift: edges.lift
-    property real reveal: page ? 1 : 0
-    property real cover: panel ? 1 : edges.pull
+    property real reveal: page && !locked ? 1 : 0
+    property real cover: locked ? 0 : panel ? 1 : edges.pull
     width: Qt.platform.pluginName === "linuxfb" ? Screen.width : 390
     height: Qt.platform.pluginName === "linuxfb" ? Screen.height : 760
     minimumWidth: 300
     minimumHeight: 380
     visible: true
-    title: page || "ORCA"
+    title: locked ? "ORCA" : page || "ORCA"
     color: "#051831"
     font.pixelSize: (width < 360 ? 16 : 17) + (prefs.largeText ? 2 : 0)
 
@@ -61,7 +65,6 @@ ApplicationWindow {
         property bool quiet: false
         property bool banners: true
         property bool largeText: false
-        property int dimming: 0
     }
     function toggle(key: string): void {
         switch (key) {
@@ -82,8 +85,6 @@ ApplicationWindow {
     readonly property bool quiet: prefs.quiet
     readonly property bool banners: prefs.banners
     readonly property bool largeText: prefs.largeText
-    readonly property int dimming: Math.max(0, Math.min(45, prefs.dimming))
-    function dim(value: int): void { prefs.dimming = Math.max(0, Math.min(45, value)) }
     readonly property alias notices: feed
     property int unread: 0
     property bool showingBanner: false
@@ -93,10 +94,11 @@ ApplicationWindow {
         if (feed.count >= 20) feed.remove(feed.count - 1)
         feed.insert(0, { origin, summary, destination, created: Date.now() })
         if (panel !== "notifications") unread = Math.min(feed.count, unread + 1)
-        showingBanner = !panel && !quiet && banners && foreground && (preview || page !== destination)
+        showingBanner = !panel && !quiet && banners && foreground && !locked && (preview || page !== destination)
         if (showingBanner) hideBanner.restart()
     }
     function openNotice(index: int): void {
+        if (locked) return
         if (index < 0 || index >= feed.count) return
         const name = feed.get(index).destination
         unread = Math.max(0, unread - 1)
@@ -106,6 +108,7 @@ ApplicationWindow {
         else closePanel()
     }
     function tryNotice(): void {
+        if (locked) return
         notify("ORCA", "Notifikasi uji berhasil diterima.", "Pengaturan", true)
     }
     Timer { id: hideBanner; interval: 4500; onTriggered: shell.showingBanner = false }
@@ -145,6 +148,8 @@ ApplicationWindow {
         case "Berkas": return "art/files.svg"
         case "Paket Alpine": return "art/packages.svg"
         case "Pengaturan": return "art/settings.svg"
+        case "Kamera": return "art/camera.svg"
+        case "Firefox": return "art/browser.svg"
         case "Pusat Kontrol": return "art/sliders.svg"
         case "Terminal": return "art/terminal.svg"
         default: return ""
@@ -154,8 +159,12 @@ ApplicationWindow {
         return name === "Paket Alpine" ? "Paket" : name === "Pengaturan" ? "Setelan" : name
     }
     function launch(name: string, quick = false): void {
-        if (apps.indexOf(name) < 0) return
+        if (locked || apps.indexOf(name) < 0) return
         closePanel()
+        if (name === "Firefox") {
+            if (!appServices.openBrowser()) notify("Firefox", "Browser gagal dibuka.", "")
+            return
+        }
         if (reveal === 0) exitEdge = "bottom"
         if (!quick) recents = [name].concat(recents.filter(app => app !== name))
         shownPage = name
@@ -163,38 +172,56 @@ ApplicationWindow {
         body.forceActiveFocus()
     }
     function showAbout(): void {
+        if (locked) return
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
+        pinPage = false
         networkPage = false
         about = true
         body.forceActiveFocus()
     }
     function showNetwork(): void {
+        if (locked) return
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
+        pinPage = false
         about = false
         networkPage = true
         body.forceActiveFocus()
     }
+    function showPin(): void {
+        if (locked || !screenLock) return
+        if (page !== "Pengaturan") launch("Pengaturan")
+        else closePanel()
+        about = false
+        networkPage = false
+        pinPage = true
+        body.forceActiveFocus()
+    }
     function goHome(edge = "bottom"): void {
+        if (locked) return
         closePanel()
         exitEdge = edge
         page = ""
         launcher.forceActiveFocus()
     }
     function back(edge = "bottom"): void {
+        if (locked) return
         if (panel) closePanel()
         else if (about) about = false
         else if (networkPage) networkPage = false
+        else if (pinPage) pinPage = false
         else if (page !== "Berkas" || inventory.folder === "." || !inventory.navigate("..")) goHome(edge)
     }
     function quickSwitch(direction: int): void {
+        if (locked) return
         const count = recents.length
         if (!count) return
         const index = recents.indexOf(page)
         launch(recents[index < 0 ? 0 : (index + direction + count) % count], true)
     }
     function openPanel(name: string): void {
+        if (locked) return
         if (name === "notifications") unread = 0
         shownPanel = name
         panel = name
@@ -208,14 +235,32 @@ ApplicationWindow {
     }
     function syncInventory(): void {
         if (!inventory) return
-        if (foreground && page === "Berkas") inventory.showFiles()
-        else if (foreground && page === "Paket Alpine") inventory.showPackages()
+        if (foreground && !locked && page === "Berkas") inventory.showFiles()
+        else if (foreground && !locked && page === "Paket Alpine") inventory.showPackages()
         else inventory.unload()
     }
     onPanelChanged: { showingBanner = false; now = new Date() }
-    onPageChanged: { about = false; networkPage = false; showingBanner = false; if (page) syncInventory() }
+    onPageChanged: { about = false; networkPage = false; pinPage = false; showingBanner = false; if (page) syncInventory() }
+    onLockedChanged: {
+        if (locked) {
+            page = ""
+            shownPage = ""
+            panel = ""
+            shownPanel = ""
+            recents = []
+            showingBanner = false
+            if (terminal && terminal.busy) terminal.cancel()
+            if (appServices) appServices.cancelPending()
+            syncInventory()
+        } else {
+            launcher.forceActiveFocus()
+        }
+    }
     onForegroundChanged: {
-        if (!foreground) showingBanner = false
+        if (!foreground) {
+            showingBanner = false
+            if (screenLock) screenLock.lock()
+        }
         if (foreground && memory) {
             now = new Date()
             memory.sample()
@@ -229,11 +274,11 @@ ApplicationWindow {
         }
     }
     Behavior on reveal {
-        enabled: !shell.reduced
+        enabled: !shell.reduced && !shell.locked
         NumberAnimation { id: appMotion; duration: 250; easing.type: Easing.OutCubic }
     }
     Behavior on cover {
-        enabled: !shell.reduced && !edges.pulling
+        enabled: !shell.reduced && !shell.locked && !edges.pulling
         NumberAnimation { id: panelMotion; duration: 220; easing.type: Easing.OutCubic }
     }
     Timer {
@@ -255,12 +300,20 @@ ApplicationWindow {
         running: shell.foreground
         onTriggered: shell.memory.sample()
     }
+    Timer {
+        interval: 15000
+        repeat: true
+        running: shell.foreground && !shell.locked && !shell.networkPage
+        onTriggered: shell.connectivity.refresh()
+    }
     Shortcut { sequence: "Alt+Up"; onActivated: shell.openPanel("recent") }
     Shortcut { sequence: "Alt+N"; onActivated: shell.openPanel("notifications") }
     Shortcut { sequence: "Alt+Down"; onActivated: shell.openPanel("controls") }
     FocusScope {
         anchors.fill: parent
-        focus: true
+        focus: !shell.locked
+        visible: !shell.locked
+        enabled: !shell.locked
         Keys.onEscapePressed: shell.back()
         Image {
             id: wallpaper
@@ -332,7 +385,7 @@ ApplicationWindow {
                         }
                     }
                     Copy {
-                        text: shell.about ? "Tentang ponsel" : shell.networkPage ? "Jaringan" : shell.shownPage
+                        text: shell.about ? "Tentang ponsel" : shell.networkPage ? "Jaringan" : shell.pinPage ? "PIN layar" : shell.shownPage
                         font.weight: Font.Bold
                         font.pixelSize: shell.font.pixelSize + 3
                         Layout.fillWidth: true
@@ -348,8 +401,9 @@ ApplicationWindow {
                     focus: true
                     sourceComponent: {
                         switch (shell.shownPage) {
-                        case "Pengaturan": return shell.about ? aboutPage : shell.networkPage ? networkDetail : settings
+                        case "Pengaturan": return shell.about ? aboutPage : shell.networkPage ? networkDetail : shell.pinPage ? pinDetail : settings
                         case "Berkas": return files
+                        case "Kamera": return cameraPage
                         case "Paket Alpine": return packages
                         case "Terminal": return commandPage
                         default: return null
@@ -410,10 +464,29 @@ ApplicationWindow {
             host: shell
             anchors.fill: parent
         }
-        Rectangle { anchors.fill: parent; color: "black"; opacity: shell.dimming / 100; visible: opacity > 0; enabled: false }
     }
     Component { id: aboutPage; AboutPhone { host: shell } }
     Component { id: networkDetail; NetworkSettings { host: shell } }
+    Component { id: pinDetail; PinPage { host: shell } }
+    Component { id: cameraPage; CameraPage { host: shell } }
+    Loader {
+        anchors.fill: parent
+        active: shell.locked
+        z: 110
+        sourceComponent: Rectangle {
+            color: "#071e3b"
+            Image {
+                anchors.fill: parent
+                visible: !shell.opaque && shell.foreground
+                source: visible ? "art/tide.svg" : ""
+                sourceSize.width: Math.max(1, Math.round(width))
+                sourceSize.height: Math.max(1, Math.round(height))
+                fillMode: Image.PreserveAspectCrop
+                opacity: 0.38
+            }
+            PinPage { anchors.fill: parent; host: shell; unlocking: true }
+        }
+    }
     Loader {
         anchors.fill: parent
         active: shell.booting
@@ -597,67 +670,213 @@ ApplicationWindow {
     Component {
         id: files
         ColumnLayout {
-            spacing: 4
-            Copy {
+            id: filePage
+            property bool adding: false
+            property bool confirming: false
+            property string folderError: ""
+            readonly property var selection: browser.currentIndex >= 0 ? shell.inventory.entries[browser.currentIndex] : null
+            readonly property bool selectedApk: !!selection && !selection.directory && selection.name.toLowerCase().endsWith(".apk")
+            spacing: 6
+            function formatSize(bytes: real): string {
+                if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MiB"
+                if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KiB"
+                return bytes + " byte"
+            }
+            function closeKeyboard(): void {
+                keyboard.active = false
+                search.focus = false
+            }
+            function enterFolder(name: string): void {
+                if (shell.inventory.navigate(name)) {
+                    search.text = ""
+                    closeKeyboard()
+                }
+            }
+            function saveFolder(): void {
+                if (shell.inventory.createFolder(search.text.trim())) {
+                    adding = false
+                    search.text = ""
+                    closeKeyboard()
+                } else {
+                    folderError = "Folder gagal dibuat. Periksa nama dan izin tulis."
+                }
+            }
+            onSelectedApkChanged: confirming = false
+            RowLayout {
                 Layout.fillWidth: true
-                text: shell.inventory.folder === "." ? "Folder awal" : shell.inventory.folder
-                maximumLineCount: 2
-                elide: Text.ElideMiddle
-                color: shell.muted
+                spacing: 6
+                Choice {
+                    text: "↑"
+                    Accessible.name: "Naik ke folder induk"
+                    Layout.preferredWidth: 46
+                    visible: shell.inventory.folder !== "."
+                    objectName: "up"
+                    onClicked: filePage.enterFolder("..")
+                }
+                Copy {
+                    Layout.fillWidth: true
+                    text: shell.inventory.folder === "." ? "Folder awal" : shell.inventory.folder
+                    maximumLineCount: 1
+                    elide: Text.ElideMiddle
+                    font.weight: Font.DemiBold
+                }
+                Choice {
+                    text: "↻"
+                    Accessible.name: "Muat ulang folder"
+                    Layout.preferredWidth: 46
+                    objectName: "refresh"
+                    visible: !filePage.adding
+                    onClicked: shell.inventory.refresh()
+                }
+                Choice {
+                    text: filePage.adding ? "Batal" : "+ Folder"
+                    Accessible.name: filePage.adding ? "Batal" : "Buat folder baru"
+                    Layout.preferredWidth: filePage.adding ? 80 : shell.font.pixelSize * 6
+                    objectName: "newFolder"
+                    onClicked: {
+                        filePage.adding = !filePage.adding
+                        filePage.folderError = ""
+                        search.text = filePage.adding ? "" : shell.inventory.search
+                        if (filePage.adding) {
+                            search.forceActiveFocus()
+                            keyboard.active = true
+                        } else filePage.closeKeyboard()
+                    }
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
-                Choice {
-                    text: "Naik"
+                spacing: 6
+                TextField {
+                    id: search
+                    objectName: "fileSearch"
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 72
-                    visible: shell.inventory.folder !== "."
-                    objectName: "up"
-                    onClicked: shell.inventory.navigate("..")
+                    Layout.minimumHeight: 46
+                    Component.onCompleted: text = shell.inventory.search
+                    placeholderText: filePage.adding ? "Nama folder baru" : "Cari di folder ini"
+                    Accessible.name: placeholderText
+                    color: shell.ink
+                    placeholderTextColor: shell.muted
+                    maximumLength: filePage.adding ? 128 : 96
+                    font.pixelSize: shell.font.pixelSize
+                    leftPadding: 12
+                    background: Rectangle {
+                        radius: 14; color: shell.surface
+                        border.width: search.activeFocus ? 2 : 0
+                        border.color: shell.accent
+                    }
+                    TapHandler { onTapped: { search.forceActiveFocus(); keyboard.active = true } }
+                    onTextChanged: {
+                        filePage.folderError = ""
+                        if (!filePage.adding) filter.restart()
+                    }
+                    onAccepted: {
+                        if (filePage.adding) filePage.saveFolder()
+                        else filePage.closeKeyboard()
+                    }
+                    onActiveFocusChanged: if (!activeFocus) keyboard.active = false
                 }
                 Choice {
-                    text: "Muat ulang"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 136
-                    objectName: "refresh"
-                    focus: true
-                    onClicked: shell.inventory.refresh()
+                    text: filePage.adding ? "Buat" : "×"
+                    Accessible.name: filePage.adding ? "Buat folder" : "Hapus pencarian"
+                    objectName: filePage.adding ? "createFolder" : "clearFilesSearch"
+                    visible: filePage.adding || search.text.length > 0
+                    enabled: search.text.trim().length > 0
+                    Layout.preferredWidth: filePage.adding ? 62 : 46
+                    onClicked: {
+                        if (filePage.adding) filePage.saveFolder()
+                        else search.text = ""
+                    }
                 }
+            }
+            Timer {
+                id: filter
+                interval: 160
+                onTriggered: if (!filePage.adding) shell.inventory.setSearch(search.text)
+            }
+            Copy {
+                Layout.fillWidth: true
+                text: filePage.folderError
+                visible: text.length > 0
+                color: shell.muted
+            }
+            Loader {
+                id: keyboard
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                active: false
+                visible: active
+                sourceComponent: SearchKeys { host: shell; field: search; onDone: filePage.closeKeyboard() }
             }
             ListView {
                 id: browser
                 objectName: "browser"
-                // Page switches destroy this view. Avoid unfinished offscreen delegates.
                 cacheBuffer: 0
                 reuseItems: true
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                visible: !keyboard.active && !filePage.adding && !filePage.confirming
                 clip: true
-                spacing: 6
+                spacing: 4
                 model: shell.inventory.entries
                 currentIndex: -1
-                onModelChanged: { currentIndex = -1; positionViewAtBeginning() }
+                onModelChanged: { currentIndex = -1; filePage.confirming = false; positionViewAtBeginning() }
                 keyNavigationEnabled: true
+                ScrollBar.vertical: ScrollBar {}
                 delegate: Choice {
                     required property var modelData
                     required property int index
                     width: browser.width
                     objectName: "file-" + index
                     text: modelData.name
-                    note: modelData.directory ? "Folder" : modelData.bytes + " byte"
-                          + (browser.currentIndex === index ? "\nDiubah " + modelData.modified : "")
+                    note: modelData.directory ? "Folder" : filePage.formatSize(modelData.bytes)
+                          + (browser.currentIndex === index ? "\nDiubah " + modelData.modified.replace("T", " ") : "")
                     onClicked: {
-                        if (modelData.directory) shell.inventory.navigate(modelData.name)
+                        if (modelData.directory) filePage.enterFolder(modelData.name)
                         else browser.currentIndex = browser.currentIndex === index ? -1 : index
                     }
                 }
                 Status {
                     visible: browser.count === 0
-                    text: shell.inventory.loading ? "Memuat berkas…" : shell.inventory.fileError || "Folder ini kosong. Muat ulang setelah menambah berkas."
+                    text: shell.inventory.loading ? "Memuat berkas…" : shell.inventory.fileError
+                          || (shell.inventory.search ? "Tidak ada hasil di folder ini." : "Folder ini kosong.")
                 }
             }
-            Pager {}
+            Item { Layout.fillHeight: true; visible: filePage.adding && !keyboard.active || filePage.confirming }
+            Copy {
+                Layout.fillWidth: true
+                visible: !keyboard.active && filePage.selectedApk && text.length > 0
+                text: filePage.confirming && filePage.selection ? "Pasang " + filePage.selection.name + "? Gunakan APK dari sumber yang Anda percaya."
+                      : shell.appServices?.androidMessage
+                      || (shell.appServices?.androidAvailable ? "" : "Pemasangan APK memerlukan sesi Waydroid yang siap.")
+                color: shell.muted
+                maximumLineCount: 3
+                elide: Text.ElideRight
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: filePage.selectedApk && !keyboard.active && !!shell.appServices?.androidAvailable
+                Choice {
+                    text: "Batal"
+                    visible: filePage.confirming
+                    Layout.fillWidth: true
+                    onClicked: filePage.confirming = false
+                }
+                Choice {
+                    text: shell.appServices?.androidBusy ? "Memeriksa…" : "Pasang APK"
+                    objectName: filePage.confirming ? "confirmApk" : "installApk"
+                    enabled: !shell.appServices?.androidBusy
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (!filePage.confirming) filePage.confirming = true
+                        else {
+                            filePage.confirming = false
+                            shell.appServices.installApk(filePage.selection.name)
+                        }
+                    }
+                }
+            }
+            Pager { visible: browser.visible && (shell.inventory.hasNext || shell.inventory.pageIndex > 0) }
         }
     }
     Component {

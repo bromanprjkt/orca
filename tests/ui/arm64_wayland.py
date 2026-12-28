@@ -8,7 +8,8 @@ import tarfile
 import time
 
 CASES = ("rejectInvalidInputs", "workingSet", "memoryPressure", "batteryTelemetry", "previewWithoutTerminal",
-         "gestures", "networkSettings", "deviceDetails", "systemPanels", "backgroundAndPaging", "navigationSample")
+         "fileActions", "screenPin", "gestures", "networkSettings", "deviceDetails", "systemPanels",
+         "backgroundAndPaging", "navigationSample")
 
 
 def check_log(text, version):
@@ -21,6 +22,32 @@ def check_log(text, version):
             raise ValueError(f"missing test {case}")
     if f"Totals: {len(CASES) + 2} passed, 0 failed, 0 skipped, 0 blacklisted," not in text:
         raise ValueError("incomplete Qt test")
+
+
+def check_phone_tools(work, sandbox, spec):
+    packages = spec["packages"]
+    if "firefox" not in packages:
+        return {}
+    # Waydroid resolves the caller by UID at import time. Keep the synthetic
+    # account private to this sandbox and out of the rootfs and the artifact.
+    passwd = (work / "runtime/etc/passwd").read_text()
+    if not any(row.split(":")[2] == str(os.getuid()) for row in passwd.splitlines() if row):
+        passwd += f"orca-test:x:{os.getuid()}:{os.getgid()}:Test:/tmp:/sbin/nologin\n"
+    account = work / "test-passwd"
+    account.write_text(passwd)
+    commands = {"firefox": ["/usr/lib/firefox/firefox"], "modemmanager": ["/usr/bin/mmcli"]}
+    if "waydroid" in packages:
+        commands["waydroid"] = ["/usr/bin/python3", "/usr/bin/waydroid"]
+    versions = {}
+    for name, command in commands.items():
+        result = subprocess.run([*sandbox, "--ro-bind", account, "/etc/passwd", "--", "/tmp/qemu", "-E",
+                                 "LD_LIBRARY_PATH=/usr/lib:/lib:/usr/lib/firefox", *command, "--version"],
+                                capture_output=True, text=True, timeout=90, check=True)
+        expected = packages[name]["version"].split("-r")[0].split("_git")[0]
+        if not result.stdout.splitlines() or result.stdout.splitlines()[0].split()[-1:] != [expected]:
+            raise ValueError(f"unexpected version from {name}")
+        versions[name] = expected
+    return versions
 
 
 def test(work, stage, rootfs, compositor, spec):
@@ -41,6 +68,7 @@ def test(work, stage, rootfs, compositor, spec):
         prefix.extend(["--ro-bind", stage / name, "/tmp/" + name])
     for key, value in env.items():
         prefix.extend(["--setenv", key, value])
+    versions = check_phone_tools(work, prefix, spec)
     prefix.extend(["--", "/tmp/qemu", "-E", "LD_LIBRARY_PATH=/usr/lib:/lib:/usr/lib/weston"])
     if compositor == "host":
         command = ["weston"]
@@ -76,11 +104,12 @@ def test(work, stage, rootfs, compositor, spec):
         raise ValueError("unrecognized Weston version")
     for name in ("preview", "controls", "recent", "compact-controls", "paged", "battery-fixture",
                  "battery-notification", "network", "about", "boot", "notifications-empty", "notifications", "preferences",
-                 "search", "touch-search", "banner", "portrait-controls", "gestures", "control-search", "compact-notifications"):
+                 "search", "touch-search", "banner", "portrait-controls", "gestures", "control-search",
+                 "compact-notifications", "camera", "security", "locked", "apk-unavailable"):
         png = ipc / (name + ".png")
         if png.is_symlink() or not png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError(f"missing {name} capture")
         (stage / png.name).write_bytes(png.read_bytes())
     return {"renderer": renderer, "compositor": compositor, "weston": version, "cases": CASES,
             "rootfs_sha256": json.loads((rootfs / "manifest.json").read_text())["rootfs_sha256"],
-            "terminal": "NOT_TESTED", "gpu": "NOT_TESTED"}
+            "tool_versions": versions, "terminal": "NOT_TESTED", "gpu": "NOT_TESTED"}

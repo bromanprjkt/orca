@@ -6,6 +6,13 @@
 / {
 	model = "ORCA Topaz NFC development board";
 	qcom,board-id = <0x30022 0>;
+
+	/* FPC and Goodix share this line. Keep detached until the unit is identified. */
+	fingerprint {
+		compatible = "xiaomi,topaz-fingerprint-irq";
+		interrupts-extended = <&tlmm 83 IRQ_TYPE_EDGE_RISING>;
+		status = "disabled";
+	};
 };
 
 &i2c4 {

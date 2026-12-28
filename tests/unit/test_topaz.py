@@ -31,7 +31,7 @@ class TopazTest(unittest.TestCase):
             self.assertEqual(len(paths), len(set(paths.values())))
             for name, path in paths.items():
                 self.assertEqual(settings[name], "y")
-                self.assertRegex(path, r"^(drivers|sound|net)/[a-z0-9_/-]+\.o$")
+                self.assertRegex(path, r"^(drivers|sound|net|security)/[a-z0-9_/-]+\.o$")
         self.assertTrue(all(p.is_file() for p in kernel.SOURCES))
         self.assertTrue(set(kernel.GAUGE + kernel.CLOCKS + kernel.UFS_PHY) <= set(kernel.SOURCES))
         for key in ("linux", "pin_controller"):
@@ -40,7 +40,22 @@ class TopazTest(unittest.TestCase):
         for name in ("xiaomi", "codelinaro", "zepharo", "google", "tnf_dts", "dts"):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
-            self.assertIn(pins["xiaomi"]["commit"], kernel.SPEC[name]["reference"])
+            source = "tnf_dts" if name == "fingerprint_irq" else "xiaomi"
+            self.assertIn(pins[source]["commit"], kernel.SPEC[name]["reference"])
+
+    def test_fingerprint_irq_never_enables_biometric_access(self):
+        topaz_tree = (kernel.TREE / "topaz.dts").read_text()
+        node = topaz_tree.split("fingerprint {", 1)[1].split("};", 1)[0]
+        self.assertIn('status = "disabled";', node)
+        self.assertIn("<&tlmm 83 IRQ_TYPE_EDGE_RISING>", node)
+        self.assertNotIn("fingerprint {", (kernel.TREE / "redmi-note-12-4g.dtsi").read_text())
+        self.assertNotIn("XIAOMI_TOPAZ_FINGERPRINT_IRQ", kernel.objects_for("tapas"))
+        for evidence, expected in (("", "UNKNOWN"), ("fingerprint_driver=goodix_fp", "goodix_fp"),
+                                   ("fingerprint_driver=fpc1020", "fpc1020"),
+                                   ("fingerprint_driver=fpc1020\nfingerprint_driver=goodix_fp", "UNKNOWN")):
+            result = topaz_unit.inspect(evidence)
+            self.assertEqual(result["fingerprint_driver"], expected)
+            self.assertEqual(result["orca_fingerprint"], "NOT_TESTED")
 
     def test_qup_clocks_and_inactive_buses(self):
         clocks, header = (file.read_text() for file in kernel.CLOCKS)

@@ -2,6 +2,12 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Pengujian lokal 29 Desember 2026
+
+Pemeriksa Kbuild menerima 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff80fa2c49-4212afa14223`) dan 59 untuk Tapas (`local-objects-tapas-c9ff80fa2c49-f70984b14bfe`). Kedua DTB uji lulus tanpa diagnostik dtc. [Topaz](TOPAZ.md#sidik-jari) menambahkan probe interupsi sidik jari yang tetap nonaktif. Yama, Binder dan binderfs terkompilasi pada kedua varian. Pemeriksaan `SHA256SUMS` lulus. Link Image, boot fisik, kamera, modem, sensor sidik jari dan GPU pada ponsel berstatus `NOT_TESTED`.
+
+Sebanyak 48 uji unit lulus. Klien `qt-arm64-4cedde106598` lulus 13 skenario Qt melalui QEMU user dan Weston 16.0.93 pada host, termasuk penguncian PIN, operasi berkas dan gestur. Qt Test mencatat 15 hasil lulus termasuk inisialisasi dan pembersihan. Status klien `EMULATOR_TESTED`. Dengan renderer Pixman, seluruh 50 interval bingkai yang diukur melebihi 16,67 ms. Kinerja 60 Hz pada perangkat fisik belum diukur.
+
 ## GitHub Actions
 
 Kelima eksekusi [workflow](https://github.com/bromanprjkt/orca/actions) lulus pada percobaan pertama. Waktu menggunakan WIB.

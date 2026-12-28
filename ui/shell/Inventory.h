@@ -7,8 +7,12 @@
 #include <QFileInfo>
 #include <QObject>
 #include <QThreadPool>
+#include <QUuid>
 #include <QVariant>
 #include <algorithm>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <atomic>
 #include <utility>
 
@@ -21,6 +25,7 @@ class Inventory final : public QObject
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(QString fileError READ fileError NOTIFY changed)
+    Q_PROPERTY(QString search READ search NOTIFY changed)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
     Q_PROPERTY(int pageIndex READ pageIndex NOTIFY changed)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY changed)
@@ -46,6 +51,7 @@ public:
     QVariantList packages() const { return view == Packages ? chunk.rows : QVariantList{}; }
     QString fileError() const { return view == Files ? chunk.error : QString(); }
     QString packageError() const { return view == Packages ? chunk.error : QString(); }
+    QString search() const { return query; }
     bool loading() const { return busy; }
     int pageIndex() const { return index; }
     bool hasNext() const { return chunk.more; }
@@ -53,6 +59,51 @@ public:
     Q_INVOKABLE void showFiles() { load(Files, filePage); }
     Q_INVOKABLE void showPackages() { load(Packages, packagePage); }
     Q_INVOKABLE void unload() { load(None, 0); }
+    Q_INVOKABLE void setSearch(const QString &text)
+    {
+        const auto filter = text.left(96).trimmed();
+        if (view == Files && query != filter) {
+            query = filter;
+            refresh();
+        }
+    }
+    Q_INVOKABLE bool createFolder(const QString &name)
+    {
+        if (view != Files || !validName(name))
+            return false;
+        const int dir = openFolder();
+        if (dir < 0) return false;
+        const bool ok = ::mkdirat(dir, QFile::encodeName(name).constData(), 0700) == 0;
+        ::close(dir);
+        if (ok) { query.clear(); refresh(); }
+        return ok;
+    }
+
+    Q_INVOKABLE QString newPhotoPath() const
+    {
+        if (root.isEmpty() || QDir(root).canonicalPath() != root || !QFileInfo(root).isWritable()) return {};
+        return QDir(root).filePath("ORCA-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".jpg");
+    }
+
+    bool openAndroidPackage(const QString &name, QFile &source) const
+    {
+        if (source.isOpen() || view != Files || !validName(name)
+            || !name.endsWith(".apk", Qt::CaseInsensitive)) return false;
+        const int dir = openFolder();
+        if (dir < 0) return false;
+        const int fd = ::openat(dir, QFile::encodeName(name).constData(),
+                                O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+        ::close(dir);
+        if (fd < 0) return false;
+        struct stat info {};
+        char header[4];
+        const bool valid = ::fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_size >= 22
+                           && info.st_size <= 512 * 1024 * 1024 && ::pread(fd, header, sizeof(header), 0) == sizeof(header)
+                           && QByteArrayView(header, sizeof(header)) == QByteArrayView("PK\x03\x04");
+        if (valid && source.open(fd, QFile::ReadOnly, QFile::AutoCloseHandle)) return true;
+        ::close(fd);
+        return false;
+    }
     Q_INVOKABLE void refresh() { load(view, 0); }
     Q_INVOKABLE void turn(int direction)
     {
@@ -69,6 +120,7 @@ public:
         if (next.isSymLink() || path.isEmpty() || !next.isDir() || !inside(path))
             return false;
         current = path;
+        query.clear();
         refresh();
         return true;
     }
@@ -77,6 +129,30 @@ signals:
     void changed();
 
 private:
+    static bool validName(const QString &name)
+    {
+        return !name.trimmed().isEmpty() && !name.startsWith('.') && !name.contains('/')
+               && name.toUtf8().size() <= 255 && std::none_of(name.begin(), name.end(), [](QChar character) {
+                   return character.category() == QChar::Other_Control;
+               });
+    }
+
+    int openFolder() const
+    {
+        if (root.isEmpty() || !inside(current)) return -1;
+        // Walk directory descriptors so replacing an ancestor with a symlink
+        // during a file operation cannot redirect it to a different tree.
+        const int flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW;
+        int fd = ::open("/", flags);
+        for (const auto &part : current.split('/', Qt::SkipEmptyParts)) {
+            if (fd < 0) break;
+            const int next = ::openat(fd, QFile::encodeName(part).constData(), flags);
+            ::close(fd);
+            fd = next;
+        }
+        return fd;
+    }
+
     enum View { None, Files, Packages };
     struct Chunk {
         QVariantList rows;
@@ -103,10 +179,10 @@ private:
         busy = next != None;
         if (busy) {
             const auto request = serial.load();
-            worker.start([this, request, next, page, path = current] {
+            worker.start([this, request, next, page, path = current, filter = query] {
                 Chunk result;
                 if (next == Files)
-                    listFiles(path, page, request, result);
+                    listFiles(path, filter, page, request, result);
                 else if (!loadDatabase(page, request, result)) {
                     result = {};
                     result.error = tr("Database apk tidak terbaca. Pilih berkas installed dari rootfs Alpine.");
@@ -131,7 +207,7 @@ private:
         return !QDir::isAbsolutePath(relative) && relative != ".." && !relative.startsWith("../");
     }
 
-    void listFiles(const QString &path, int page, unsigned request, Chunk &out) const
+    void listFiles(const QString &path, const QString &filter, int page, unsigned request, Chunk &out) const
     {
         const QDir dir(path);
         if (root.isEmpty() || dir.canonicalPath() != path || !inside(path) || !dir.isReadable()) {
@@ -143,7 +219,7 @@ private:
         for (const auto &file : QDirListing(path, QDirListing::IteratorFlag::ExcludeOther)) {
             if (request != serial)
                 return;
-            if (file.isSymLink())
+            if (file.isSymLink() || !file.fileName().contains(filter, Qt::CaseInsensitive))
                 continue;
             if (skip > 0) {
                 --skip;
@@ -206,7 +282,7 @@ private:
     }
 
     const QString root;
-    QString current;
+    QString current, query;
     const QString database;
     View view = None;
     int index = 0, filePage = 0, packagePage = 0;

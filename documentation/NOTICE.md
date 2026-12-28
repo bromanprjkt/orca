@@ -10,6 +10,6 @@ Bagian port kernel, header, DTS dan pengujian dekoder SM5602 yang bertanda `GPL-
 
 ## Userspace dan alat uji
 
-[Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
+[Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [aplikasi ponsel](../build/qt/phone.json), [alat Waydroid](../build/qt/waydroid.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
 
 Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.

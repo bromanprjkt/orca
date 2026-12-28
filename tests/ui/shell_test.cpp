@@ -1,9 +1,11 @@
 #include "../../ui/shell/Battery.h"
+#include "../../ui/shell/AppServices.h"
 #include "../../ui/shell/Connectivity.h"
 #include "../../ui/shell/Inventory.h"
 #include "../../ui/shell/Memory.h"
 #include "../../ui/shell/SystemInfo.h"
 #include "../../ui/shell/PackageOps.h"
+#include "../../ui/shell/ScreenLock.h"
 #include "../../ui/shell/Terminal.h"
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -13,6 +15,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -28,7 +31,7 @@ class ShellTest : public QObject
     Connectivity connectivity{temp.filePath("preview"), temp.filePath("sys/class")};
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
-               PackageOps *packageOps = nullptr)
+               PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr)
     {
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                      {"inventory", QVariant::fromValue(&inventory)},
@@ -36,7 +39,9 @@ class ShellTest : public QObject
                                      {"connectivity", QVariant::fromValue(&connectivity)},
                                      {"memory", QVariant::fromValue(&memory)},
                                      {"packageOps", QVariant::fromValue(packageOps)},
-                                     {"terminal", QVariant::fromValue(terminal)}});
+                                     {"terminal", QVariant::fromValue(terminal)},
+                                     {"screenLock", QVariant::fromValue(lock)},
+                                     {"appServices", QVariant::fromValue(apps)}});
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().size() != 1)
             return false;
@@ -72,6 +77,16 @@ class ShellTest : public QObject
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
         if (wait)
             QTest::qWait(50);
+    }
+
+    void typeLetters(const QString &text)
+    {
+        for (const auto letter : text) {
+            const auto *key = item(QStringLiteral("key-") + letter);
+            QVERIFY(key && key->width() >= 26 && key->height() >= 44);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              key->mapToScene(key->boundingRect().center()).toPoint());
+        }
     }
 
     void capture(const QString &name)
@@ -219,7 +234,7 @@ private slots:
         QTRY_COMPARE(battery.percent(), 100);
         QTRY_VERIFY(item("batteryLevel"));
         auto *level = item("batteryLevel");
-        QCOMPARE(level->property("text").toString(), "Mengisi 100%");
+        QCOMPARE(level->property("text").toString(), "100%");
         QVERIFY(level->x() > 110 && level->x() + level->width() < item("openControls")->x());
         capture("battery-fixture");
         QSignalSpy done(&battery, &Battery::sampled);
@@ -231,7 +246,7 @@ private slots:
         write("cell/capacity", "0");
         QVERIFY(supplies.remove("cell/status"));
         refresh();
-        QCOMPARE(level->property("text").toString(), "Baterai 0%");
+        QCOMPARE(level->property("text").toString(), "0%");
         QCOMPARE(window->property("unread").toInt(), 1);
         click("openNotifications");
         QTRY_VERIFY(item("notice-0"));
@@ -389,17 +404,196 @@ private slots:
     void previewWithoutTerminal()
     {
         Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        AppServices services(inventory, false);
+        const QFileInfo destination(inventory.newPhotoPath());
+        QCOMPARE(destination.absolutePath(), temp.path());
+        QCOMPARE(destination.suffix(), "jpg");
+        QVERIFY(destination.filePath() != inventory.newPhotoPath());
         QQmlApplicationEngine engine;
-        QVERIFY(start(engine, inventory));
+        QVERIFY(start(engine, inventory, nullptr, nullptr, nullptr, &services));
         QTRY_VERIFY(item("Berkas"));
         QTRY_VERIFY(item("wallpaper"));
         QTRY_COMPARE(item("wallpaper")->property("status").toInt(), 1); // Image.Ready
         QVERIFY(!item("Terminal"));
+        QVERIFY(!item("Paket Alpine"));
         capture("preview");
-        click("Paket Alpine");
-        QTRY_VERIFY(item("packages"));
-        QVERIFY(!item("installPackage"));
-        QVERIFY(!item("removePackage"));
+        click("Kamera");
+        QTRY_VERIFY(item("cameraPage"));
+        if (services.cameraAvailable()) {
+            QTRY_VERIFY(item("cameraCapture"));
+            click("openControls");
+            QTRY_VERIFY(!item("cameraCapture"));
+            click("openControls");
+            QTRY_VERIFY(item("cameraCapture"));
+        }
+        capture("camera");
+    }
+
+    void fileActions()
+    {
+        QTemporaryDir dir;
+        Inventory inventory(dir.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        AppServices services(inventory, false);
+        QVERIFY(!services.androidAvailable() && !services.browserAvailable());
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, nullptr, &services));
+        click("Berkas");
+        QTRY_VERIFY(!inventory.loading());
+        QVERIFY(!inventory.createFolder("../escape"));
+        QVERIFY(!inventory.createFolder("."));
+        QVERIFY(!inventory.createFolder("/"));
+        QVERIFY(!inventory.createFolder("   "));
+        click("newFolder");
+        typeLetters("abc");
+        click("key-Selesai");
+        click("createFolder");
+        QTRY_VERIFY(QFileInfo(dir.filePath("abc")).isDir());
+        QVERIFY(!inventory.createFolder("abc"));
+        for (int i = 0; i < 68; ++i) {
+            QFile sample(dir.filePath(QString::number(i) + ".txt"));
+            QVERIFY(sample.open(QIODevice::WriteOnly));
+        }
+        QFile sample(dir.filePath("Program.apk"));
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        sample.write("This is not a ZIP or an Android package");
+        sample.close();
+        QFile source;
+        QVERIFY(!inventory.openAndroidPackage("Program.apk", source));
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        sample.write("PK\x03\x04" + QByteArray(25, 'x'));
+        sample.close();
+        QVERIFY(sample.link(dir.filePath("shortcut.apk")));
+        QVERIFY(!inventory.openAndroidPackage("shortcut.apk", source));
+        QVERIFY(!inventory.openAndroidPackage("../Program.apk", source));
+        QVERIFY(inventory.openAndroidPackage("Program.apk", source));
+        click("refresh");
+        QTRY_VERIFY(inventory.hasNext());
+        item("fileSearch")->setProperty("text", "pRoG");
+        QTRY_COMPARE(inventory.entries().size(), 1);
+        QCOMPARE(inventory.entries().first().toMap()["name"].toString(), "Program.apk");
+        click("file-0");
+        QVERIFY(!item("installApk"));
+        capture("apk-unavailable");
+        click("clearFilesSearch");
+        QTRY_VERIFY(inventory.hasNext());
+    }
+
+    void androidDispatch()
+    {
+        QTemporaryDir dir;
+        QTemporaryDir tools;
+        const auto display = qgetenv("WAYLAND_DISPLAY");
+        if (display.isEmpty()) qputenv("WAYLAND_DISPLAY", "orca-selftest");
+        const auto restore = qScopeGuard([display] {
+            if (display.isNull()) qunsetenv("WAYLAND_DISPLAY");
+            else qputenv("WAYLAND_DISPLAY", display);
+        });
+        const QByteArray status = "Session:\tRUNNING\nContainer:\tFROZEN\nSession user:\torca("
+            + QByteArray::number(geteuid()) + ")\nWayland display:\t" + qgetenv("WAYLAND_DISPLAY") + "\n";
+        QVERIFY(AppServices::runningHere(status, geteuid(), qgetenv("WAYLAND_DISPLAY")));
+        QVERIFY(!AppServices::runningHere(status, geteuid() + 1, qgetenv("WAYLAND_DISPLAY")));
+        QVERIFY(!AppServices::runningHere(status, geteuid(), "other-display"));
+        QVERIFY(!AppServices::runningHere("Session: STOPPED\n", geteuid(), "orca-selftest"));
+        const auto script = tools.filePath("waydroid");
+        QFile tool(script);
+        QVERIFY(tool.open(QIODevice::WriteOnly));
+        tool.write("#!/bin/sh\nset -eu\nif [ \"$1\" = status ]; then\ncat <<'END'\n" + status
+                   + "END\nexit 0\nfi\n[ \"$1\" = app ] && [ \"$2\" = install ] && [ \"$#\" -eq 3 ] || exit 5\n"
+                     "cat \"$3\" > \"$0.received\"\n");
+        tool.close();
+        QVERIFY(tool.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const QByteArray example = "PK\x03\x04" + QByteArray(40, 'x');
+        QFile file(dir.filePath("Example 1.apk"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(example);
+        file.close();
+        Inventory inventory(dir.path(), {});
+        AppServices services(inventory, true, script, script);
+        QVERIFY(services.androidAvailable() && services.browserAvailable());
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, nullptr, &services));
+        QVERIFY(item("Firefox"));
+        click("Berkas");
+        QTRY_VERIFY(item("file-0"));
+        click("file-0");
+        click("installApk");
+        QFile result(script + ".received");
+        QVERIFY(!services.androidBusy() && !result.exists());
+        click("confirmApk");
+        QTRY_VERIFY(!services.androidBusy());
+        QVERIFY2(result.open(QIODevice::ReadOnly), qPrintable(services.androidMessage()));
+        QCOMPARE(result.readAll(), example);
+        QVERIFY(services.androidMessage().contains("Permintaan dikirim"));
+        services.installApk("Example 1.apk");
+        QVERIFY(services.androidBusy());
+        QVERIFY(file.rename(dir.filePath("Renamed.apk")));
+        QTRY_VERIFY(!services.androidBusy());
+        QVERIFY(services.androidMessage().contains("berubah"));
+    }
+
+    void screenPin()
+    {
+        QTemporaryDir dir;
+        const auto storage = dir.filePath("secret");
+        const auto pin = QStringLiteral("085372");
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        {
+            ScreenLock lock(storage);
+            QVERIFY(lock.ready() && !lock.configured() && !lock.locked());
+            ScreenLock other(storage);
+            QVERIFY(!other.ready() && other.locked());
+            lock.setup("12345", "12345");
+            lock.setup("123456", "123457");
+            QVERIFY(!lock.busy() && !lock.configured());
+            QQmlApplicationEngine engine;
+            QVERIFY(start(engine, inventory, nullptr, nullptr, &lock));
+            click("Pengaturan");
+            capture("security");
+            click("pinSettingsLink");
+            QTRY_VERIFY(item("pinInput") && item("pinConfirm"));
+            for (const auto digit : pin) click(QStringLiteral("pin-") + digit);
+            click("pin-Lanjut");
+            for (const auto digit : pin) click(QStringLiteral("pin-") + digit);
+            click("pinSubmit");
+            QTRY_VERIFY_WITH_TIMEOUT(lock.configured() && !lock.busy(), 30000);
+            QVERIFY(!lock.locked());
+            QFile file(storage + "/pin");
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(!file.readAll().contains(pin.toUtf8()));
+            QVERIFY(!(file.permissions() & (QFileDevice::ReadOther | QFileDevice::ReadGroup)));
+            click("openControls");
+            click("lockToggle");
+            QTRY_VERIFY(item("lockScreen") && !item("statusStrip"));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTest::keyClick(window, Qt::Key_N, Qt::AltModifier);
+            QVERIFY(lock.locked() && window->property("panel").toString().isEmpty());
+            capture("locked");
+            item("pinInput")->setProperty("text", "372058");
+            click("pinSubmit");
+            QTRY_VERIFY_WITH_TIMEOUT(!lock.busy(), 30000);
+            QVERIFY(lock.locked() && lock.message().contains("salah"));
+        }
+        {
+            ScreenLock restarted(storage, 200);
+            QVERIFY(restarted.configured() && restarted.ready() && restarted.locked());
+            QTRY_COMPARE_WITH_TIMEOUT(restarted.remaining(), 0, 3000);
+            restarted.unlock(pin);
+            restarted.lock();
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.busy(), 30000);
+            QVERIFY(restarted.locked());
+            restarted.unlock(pin);
+            QTRY_VERIFY_WITH_TIMEOUT(!restarted.busy(), 30000);
+            QVERIFY(!restarted.locked());
+            QTRY_VERIFY(restarted.locked());
+        }
+        QFile invalid(storage + "/pin");
+        QVERIFY(invalid.open(QIODevice::WriteOnly));
+        invalid.write("broken");
+        invalid.close();
+        ScreenLock closed(storage);
+        QVERIFY(!closed.ready() && closed.locked());
+        closed.setup(pin, pin);
+        QVERIFY(closed.locked() && !closed.busy());
     }
 
     void gestures()
@@ -407,8 +601,9 @@ private slots:
         QTemporaryDir root;
         QVERIFY(QDir(root.path()).mkdir("sub"));
         Inventory inventory(root.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        PackageOps ops(5000, {});
         QQmlApplicationEngine engine;
-        QVERIFY(start(engine, inventory));
+        QVERIFY(start(engine, inventory, nullptr, &ops));
         const int w = window->width(), h = window->height();
         const QPoint bottom(w / 2, h - 12), up(w / 2, h - 165);
         const auto page = [this] { return window->property("page").toString(); };
@@ -465,17 +660,17 @@ private slots:
         QCOMPARE(panel(), "controls");
         QVERIFY(!item("availableRam"));
         capture("controls");
-        click("motionToggle");
-        QVERIFY(window->property("reduced").toBool());
-        click("opacityToggle");
-        QVERIFY(window->property("opaque").toBool());
+        QVERIFY(!item("motionToggle") && !item("opacityToggle"));
         swipe(bottom, up);
         QCOMPARE(panel(), QString());
         click("Pengaturan");
-        QVERIFY(!window->property("animating").toBool());
+        QTRY_VERIFY(item("settingsSearch"));
+        item("settingsSearch")->setProperty("text", "aksesibilitas");
         click("motion");
         click("opacity");
-        QVERIFY(!window->property("motionSetting").toBool() && !window->property("opacitySetting").toBool());
+        QVERIFY(window->property("motionSetting").toBool() && window->property("opacitySetting").toBool());
+        click("motion");
+        click("opacity");
         memory.update("MemTotal: 4194304 kB\nMemAvailable: 102400 kB\n", {});
         QVERIFY(window->property("reduced").toBool() && window->property("opaque").toBool());
         QCOMPARE(window->property("unread").toInt(), 0);
@@ -512,6 +707,7 @@ private slots:
         QVERIFY(start(engine, inventory));
         if (QGuiApplication::platformName() == "offscreen")
             window->resize(360, 640);
+        QTRY_VERIFY(item("statusStrip")->width() <= window->width());
         click("openControls");
         click("networkToggle");
         QTRY_VERIFY(item("networkPage"));
@@ -532,6 +728,17 @@ private slots:
         write("preview/request", "unchanged");
         connectivity.refresh();
         QCOMPARE(connectivity.wifi(), "detected");
+        QVERIFY(item("wifiStatus") && item("cellularStatus") && item("batteryIcon"));
+        write("sys/class/net/wlan0/operstate", "up");
+        write("sys/class/net/wlan0/carrier", "1");
+        connectivity.refresh();
+        QCOMPARE(connectivity.wifi(), "connected");
+        const QByteArray report = "modem.generic.state : registered\nmodem.generic.signal-quality.recent : yes\n"
+                                  "modem.generic.signal-quality.value : 63\n";
+        QCOMPARE(Connectivity::parseQuality(report), 63);
+        QCOMPARE(Connectivity::parseQuality(QByteArray(report).replace("63", "120")), -1);
+        QCOMPARE(Connectivity::parseQuality(QByteArray(report).replace("yes", "no")), -1);
+        QCOMPARE(Connectivity::parseQuality(QByteArray(report).replace("registered", "searching")), -1);
         QCOMPARE(connectivity.bluetooth(), "detected");
         QTRY_VERIFY(item("ethernetButton") && item("ethernetButton")->isEnabled());
         click("ethernetButton");
@@ -627,7 +834,8 @@ private slots:
         QTRY_VERIFY(item("settingsSearch"));
         click("home");
         click("openControls");
-        click("aboutToggle");
+        click("settingsToggle");
+        click("aboutPhone");
         QTRY_VERIFY(item("aboutPage"));
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(item("settingsSearch"));
@@ -658,12 +866,7 @@ private slots:
         QVERIFY(search);
         click("settingsSearch");
         QTRY_VERIFY(item("searchKeys"));
-        for (const auto key : {"k", "e", "r", "n", "e", "l"}) {
-            const auto *letter = item(QStringLiteral("key-") + key);
-            QVERIFY(letter && letter->width() >= 26 && letter->height() >= 44);
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                              letter->mapToScene(letter->boundingRect().center()).toPoint());
-        }
+        typeLetters("kernel");
         QCOMPARE(search->property("text").toString(), "kernel");
         QTRY_VERIFY(item("aboutPhone") && !item("theme"));
         capture("touch-search");
@@ -696,7 +899,7 @@ private slots:
         capture("portrait-controls");
         click("quietToggle");
         QVERIFY(window->property("quiet").toBool());
-        click("notificationsToggle");
+        click("openNotifications");
         QTRY_COMPARE(count(), 3);
         click("removeNotice-0");
         QTRY_COMPARE(count(), 2);
@@ -713,12 +916,7 @@ private slots:
         click("openControls");
         click("quietToggle");
         QVERIFY(!window->property("quiet").toBool());
-        QVERIFY(item("dimming"));
-        item("dimming")->forceActiveFocus();
-        QTest::keyClick(window, Qt::Key_Right);
-        QTRY_VERIFY(window->property("dimming").toInt() > 0);
-        QTest::keyClick(window, Qt::Key_Left);
-        QCOMPARE(window->property("dimming").toInt(), 0);
+        QVERIFY(!item("dimming"));
         click("settingsToggle");
         QCOMPARE(panel(), QString());
         click("banners");
@@ -731,7 +929,7 @@ private slots:
         click("gestureHelp");
         QVERIFY(item("gestureHelp")->property("expanded").toBool());
         capture("gestures");
-        search->setProperty("text", "redup");
+        search->setProperty("text", "pusat kontrol");
         capture("control-search");
         QTRY_VERIFY(item("controlsLink") && !item("gestureHelp"));
         click("controlsLink");
@@ -797,7 +995,7 @@ private slots:
         Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
         QQmlApplicationEngine engine;
         QVERIFY(start(engine, inventory));
-        click("Paket Alpine");
+        click("Berkas");
         click("home");
         settle();
         memory.sample();
@@ -807,7 +1005,7 @@ private slots:
         QElapsedTimer clock;
         clock.start();
         for (int cycle = 0; cycle < 10; ++cycle) {
-            for (const auto &name : {"Paket Alpine", "home"}) {
+            for (const auto &name : {"Berkas", "home"}) {
                 // Measure each transition separately so idle gaps don't enter the sample.
                 QEventLoop transition;
                 connect(window, SIGNAL(animatingChanged()), &transition, SLOT(quit()));
@@ -826,17 +1024,18 @@ private slots:
                     transition.exec();
                 disconnect(connection);
                 QVERIFY(!window->property("animating").toBool());
-                if (QByteArrayView(name) == "Paket Alpine")
-                    QTRY_COMPARE(inventory.packages().size(), 22);
+                if (QByteArrayView(name) == "Berkas")
+                    QTRY_VERIFY(!inventory.loading());
             }
             QVERIFY(inventory.packages().isEmpty() && !inventory.loading());
         }
         memory.sample();
         QMutexLocker lock(&mutex);
         std::sort(gaps.begin(), gaps.end());
+        const auto overBudget = std::count_if(gaps.begin(), gaps.end(), [](qint64 us) { return us > 16667; });
         qInfo() << "cycles" << 10 << "rss_MiB" << before << memory.rssMiB()
                 << "frame_intervals" << gaps.size() << "median_us" << gaps.value(gaps.size() / 2)
-                << "p95_us" << gaps.value((gaps.size() * 95 - 1) / 100);
+                << "p95_us" << gaps.value((gaps.size() * 95 - 1) / 100) << "over_16667_us" << overBudget;
         QVERIFY(window->property("reduced").toBool() || gaps.size() >= 20);
     }
 

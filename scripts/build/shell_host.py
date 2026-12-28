@@ -24,7 +24,7 @@ SOURCES = [PROJECT, TEST, Path(__file__).resolve(), RESOURCES, PROJECT.with_name
            PROJECT.with_name("Inventory.h"), PROJECT.with_name("Memory.h"),
            PROJECT.with_name("PackageOps.h"), PROJECT.with_name("Terminal.h"),
            PROJECT.with_name("Battery.h"), PROJECT.with_name("Connectivity.h"),
-           PROJECT.with_name("SystemInfo.h"), *ASSETS]
+           PROJECT.with_name("SystemInfo.h"), PROJECT.with_name("ScreenLock.h"), PROJECT.with_name("AppServices.h"), *ASSETS]
 
 
 def run(*args, cwd=None, env=None):
@@ -66,6 +66,20 @@ def wayland_test(program, stage, work, env):
         compositor.wait(timeout=15)
 
 
+def lint(qt_bin):
+    qml = [path for path in ASSETS if path.suffix == ".qml"]
+    imports = Path(run("qmake6", "-query", "QT_INSTALL_QML").strip())
+    args = [qt_bin / "qmllint", "--max-warnings", "0"]
+    extra = os.environ.get("ORCA_QML_IMPORTS")
+    if extra:
+        args.extend(["-I", extra])
+        imports = Path(extra)
+    if not (imports / "QtMultimedia/qmldir").is_file():
+        print("QtMultimedia unavailable. CameraCapture.qml needs the optional multimedia SDK for lint.", flush=True)
+        qml.remove(PROJECT.with_name("CameraCapture.qml"))
+    run(*args, *qml)
+
+
 def build(rootfs, output, weston):
     require(not output.exists(), "use a new output directory")
     verify(rootfs)
@@ -80,7 +94,7 @@ def build(rootfs, output, weston):
         with tarfile.open(rootfs / TAR, "r:") as tar:
             (stage / "installed").write_bytes(tar.extractfile("lib/apk/db/installed").read())
         qt_bin = Path(run("qmake6", "-query", "QT_INSTALL_BINS").strip())
-        run(qt_bin / "qmllint", "--max-warnings", "0", *(path for path in ASSETS if path.suffix == ".qml"))
+        lint(qt_bin)
         for target in ["shell", "test"]:
             directory = work / target
             directory.mkdir()

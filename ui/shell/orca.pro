@@ -1,7 +1,7 @@
 QT += quick qml
 CONFIG += c++17
 TARGET = orca-shell
-HEADERS += SystemInfo.h Battery.h Connectivity.h Inventory.h Memory.h PackageOps.h Terminal.h
+HEADERS += SystemInfo.h Battery.h Connectivity.h Inventory.h Memory.h PackageOps.h Terminal.h ScreenLock.h AppServices.h
 RESOURCES += shell.qrc
 contains(CONFIG, check_ui) {
     QT += testlib

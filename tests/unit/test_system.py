@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
 sys.path.insert(0, str(ROOT / "scripts/validation"))
 import kernel_config
+import shell_arm64
 from check_build import check_qt_log, manifest
 from alpine_sysroot import sha256
 from arm64_probe import digest_files
@@ -19,6 +20,30 @@ from virt_boot import check_console, newc, run_cycle
 
 
 class RootfsTest(unittest.TestCase):
+    def test_phone_layers_are_explicit_and_separate(self):
+        plain = shell_arm64.profile()
+        mobile = shell_arm64.profile([shell_arm64.PHONE])
+        full = shell_arm64.profile([shell_arm64.PHONE, shell_arm64.ANDROID])
+        self.assertNotIn("firefox", plain["packages"])
+        self.assertNotIn("waydroid", mobile["packages"])
+        self.assertTrue({"firefox", "qt6-qtmultimedia", "modemmanager", "weston-backend-drm"}
+                        <= set(mobile["world"]))
+        self.assertTrue({"waydroid", "lxc", "python3"} <= full["packages"].keys())
+        self.assertFalse(json.loads(LOCK.read_text())["packages"].keys() & full["packages"].keys())
+        self.assertEqual(shell_arm64.profile(), plain)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            shell_arm64.profile([shell_arm64.PHONE, shell_arm64.PHONE])
+
+    def test_phone_layers_reject_incomplete_locks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "layer.json"
+            for field, value in (("sha256", "x"), ("license", ""), ("aports_commit", "HEAD"), ("role", "headers")):
+                layer = json.loads(shell_arm64.PHONE.read_text())
+                layer["packages"]["firefox"][field] = value
+                path.write_text(json.dumps(layer))
+                with self.assertRaisesRegex(ValueError, "invalid runtime lock"):
+                    shell_arm64.profile([path])
+
     def test_inputs(self):
         lock = json.loads(LOCK.read_text())
         self.assertTrue(set(lock["world"]) <= lock["packages"].keys())
@@ -128,20 +153,25 @@ PASS   : ShellTest::batteryTelemetry()
 PASS   : ShellTest::commandLimits()
 PASS   : ShellTest::packageOperations()
 PASS   : ShellTest::previewWithoutTerminal()
+PASS   : ShellTest::fileActions()
+PASS   : ShellTest::androidDispatch()
+PASS   : ShellTest::screenPin()
 PASS   : ShellTest::gestures()
+PASS   : ShellTest::networkSettings()
 PASS   : ShellTest::deviceDetails()
 PASS   : ShellTest::systemPanels()
 PASS   : ShellTest::backgroundAndPaging()
 PASS   : ShellTest::navigationSample()
 PASS   : ShellTest::mobile()
-Totals: 15 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
+Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
 ********* Finished testing of ShellTest *********
 '''
         check_qt_log(sample, ["offscreen"], "6.12.1")
         for bad in (sample + sample, sample.replace("0 failed", "10 failed"),
                     sample.replace("mobile", "other"), sample.replace("offscreen", "wayland"),
                     sample.replace("gestures", "pending"), sample.replace("deviceDetails", "missing"),
-                    sample.replace("systemPanels", "other"), sample.split("Finished")[0]):
+                    sample.replace("systemPanels", "other"), sample.replace("screenPin", "pending"),
+                    sample.split("Finished")[0]):
             with self.assertRaises(ValueError):
                 check_qt_log(bad, ["offscreen"], "6.12.1")
 

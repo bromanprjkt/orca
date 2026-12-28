@@ -10,6 +10,18 @@ Artefak di `out/` ditujukan untuk pengembangan. Jalankan alat build dan pengujia
 - [Pengendali Ethernet](../tests/boot/preview_network.sh) berjalan sebagai root di guest `virt` saat diminta. Shell tetap berjalan sebagai `nobody`. FIFO menerima satu byte untuk sambung atau putus pada `eth0`. Nama antarmuka, perintah dan alamat IP tidak diterima dari UI.
 - Simpan token, kunci privat, data biometrik, pengenal unit, dump mentah dan firmware terbatas di luar Git, artefak serta log CI. Tinjau pesan galat dan tangkapan layar sebelum dibagikan.
 
+## Kunci layar
+
+Buka **Setelan → Keamanan → PIN layar**, masukkan 6–12 digit dan konfirmasikan. Setelah aktivasi, **Kunci sekarang** tersedia di Setelan dan Pusat Kontrol. Shell mengunci setelah tiga menit tanpa masukan, saat aplikasi disembunyikan atau ditangguhkan, serta saat dibuka lagi dengan profil yang sama. Data pratinjau QEMU berada di RAM dan hilang saat mesin dimatikan. Gunakan PIN uji yang berbeda dari PIN perangkat lain. Perubahan dan pemulihan PIN belum tersedia.
+
+[ScreenLock](../ui/shell/ScreenLock.h) memakai OpenSSL 3 dari paket `libcrypto3`. Verifikasi scrypt memakai salt acak 16 byte, `N=32768`, `r=8`, `p=3` dan hasil 32 byte. Operasi berjalan di thread terpisah. Perbandingan menggunakan `CRYPTO_memcmp`. Direktori profil `security` memerlukan mode `0700` dan berkas `pin` memerlukan mode `0600`. Penulisan atomik mencatat percobaan sebelum verifikasi dengan jeda bertingkat 1–300 detik. Hanya satu sesi dapat menulis profil. Berkas rusak atau izin yang tidak sesuai menyebabkan layar tetap terkunci.
+
+Batas perlindungan mencakup jendela ORCA. Aplikasi Wayland lain termasuk Firefox, konsol, isi penyimpanan dan proses dengan UID sama berada di luar cakupan. Penghapusan profil, manipulasi jam dan serangan terhadap salinan data belum ditangani oleh penyimpanan tepercaya. Penguncian seluruh sesi memerlukan dukungan compositor, enkripsi penyimpanan, perlindungan percobaan di perangkat keras dan kebijakan pemulihan yang teruji. [Sidik jari](TOPAZ.md#sidik-jari) belum dapat digunakan.
+
+## Profil kernel ponsel
+
+[Konfigurasi Khaje](../build/kernel/khaje.config) memilih proteksi stack, inisialisasi stack nol, KASLR, pemeriksaan salinan userspace, FORTIFY, seccomp dan Yama. Opsi tersebut memungkinkan penerapan kebijakan proses. Uji perangkat masih harus memeriksa sumber entropi awal, daftar LSM aktif, kebijakan `ptrace`, filter seccomp serta isolasi user namespace sebelum mengizinkan aplikasi yang tidak dipercaya.
+
 ## Terminal
 
 [Terminal native](SHELL.md#terminal) memerlukan `--terminal` dan menolak eksekusi sebagai root. Perintah mewarisi direktori kerja, lingkungan dan izin pengguna, termasuk akses jaringan serta izin mengubah berkas. Opsi `--files` dan `--database` tidak membatasi perintah. Gunakan hanya masukan tepercaya. Pembatalan dan batas waktu menjangkau kelompok proses aktif. Perubahan yang sudah terjadi tetap berlaku.

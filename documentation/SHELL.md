@@ -1,6 +1,6 @@
 # Shell dan aplikasi
 
-[Shell Qt Quick](../ui/shell/Main.qml) menyediakan Beranda, Berkas, Paket Alpine dan Setelan. [Pratinjau QEMU](QEMU.md) menjalankan klien ARM64 melalui linuxfb. Uji native menggunakan Qt offscreen atau Wayland dengan Weston.
+[Shell Qt Quick](../ui/shell/Main.qml) menyediakan Beranda, Berkas, Setelan dan Kamera. Firefox tersedia pada profil aplikasi dengan Wayland. [Pratinjau QEMU](QEMU.md) menjalankan klien ARM64 melalui linuxfb. Uji native menggunakan Qt offscreen atau Wayland dengan Weston.
 
 ## Navigasi
 
@@ -19,23 +19,42 @@ Ketuk kartu untuk kembali ke halaman. Usap kartu ke atas untuk menghapusnya dari
 
 ## Status dan pengaturan
 
-[Bilah status](../ui/shell/StatusStrip.qml) menampilkan jam, jumlah notifikasi yang belum dibaca dan persentase baterai jika tersedia. [Pembaca baterai](../ui/shell/Battery.h) memeriksa `/sys/class/power_supply` setiap 60 detik saat jendela terlihat. Hanya satu baterai sistem dengan nilai valid 0 sampai 100 yang dapat ditampilkan. Status mengisi memerlukan `Charging`.
+[Bilah status](../ui/shell/StatusStrip.qml) menampilkan waktu, notifikasi, jaringan seluler, Wi-Fi dan baterai. Ikon jaringan yang dicoret menunjukkan tidak ada koneksi terkonfirmasi. Tanda tanya berarti kapasitas baterai tidak tersedia. [Pembaca baterai](../ui/shell/Battery.h) memeriksa `/sys/class/power_supply` setiap 60 detik saat jendela terlihat. Hanya satu baterai sistem dengan nilai valid 0 sampai 100 yang dapat ditampilkan. Status mengisi memerlukan `Charging`.
 
 Shell menyimpan 20 notifikasi terbaru di memori. Notifikasi baterai muncul pada 20% atau kurang di luar pengisian. Peringatan aktif kembali setelah pengisian dimulai atau daya melewati 25%. Usap ke kiri untuk menghapus satu notifikasi. **Jangan Ganggu** menyembunyikan banner dan mempertahankan daftar.
 
-Pusat Kontrol menyediakan tema gelap, pengurangan gerakan dan transparansi, serta pintasan. **Redupkan tampilan** memberi lapisan gelap hingga 45% pada jendela. Kecerahan fisik panel tetap sama. [Setelan](../ui/shell/Preferences.qml) juga menyediakan pencarian, format jam, ukuran teks dan panduan gestur.
+Pusat Kontrol memuat Jaringan, Jangan Ganggu dan pintasan Pengaturan. Tombol untuk mengunci muncul setelah [PIN layar](SECURITY.md#kunci-layar) diaktifkan. [Setelan](../ui/shell/Preferences.qml) menyediakan pencarian, pengaturan keamanan, tema, format jam, ukuran teks, pengurangan gerakan dan transparansi serta panduan gestur.
 
 ### Jaringan
 
 [Halaman Jaringan](../ui/shell/NetworkSettings.qml) dapat dibuka dari Pusat Kontrol atau Setelan. Pada [QEMU dengan Ethernet virtual](QEMU.md#ethernet-virtual), tombol **Sambungkan** dan **Putuskan** mengontrol antarmuka virtio. Alamat IPv4 hanya ditampilkan setelah guest menerima dan memasang lease DHCP.
 
-[Pembaca konektivitas](../ui/shell/Connectivity.h) mendeteksi antarmuka Wi-Fi, HCI Bluetooth dan status blokir `rfkill` dari sysfs. Informasi diperbarui saat halaman terlihat. Pemindaian SSID, autentikasi Wi-Fi, pairing Bluetooth dan koneksi internet belum tersedia.
+[Pembaca konektivitas](../ui/shell/Connectivity.h) mendeteksi antarmuka Wi-Fi, HCI Bluetooth dan status blokir `rfkill` dari sysfs. Status seluler berasal dari `mmcli` jika ModemManager tersedia. Indikator memerlukan modem terdaftar dan sampel kualitas sinyal terbaru yang valid. Pembacaan berkala berhenti saat shell terkunci. Pemindaian SSID, autentikasi Wi-Fi, pairing Bluetooth dan koneksi internet belum tersedia.
 
 ### Tentang ponsel
 
 [Informasi sistem](../ui/shell/SystemInfo.h) membaca kernel dan arsitektur melalui `uname`, sistem dasar dari `os-release`, serta model dan board dari device tree, DMI atau properti produk yang tersedia. Nama `bengal` memerlukan bukti sistem seperti `ro.board.platform=bengal`. QEMU melaporkan `linux,dummy-virt`. Kolom tanpa data ditandai atau disembunyikan.
 
 Perakit menulis identitas pratinjau ke `/etc/orca-release`. [Animasi boot](../ui/shell/BootScreen.qml) membaca `/run/orca/boot.log` dan menampilkan versi kernel selama 2,6 detik atau 0,8 detik dengan pengurangan gerakan. [Tentang ponsel](../ui/shell/AboutPhone.qml) menyimpan akses ke ringkasan sesi. Lihat [log serial](QEMU.md#diagnosis-boot) jika shell belum berjalan.
+
+## Berkas dan Kamera
+
+[Berkas](../ui/shell/Inventory.h) membuka direktori unduhan atau direktori `--files`. Gunakan pencarian untuk menyaring nama dalam folder saat ini. Filter diterapkan sebelum pembagian halaman berisi maksimal 64 entri. Halaman menempatkan folder lebih dahulu. Ketuk **+ Folder** untuk membuat direktori privat. Berkas biasa menampilkan ukuran dan waktu perubahan. Symlink dilewati. Untuk berkas `.apk`, lihat [alur pemasangan Android](ANDROID.md#pemasangan-dari-berkas).
+
+[Kamera](../ui/shell/CameraPage.qml) memuat [Qt Multimedia](../ui/shell/CameraCapture.qml) saat halaman dibuka. Akses kamera memerlukan tindakan **Buka kamera**. Hasil foto disimpan di folder awal Berkas memakai nama unik. Pindah halaman, membuka panel atau mengunci layar melepaskan sesi kamera. Jika modul atau perangkat video tidak tersedia, aplikasi memberi keterangan. Sensor, ISP dan pengambilan foto pada ponsel belum teruji.
+
+## Profil aplikasi ARM64
+
+Paket [ponsel](../build/qt/phone.json) menambahkan Firefox, Qt Multimedia, ModemManager dan backend DRM Weston pada sysroot klien ARM64. [Alat Waydroid](../build/qt/waydroid.json) bersifat opsional. Paket dasar 22 komponen dan pratinjau grafis ringkas tetap terpisah. Perakit memeriksa SHA-256, tanda tangan Alpine, dependensi dan inventaris. Jalankan dengan [alat kompilasi](DEVELOPMENT_ENVIRONMENT.md) yang sesuai dan direktori sementara di disk dengan ruang beberapa GiB.
+
+```sh
+TMPDIR=/var/tmp python3 -B scripts/build/shell_arm64.py out/phone --fetch --phone-apps --waydroid-tools --test-rootfs out/rootfs --compositor host
+(cd out/phone && sha256sum -c SHA256SUMS)
+```
+
+Tanpa `--waydroid-tools`, profil tetap menyertakan Firefox, Kamera dan layanan modem. Untuk build luring ganti `--fetch` dengan `--packages DIR --base-inputs DIR` sesuai [cache paket](QEMU.md#merakit-pratinjau). Artefak `orca-phone-runtime.tar` berisi lingkungan uji ARM64 dengan klien `usr/bin/orca-shell`. Hook paket dan layanan latar tidak dijalankan. Arsip tidak menyediakan image boot, akun pengguna siap pakai atau sesi Android.
+
+[Peluncur](../ui/shell/AppServices.h) menampilkan Firefox bila berjalan sebagai pengguna biasa pada Wayland dan menemukan `/usr/bin/firefox`. Pengelolaan jendela dan pembatasan akses browser bergantung pada sesi Wayland dan sandbox sistem. Uji versi program belum memverifikasi navigasi web atau keamanan browser.
 
 ## Pengembangan native
 
@@ -44,10 +63,10 @@ Gunakan [rootfs tervalidasi](BUILD.md#rootfs-alpine) dan [alat Qt](DEVELOPMENT_E
 ```sh
 python3 -B scripts/build/shell_host.py out/rootfs out/shell --weston
 python3 -B scripts/validation/check_build.py out/rootfs --shell out/shell
-out/shell/orca-shell --database out/shell/installed --files documentation
+out/shell/orca-shell
 ```
 
-Berkas menampilkan metadata dan isi direktori di bawah `--files`. Pembaca melewati symlink dan membatasi navigasi ke direktori awal. Paket Alpine membaca inventaris apk dari `--database` untuk menampilkan nama, deskripsi, arsitektur dan lisensi. Daftar juga mencakup pustaka dan alat sistem.
+Pengelola Paket Alpine disembunyikan dari Beranda standar. Opsi pengembangan `--package-root` menyediakan inventaris dan transaksi pada salinan Alpine terpisah. Gunakan `ORCA_QML_IMPORTS` untuk menunjuk direktori impor Qt tambahan yang memuat `QtMultimedia/qmldir` jika SDK multimedia berada di luar lokasi Qt bawaan.
 
 ### Transaksi paket
 

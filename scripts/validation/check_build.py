@@ -59,8 +59,9 @@ def check_qt_log(log, backends, version):
     for backend, run in zip(backends, runs):
         require(f'"{backend}" {version}' in run, "missing Qt platform")
         for case in ("rejectInvalidInputs", "workingSet", "memoryPressure", "batteryTelemetry", "commandLimits",
-                     "packageOperations", "previewWithoutTerminal", "gestures", "deviceDetails", "systemPanels",
-                     "backgroundAndPaging", "navigationSample", "mobile"):
+                     "packageOperations", "previewWithoutTerminal", "fileActions", "androidDispatch", "screenPin",
+                     "gestures", "networkSettings", "deviceDetails", "systemPanels", "backgroundAndPaging",
+                     "navigationSample", "mobile"):
             require(f"PASS   : ShellTest::{case}()" in run, f"missing Qt test {case}")
         require(re.search(r"^Totals: [1-9]\d* passed, 0 failed, 0 skipped, 0 blacklisted,", run, re.M)
                 and "Finished testing of ShellTest" in run, "incomplete Qt tests")
@@ -81,7 +82,8 @@ def check_shell(archive, directory, base):
         for view in ("preview", "home", "settings", "compact", "battery-fixture", "files", "empty", "packages",
                      "package-ops", "terminal", "terminal-empty", "controls", "recent", "compact-controls",
                      "paged", "battery-notification", "about", "boot", "notifications-empty", "notifications", "preferences",
-                     "search", "touch-search", "banner", "portrait-controls", "gestures", "control-search", "compact-notifications"):
+                     "search", "touch-search", "banner", "portrait-controls", "gestures", "control-search",
+                     "compact-notifications", "camera", "security", "locked", "apk-unavailable"):
             path = directory / backend / (view + ".png")
             with path.open("rb") as stream:
                 require(stream.read(8) == b"\x89PNG\r\n\x1a\n", f"invalid capture {view}")

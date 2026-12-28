@@ -50,12 +50,13 @@ Flickable {
         required property string symbol
         property color tint: "#1769a5"
         property string keywords: ""
+        property bool available: true
         property bool selected: false
         property bool toggle: true
         property string detail: ""
         objectName: key
         width: rows.width
-        readonly property bool matches: !settings.query || (text + " " + keywords).toLowerCase().includes(settings.query)
+        readonly property bool matches: available && (!settings.query || (text + " " + keywords).toLowerCase().includes(settings.query))
         visible: matches
         implicitHeight: Math.max(56, labels.implicitHeight + 21)
         padding: 0
@@ -173,9 +174,20 @@ Flickable {
             }
             Option {
                 key: "networkSettings"; symbol: "network"; text: "Jaringan"; toggle: false; tint: "#00796f"
-                keywords: "wi-fi wifi ethernet bluetooth koneksi"
-                detail: "Ethernet, Wi-Fi, dan Bluetooth"
+                keywords: "wi-fi wifi ethernet bluetooth koneksi seluler sinyal"
+                detail: "Wi-Fi, seluler, dan Bluetooth"
                 onClicked: settings.host.showNetwork()
+            }
+        }
+        Heading { text: "Keamanan"; visible: securityGroup.visible }
+        Group {
+            id: securityGroup
+            Option {
+                key: "pinSettingsLink"; symbol: "lock"; text: "PIN layar"; toggle: false; tint: "#425b8a"
+                available: !!settings.host.screenLock
+                keywords: "kunci sesi fingerprint sidik jari keamanan privasi"
+                detail: settings.host.screenLock?.configured ? "Aktif" : "Atur kunci layar ORCA"
+                onClicked: settings.host.showPin()
             }
         }
         Heading { text: "Tampilan dan waktu"; visible: displayGroup.visible }
@@ -210,8 +222,8 @@ Flickable {
             id: guideGroup
             Option {
                 key: "controlsLink"; symbol: "sliders"; text: "Pusat Kontrol"; toggle: false; tint: "#156a86"
-                keywords: "sistem kecerahan layar redup daya baterai"
-                detail: "Atur tampilan dan Jangan Ganggu."
+                keywords: "sistem akses cepat jaringan jangan ganggu"
+                detail: "Akses cepat ke jaringan dan Jangan Ganggu."
                 onClicked: settings.host.openPanel("controls")
             }
             Option {
@@ -224,7 +236,7 @@ Flickable {
         }
         Label {
             width: parent.width; topPadding: 36
-            visible: !deviceGroup.visible && !displayGroup.visible && !effectsGroup.visible && !alertsGroup.visible && !guideGroup.visible
+            visible: !deviceGroup.visible && !securityGroup.visible && !displayGroup.visible && !effectsGroup.visible && !alertsGroup.visible && !guideGroup.visible
             objectName: "noSettings"
             text: "Pengaturan tidak ditemukan. Coba kata lain."
             font.pixelSize: settings.host.font.pixelSize

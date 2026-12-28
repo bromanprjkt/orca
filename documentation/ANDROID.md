@@ -2,6 +2,14 @@
 
 Integrasi Waydroid berstatus `BLOCKED`. Eksekusi APK pada ORCA berstatus `NOT_TESTED`. Sistem native harus dapat boot, menjalankan shell dan melakukan shutdown saat layanan Android dinonaktifkan.
 
+## Pemasangan dari Berkas
+
+Susun [profil aplikasi](SHELL.md#profil-aplikasi-arm64) dengan `--phone-apps --waydroid-tools`. Paket memuat alat Waydroid dan LXC. Image Android, inisialisasi container dan layanan otomatis tidak disertakan. Installer memerlukan proses shell non-root di Wayland, CLI dan sesi Android yang sudah disiapkan.
+
+Buka **Berkas**, pilih satu berkas `.apk`, tinjau nama dan ukuran lalu konfirmasikan **Pasang APK**. [Pemeriksa berkas](../ui/shell/Inventory.h) menolak symlink, berkas khusus, nama di luar folder, ukuran di atas 512 MiB dan awalan ZIP yang tidak cocok. Pemeriksaan ini tidak membuktikan integritas APK. Unduh aplikasi dari sumber tepercaya dan periksa tanda tangan paket.
+
+[Peluncur](../ui/shell/AppServices.h) mencocokkan UID, layar Wayland, status sesi dan container. Peluncur memeriksa ulang identitas berkas lalu meneruskan deskriptor terbuka ke `waydroid app install` tanpa shell perintah. Mengunci layar membatalkan pemeriksaan yang tertunda. Permintaan yang sudah diterima Android dapat terus diproses. Kode keluar nol hanya mencatat pengiriman permintaan. Uji lokal menggunakan CLI pengganti untuk memeriksa argumen dan pembacaan berkas. Konfirmasi pemasangan dan eksekusi tetap mengikuti kriteria penerimaan di bawah.
+
 ## Hasil pengujian Binder
 
 [Uji IPC](../tests/arm64/binder.c) lulus pada dua boot profil [ORCA virt](INTEGRATION.md) dan pembanding Alpine LTS. Proses membuat namespace mount, IPC, PID dan jaringan, memasang [binderfs](https://docs.kernel.org/admin-guide/binderfs.html) privat dan meminta perangkat lewat `BINDER_CTL_ADD`. Dua proses bertukar permintaan dan balasan melalui `BINDER_WRITE_READ`. Mount tidak terlihat di namespace asal setelah uji selesai.
@@ -9,7 +17,7 @@ Integrasi Waydroid berstatus `BLOCKED`. Eksekusi APK pada ORCA berstatus `NOT_TE
 | Profil | Temuan | Implikasi |
 |---|---|---|
 | Linux ORCA `virt` | Binder dan binderfs aktif tanpa perangkat Android global. | IPC berstatus `EMULATOR_TESTED`. Sesi LXC dan aplikasi belum diuji. |
-| Linux ORCA `topaz` | Binder belum diaktifkan. | Fitur container menunggu validasi port perangkat. |
+| Linux ORCA `topaz` dan `tapas` | Binder dan binderfs dikompilasi tanpa perangkat global. | Objek `COMPILED`. IPC fisik dan sesi container `NOT_TESTED`. |
 | Zepharo R10 pada Android | Binder aktif. `PID_NS`, `USER_NS`, `SYSVIPC` dan `DEVTMPFS` nonaktif. | Isolasi PID dan kebutuhan awal Alpine belum terpenuhi. |
 | Enam konfigurasi dasar Android | Binder, binderfs, namespaces dan cgroups aktif. `PID_NS=n`. | Evaluasi konfigurasi akhir setelah penerapan fragmen dan dependensi Kconfig. |
 

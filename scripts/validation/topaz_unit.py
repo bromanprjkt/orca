@@ -37,6 +37,13 @@ echo "kernel=$(uname -r)"
 for link in /sys/bus/i2c/drivers/*/*-00*; do
     if [ -L "$link" ]; then echo "$link $(readlink "$link")"; fi
 done
+for link in /sys/bus/platform/drivers/fpc1020/* /sys/bus/platform/drivers/goodix_fp/*; do
+    if [ -L "$link" ]; then
+        case "$(readlink "$link")" in
+            */devices/platform/*) echo "fingerprint_driver=$(basename "$(dirname "$link")")" ;;
+        esac
+    fi
+done
 if [ -r /proc/config.gz ]; then
     zcat /proc/config.gz | grep -E '^(# )?CONFIG_(%s)(=| )'
 fi
@@ -69,10 +76,13 @@ def inspect(text):
     vendor_conflict = vendor == "UNKNOWN" or (vendor == "tapas" and not topaz_nfc)
     options = [line for line in lines if re.fullmatch(r"(?:# CONFIG_\w+ is not set|CONFIG_\w+=[ymn])", line)]
     config = parse_config("\n".join(options)) if options else {}
+    fingerprint = next((name for name in ("fpc1020", "goodix_fp") if matches("fingerprint_driver", name)),
+                       "UNKNOWN")
     return dict(evidence="OBSERVED_ON_DEVICE", identity=identity, vendor_device=vendor,
                 variant="topaz" if topaz_nfc and not vendor_conflict else "UNKNOWN",
                 vendor_conflict=vendor_conflict, zepharo_r10_release=matches("kernel", PROFILE["release"]),
                 i2c_matches=wiring, running_config={key: config.get(key, "UNKNOWN") for key in FLAGS},
+                fingerprint_driver=fingerprint, orca_fingerprint="NOT_TESTED",
                 orca_boot="NOT_TESTED", orca_hardware="NOT_TESTED")
 
 
