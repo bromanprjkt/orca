@@ -73,6 +73,16 @@ Profil diagnosis memilih satu CPU aktif, VA 48 bit dan log kernel lebih rinci. S
 
 ## GitHub Actions
 
+### Kegagalan link konsol Topaz, 29 Desember 2026
+
+[Run 52508044044](https://github.com/bromanprjkt/orca/actions/runs/52508044044), revisi `3481c7e8d8b920807a0ea6b358aa2bf7701c8a5e`, gagal pada link Image. Rootfs dan initramfs konsol lulus. Artifact kernel hanya berisi `build.log`, sehingga tidak tersedia Image atau paket boot dari run ini. ZIP log berukuran 13.072 byte dengan SHA-256 `29f8d8fb80754f72ec71ea148ba710744b2477ba974de089e9c9536ac37f5013` dan cocok setelah diunduh.
+
+LLD melaporkan `undefined symbol: uart_parse_earlycon` dari `drivers/tty/serial/earlycon.o`. Pada sumber Linux yang dikunci, definisi fungsi berada dalam blok `SERIAL_CORE_CONSOLE || CONSOLE_POLL` di `serial_core.c`. Konfigurasi adaptor sebelumnya memilih `SERIAL_CORE` dan `SERIAL_EARLYCON`, sementara kedua opsi penjaga definisi tersebut tidak aktif.
+
+Patch adaptor kini memilih `SERIAL_CORE_CONSOLE`. Pemeriksa konfigurasi efektif mensyaratkan ketiga dependensi serial dan uji negatif menolak konfigurasi yang mematikannya. Kegagalan perintah Kbuild mencetak hingga 80 baris terakhir, dibatasi 16 KiB, ke log job serta tetap menyimpan log lengkap dan meneruskan kode kegagalannya. Dua uji proses memeriksa keluaran sukses dan gagal. Seluruh 82 uji unit dan actionlint lulus secara lokal. Pemeriksaan section init tetap ketat. Build ulang penuh dan pengujian fisik dicatat terpisah.
+
+Kconfig efektif dan kompilasi ARM64 lokal dengan LLVM 23.1.7 lulus untuk `serial_core.o`, `earlycon.o` dan `topaz-bootfb.o`. Link parsial ketiga objek mendefinisikan `uart_parse_earlycon` dan tidak lagi menyisakan referensi yang belum terselesaikan untuk simbol tersebut. Hasil ini belum menggantikan link Image lengkap dengan LLVM 18.1.3 di CI.
+
 ### Kernel Topaz dengan Qt, 29 Desember 2026
 
 [Run 52435271377](https://github.com/bromanprjkt/orca/actions/runs/52435271377) pada cabang `userland`, commit `15f65cb8aa4c4e42540605b8e6154e31974cfee2`, lulus pada percobaan pertama (09:43:23–09:58:29 WIB). Keempat job Topaz merakit rootfs, menguji klien Qt ARM64, mengompilasi kernel dan mengemas `boot.img` v4 tanpa tanda tangan. Job `topaz-boot` memeriksa kontainer secara luring. Boot fisik tetap `NOT_TESTED`.

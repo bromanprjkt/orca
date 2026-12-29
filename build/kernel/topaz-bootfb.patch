@@ -1,6 +1,6 @@
 --- a/drivers/firmware/qcom/Kconfig
 +++ b/drivers/firmware/qcom/Kconfig
-@@ -5,6 +5,20 @@
+@@ -5,6 +5,21 @@
  #
  
  menu "Qualcomm firmware drivers"
@@ -10,6 +10,7 @@
 +	depends on ARM64 && ARCH_QCOM && OF_EARLY_FLATTREE
 +	depends on DRM_SIMPLEDRM=y && FRAMEBUFFER_CONSOLE=y
 +	select SERIAL_CORE
++	select SERIAL_CORE_CONSOLE
 +	select SERIAL_EARLYCON
 +	select FONT_SUPPORT
 +	select FONT_8x16

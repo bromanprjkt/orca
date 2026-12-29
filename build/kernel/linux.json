@@ -212,7 +212,7 @@
     "splash_sha256": "8cbd9e8f719b747dadd15e95ef368a3a868ccb3fc3c46940bc424100de733e26",
     "license": "GPL-2.0-only",
     "patched_sha256": {
-      "drivers/firmware/qcom/Kconfig": "b90c3ad4bb25c873c427cd070a8391a922b4eccc28de64251d9b60fb000f0383",
+      "drivers/firmware/qcom/Kconfig": "c46981beedb1c9958e02ad94331b34f6a4a8888cac7cc5ac87ff926247f979e4",
       "drivers/firmware/qcom/Makefile": "0f7294de419cbd57a8b06f1bee8ebbad2bbecbef55da702a144eac1d03e5beaa"
     }
   }

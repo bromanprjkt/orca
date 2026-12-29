@@ -49,6 +49,7 @@ class TopazUserlandTests(unittest.TestCase):
         self.config = self.base / "kernel.config"
         self.options = session.CONFIG.read_text() + "CONFIG_ARM64=y\nCONFIG_ARM_PSCI_FW=y\nCONFIG_ARM_GIC_V3=y\n"
         self.options += "CONFIG_ARCH_USE_MEMREMAP_PROT=y\nCONFIG_SERIAL_EARLYCON=y\nCONFIG_FONT_8x16=y\n"
+        self.options += "CONFIG_SERIAL_CORE=y\nCONFIG_SERIAL_CORE_CONSOLE=y\n"
         self.config.write_text(self.options)
 
     def test_reject_external_init_storage_and_wrong_profiles(self):
@@ -72,7 +73,8 @@ class TopazUserlandTests(unittest.TestCase):
         for argument in ("earlycon=topazfb", "console=tty0", "panic=0", "maxcpus=1",
                          "clk_ignore_unused", "pd_ignore_unused"):
             self.assertIn(argument, values["CMDLINE"].strip('"').split())
-        for key, value in (("QCOM_TOPAZ_BOOTFB", "n"), ("ARM64_VA_BITS_48", "n"), ("LOG_BUF_SHIFT", "17")):
+        for key, value in (("QCOM_TOPAZ_BOOTFB", "n"), ("ARM64_VA_BITS_48", "n"), ("LOG_BUF_SHIFT", "17"),
+                           ("SERIAL_CORE", "n"), ("SERIAL_CORE_CONSOLE", "n"), ("SERIAL_EARLYCON", "n")):
             self.config.write_text(self.options + f"CONFIG_{key}={value}\n")
             with self.assertRaises(ValueError):
                 session.check_config(self.config)

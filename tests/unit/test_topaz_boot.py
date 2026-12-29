@@ -1,5 +1,7 @@
 """Offline tests for the Topaz lab artifacts and target selection."""
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -139,6 +141,36 @@ class BootBundleTests(unittest.TestCase):
                     boot.build_revision()
             with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch"):
                 self.assertEqual(boot.build_revision(), "a" * 40)
+
+
+class KernelBuildLogTests(unittest.TestCase):
+    def test_failed_command_preserves_full_log_prints_tail_and_propagates_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "build.log"
+            stderr = io.StringIO()
+            script = ("import sys; print('earlier output'); print('x' * 20000); "
+                      "[print('line', i) for i in range(100)]; "
+                      "print('ld.lld: error: test failure', file=sys.stderr); sys.exit(2)")
+            command = [sys.executable, "-u", "-c", script]
+            with path.open("x") as log, contextlib.redirect_stderr(stderr):
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    boot.run_make(command, tmp, os.environ, log)
+            self.assertEqual(error.exception.returncode, 2)
+            self.assertIn("earlier output", path.read_text())
+            self.assertIn("line 0\n", path.read_text())
+            self.assertNotIn("earlier output", stderr.getvalue())
+            self.assertNotIn("line 0\n", stderr.getvalue())
+            self.assertIn("ld.lld: error: test failure", stderr.getvalue())
+            self.assertEqual(len(stderr.getvalue().splitlines()), 82)
+
+    def test_successful_command_keeps_output_in_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "build.log"
+            stderr = io.StringIO()
+            with path.open("x") as log, contextlib.redirect_stderr(stderr):
+                boot.run_make([sys.executable, "-c", "print('success')"], tmp, os.environ, log)
+            self.assertEqual(path.read_text(), "success\n")
+            self.assertEqual(stderr.getvalue(), "")
 
 
 class TopazDtbTests(unittest.TestCase):

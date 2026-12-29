@@ -9,6 +9,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 
@@ -162,6 +163,18 @@ def build_revision():
     return revision
 
 
+def run_make(command, src, env, log):
+    try:
+        subprocess.run(command, cwd=src, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+    except subprocess.CalledProcessError:
+        log.flush()
+        with Path(log.name).open("rb") as saved:
+            saved.seek(max(0, saved.seek(0, os.SEEK_END) - 16384))
+            tail = saved.read().decode("utf-8", errors="replace").splitlines()[-80:]
+        print("\nLast build log lines (full output in build.log)\n" + "\n".join(tail), file=sys.stderr)
+        raise
+
+
 def build(folder, archive):
     revision = build_revision()
     if os.environ.get("GITHUB_EVENT_NAME") == "push":
@@ -180,7 +193,7 @@ def build(folder, archive):
         make = ["make", "-j2", f"O={out}", "ARCH=arm64", "LLVM=1", "LLVM_IAS=1", "HOSTCC=gcc"]
         with (folder / "build.log").open("x") as log:
             for target in ([f"KCONFIG_ALLCONFIG={session.CONFIG}", "alldefconfig"], ["scripts_dtc"], ["Image"]):
-                subprocess.run([*make, *target], cwd=src, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+                run_make([*make, *target], src, env, log)
                 session.check_config(out / ".config")
                 if target == ["scripts_dtc"]:
                     # Compile the reference wiring only. The lab container takes its DTB from ABL.
