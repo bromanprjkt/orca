@@ -26,6 +26,8 @@ Opsi `--kernel-apk PATH` dan `--qemu PATH` menerima berkas lokal yang cocok deng
 
 ## Format boot Topaz
 
+[Sesi native Topaz](USERLAND.md) mengemas Alpine sebagai initramfs internal. Kernel memulai BusyBox dan OpenRC dari RAM. Profil ini mematikan lapisan perangkat blok dan mengabaikan ramdisk eksternal saat membongkar rootfs. Pemeriksaan format v4 di lingkungan build tidak menguji perilaku bootloader.
+
 [Resep Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/build.config.msm.topaz) menetapkan header v4, halaman 4096 byte, `init_boot`, overlay DT, `vendor_dlkm` dan `system_dlkm`. [BoardConfig](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/BoardConfig.mk), [konfigurasi produk](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/device.mk) dan [fstab](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz/blob/ff21dea8318e41901157ddf0b84f13276fa4661d/rootdir/etc/fstab.qcom) komunitas menyebut ARM64, API awal 33, Virtual A/B, partisi dinamis, LZ4, `slotselect` dan AVB. Tabel memuat batas build referensi. Kapasitas fisik unit belum diukur.
 
 | Komponen | Batas build | Fungsi yang perlu dicocokkan |

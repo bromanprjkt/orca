@@ -6,14 +6,17 @@ ORCA memisahkan validasi, kompilasi silang, perakitan rootfs dan pengujian kerne
 
 | Workflow | Pemicu | Batas waktu | Hasil |
 |---|---|---|---|
-| [Validate ORCA](../.github/workflows/validate.yml) | Pull request, push ke `main`, manual | 5 menit | Lint workflow, uji unit dan pemeriksaan tautan. |
+| [Validate ORCA](../.github/workflows/validate.yml) | Pull request, push ke `main` atau `userland`, manual | 5 menit | Lint workflow, uji unit dan pemeriksaan tautan. |
 | [ORCA ARM64 musl probe](../.github/workflows/arm64-probe.yml) | Manual | 10 menit | Dua build ELF, pemeriksaan ulang setelah unduhan. |
 | [ORCA Alpine ARM64 rootfs](../.github/workflows/build-rootfs.yml) | Manual | 10 menit | Dua rakitan, pemeriksaan tar dan uji siklus paket. Manifes dan log tersedia di job. |
 | [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) | Manual | 75 menit untuk kompilasi, 30 menit untuk boot | Konfigurasi, manifes, log dan checksum. DTB uji untuk profil ponsel. Image ARM64 opsional. |
+| [ORCA ARM64 Linux kernel, sesi Topaz](../.github/workflows/build-kernel.yml) | Manual pada cabang `userland` untuk `topaz` dengan `image=true` | 12 menit untuk perakitan, 75 menit untuk kompilasi | Rootfs, initramfs konsol dan Image mentah dengan verifikasi format v4 secara lokal di runner. |
 
 Runner `ubuntu-24.04` x86_64 menggunakan izin `contents: read`. Workflow mematikan penyimpanan kredensial checkout dan mengunci revisi [checkout](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1), [upload-artifact](https://github.com/actions/upload-artifact/tree/cf430e030ddbb5b0abf93d22962f4752f3646cd9) dan [download-artifact](https://github.com/actions/download-artifact/tree/9000827ccba6bdab643e8b6fd33ac0654aef8333). Retensi artefak satu hari. Periksa [batas runner](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [kuota eksekusi](https://docs.github.com/en/actions/reference/limits), [penyimpanan](https://docs.github.com/en/billing/concepts/product-billing/github-actions) serta [kebijakan keamanan](https://docs.github.com/en/actions/reference/security/secure-use) sebelum memperluas build. Gunakan runner standar dalam kuota gratis.
 
 ## Memilih profil kernel
+
+Pada cabang `userland`, kombinasi `target=topaz` dan `image=true` memilih [sesi native dengan konsol](USERLAND.md#build-di-github-actions). Tabel berikut berlaku untuk kombinasi lain dan cabang `main`.
 
 | `target` | `image` | Cakupan |
 |---|---|---|

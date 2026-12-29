@@ -8,6 +8,12 @@ Pemeriksa Kbuild menerima 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff8
 
 Sebanyak 48 uji unit lulus. Klien `qt-arm64-4cedde106598` lulus 13 skenario Qt melalui QEMU user dan Weston 16.0.93 pada host, termasuk penguncian PIN, operasi berkas dan gestur. Qt Test mencatat 15 hasil lulus termasuk inisialisasi dan pembersihan. Status klien `EMULATOR_TESTED`. Dengan renderer Pixman, seluruh 50 interval bingkai yang diukur melebihi 16,67 ms. Kinerja 60 Hz pada perangkat fisik belum diukur.
 
+### Userland native Topaz
+
+[Hasil perakitan](USERLAND.md#hasil-pengujian-lokal) mencakup dua initramfs, pemeriksaan objek ARM64 dan pembacaan header boot v4. Konfigurasi efektif mematikan lapisan blok. Kernel pembanding pada `virt` mencapai OpenRC `default` lalu skrip sesi menolak device tree virtual. Status boot Topaz tetap `NOT_TESTED`.
+
+Uji penguncian versi action menolak pemanggilan workflow lokal. Kedua job kini berada di workflow kernel dengan revisi action yang dikunci. Keluaran pratinjau grafis `preview-400e0d4a3e2d` memakai sumber shell lama dan gagal pada pemeriksaan kesesuaian sumber. Uji penolakan board memakai Image pembanding yang diperiksa terpisah.
+
 ## GitHub Actions
 
 Kelima eksekusi [workflow](https://github.com/bromanprjkt/orca/actions) lulus pada percobaan pertama. Waktu menggunakan WIB.

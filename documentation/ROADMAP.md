@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 29 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di QEMU. Pengujian aplikasi di UserLAnd berjalan terpisah dari validasi prasyarat boot Topaz dan Tapas. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 29 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di QEMU. Perakitan userland native Topaz sudah diuji sampai objek initramfs ARM64. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -9,12 +9,13 @@ Pembaruan 29 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di
 | 2 | [Rootfs](BUILD.md#rootfs-alpine) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua rakitan 22 paket identik. Uji arsip dan siklus apk lulus. |
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
+| 3 | [Userland native Topaz](USERLAND.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kbuild menyertakan arsip konsol dan Qt secara terpisah. Uji penolakan board pada mesin virtual lulus. Link kernel lengkap dan boot Topaz belum diuji. |
 | 3 | [Boot fisik](BOOT.md) | `BLOCKED` | `NOT_TESTED` | Memerlukan DT aktif, peta RAM, regulator, media rootfs, konsol serta pemulihan. |
 | 3 | [Dual boot Android dan ORCA](BOOT.md#kelayakan-dual-boot) | `BLOCKED` | `NOT_TESTED` | Belum ada jalur yang terverifikasi untuk mempertahankan instalasi Android dan menambahkan menu boot. |
 | 4 | [Inventaris Linux](HARDWARE.md#inventaris-linux) | `IMPLEMENTED` | `EMULATOR_TESTED` | Enumerasi pada mesin `virt`. Fungsi periferal kedua ponsel belum diuji di ORCA. |
 | 4 | Jaringan dan memori virtual | `IMPLEMENTED` | `EMULATOR_TESTED` | UDP dua arah, DHCP dari shell, pembatasan cgroup dan swap zRAM lulus di [QEMU](QEMU.md). |
 | 5 | [Shell Qt Quick](SHELL.md) | `IN_PROGRESS` | `EMULATOR_TESTED` | Navigasi, gestur dan siklus Ethernet lulus pada kernel ORCA. |
-| 5 | [Klien UserLAnd](USERLAND.md) | `IN_PROGRESS` | `EMULATOR_TESTED` | Klien ARM64 dan plugin XCB diuji melalui QEMU user dan Xvnc. Sesi UserLAnd pada Topaz berstatus `NOT_TESTED`. |
+| 5 | [Klien X11 opsional](USERLAND_X11.md) | `IN_PROGRESS` | `EMULATOR_TESTED` | Klien ARM64 dan plugin XCB diuji melalui QEMU user dan Xvnc. Sesi UserLAnd pada Topaz berstatus `NOT_TESTED`. |
 | 6 | [Binder](ANDROID.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Transaksi IPC pada binderfs privat di profil `virt`. |
 | 6 | Runtime Android | `BLOCKED` | `NOT_TESTED` | Belum ada sesi Waydroid atau pengujian APK. |
 | 7 | [Aplikasi native](SHELL.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Berkas, Setelan dan PIN berada di shell. Kamera membutuhkan Qt Multimedia. Firefox memerlukan sesi Wayland. Pengelola paket hanya untuk pengembangan. |

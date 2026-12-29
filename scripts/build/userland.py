@@ -83,10 +83,10 @@ def needed(path, dest):
     return names
 
 
-def select_files(archive, dest):
+def select_files(archive, dest, plugins=PLUGINS):
     copy_member(archive, "usr/bin/orca-shell", dest / "bin/orca-shell")
     copy_member(archive, "lib/" + LOADER, dest / "lib" / LOADER)
-    for plugin in PLUGINS:
+    for plugin in plugins:
         copy_member(archive, "usr/lib/qt6/plugins/" + plugin, dest / "lib/qt6/plugins" / plugin)
     for font in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"):
         copy_member(archive, "usr/share/fonts/dejavu/" + font, dest / "fonts" / font)

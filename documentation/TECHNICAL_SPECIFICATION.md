@@ -5,7 +5,7 @@
 | Lapisan | Kontrak |
 |---|---|
 | CPU dan ABI | ARM64 little-endian. Program userspace dinamis memakai `aarch64-linux-musl` dan loader `/lib/ld-musl-aarch64.so.1`. |
-| Kernel | Linux dengan akhiran `-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` membatasi keluaran pada bukti kompilasi. |
+| Kernel | Linux dengan akhiran `-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` menguji driver dan DTB. Profil [topaz-userland](USERLAND.md) memakai initramfs internal dan menonaktifkan lapisan blok. |
 | Sistem dasar | Alpine ARM64. BusyBox menjalankan PID 1, OpenRC mengatur runlevel, apk mengelola paket. |
 | Tampilan | Klien Qt 6/QML memakai linuxfb di QEMU dan Wayland untuk pengujian dengan Weston. |
 | Aplikasi | Shell membaca basis data apk, direktori yang dipilih dan antarmuka Linux. Fitur eksperimental memerlukan opsi peluncuran khusus. |
@@ -32,6 +32,7 @@ Perakit menulis hasil ke direktori baru. Setiap tahap memeriksa daftar berkas, s
 | Program musl | ELF AArch64 PIE, loader musl, hanya dependensi libc, tanpa RPATH atau RUNPATH. Dua kompilasi bersih harus identik. |
 | Rootfs | `orca-aarch64.tar`, `alpine.json`, `manifest.json`, `build.log` dan `SHA256SUMS`. Periksa arsitektur, hak akses, akun, tautan, paket dan layanan. |
 | Kernel | `kernel.config`, manifes, log dan checksum. Mode Image memerlukan header ARM64 dan konfigurasi tertanam yang cocok. |
+| Userland Topaz | `orca-topaz.cpio.xz`, fragmen Kconfig, manifes dan checksum. Image harus memuat tepat satu salinan arsip terpilih dan konfigurasi yang membatasi sesi ke RAM. |
 | Uji layanan | `console.log`, manifes dan checksum. Hash Image dan rootfs, versi kernel, urutan tindakan dan sampel swap harus cocok. |
 | Pratinjau grafis | `Image`, `preview.cpio`, `qt.sfs`, alat QEMU, manifes, log dan checksum. Modul tambahan hanya berlaku untuk kernel pembanding yang cocok. |
 
