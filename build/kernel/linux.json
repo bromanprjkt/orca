@@ -53,9 +53,11 @@
     "protocol_sha256": "767f52e1372ed9397d58ed751adefb883c73bf6279b04ea823ff188320a71b12",
     "license": "GPL-2.0-only",
     "patched_sha256": {
-      "drivers/input/touchscreen/Kconfig": "5a43e8328a6597f9ce1d76631c7c9694e337201ec8797b17b78de0227f547846",
+      "drivers/input/touchscreen/Kconfig": "a66631737c06c5e88dbf4c0e17ee9763aa159af55d7a4ed1e7c2d5f3132483fd",
       "drivers/input/touchscreen/Makefile": "51d00ce2a7e9ad6e7c5f63ad28ba0c1c69dde9d7489f08ab6ca41c6897a30c43"
-    }
+    },
+    "initialization_reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-modules@7ce7a39670ce7b7a857c7c1d02705a225666fe40/qcom/opensource/touch-drivers/focaltech_touch/focaltech_core.c",
+    "initialization_sha256": "6e303f3b41acdac6b0a534549a1e919b22a5aeb7215829c4ede7adc060a318b3"
   },
   "board_probe": {
     "source": "topaz.dts",
@@ -214,6 +216,22 @@
     "patched_sha256": {
       "drivers/firmware/qcom/Kconfig": "c46981beedb1c9958e02ad94331b34f6a4a8888cac7cc5ac87ff926247f979e4",
       "drivers/firmware/qcom/Makefile": "0f7294de419cbd57a8b06f1bee8ebbad2bbecbef55da702a144eac1d03e5beaa"
+    }
+  },
+  "topaz_input": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "5c2f65edc6d64d5049a20dadcd4ae6604b04fd569660e77f16b063ead1bbfa9b",
+      "drivers/firmware/qcom/Makefile": "8952c1457baddb36775b52317a6db0aea8d5c926d0a71e12475429e4972a2152",
+      "drivers/i2c/busses/i2c-qcom-geni.c": "f2015893784ed289d6577d5cb3b55d6bd7c359c6bca46c7f448e30a221a4530e"
+    },
+    "reference_sha256": {
+      "khaje.dtsi": "f2563d82c91cc17c0ac0162c8c890a919a58960248eb25c00601b3ea64780d56",
+      "khaje-pinctrl.dtsi": "10344dd3838b877737b7a0f55ac129a50a36e04261247d052ccf69b5f0d67d9f",
+      "bengal-qupv3.dtsi": "667ba9401b489b28bee42cc979bb5d96f116a8155c710aa5c565ca896948bc6c",
+      "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
+      "display/display/touchscreen_m7.dtsi": "b2231c4827952e92807367b29f7cde6bacd512a77e9f39103cecdd46671a4557"
     }
   }
 }

@@ -2,6 +2,18 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Beranda fisik Topaz, 29 Desember 2026
+
+Pemilik melaporkan perangkat langsung mencapai Beranda ORCA tanpa pesan kesalahan setelah pengujian bersih pukul 22:54 WIB. Layar dan boot sesi Qt berstatus `PHYSICAL_DEVICE_TESTED` berdasarkan laporan pemilik. Foto, log kernel dan hasil evdev belum diperoleh. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.
+
+Image berasal dari run `52551457727`, revisi `b3cc28399644ec2ffaa7e38f81aa961b4c92ef38`. SHA-256 kontainer adalah `6a43ee96bb51494e7f7d4c3e5b4c0fa074f67feb01aa1c447a6114d9c0162f3c`. Percobaan menulis `boot_b` pukul 22:49 menghasilkan bootloop. Bootloader kemudian memilih `a` dan menandai `b` gagal. Sesuai persetujuan eksplisit, `userdata` dihapus pukul 22:53 dan kontainer yang sama ditulis ke `boot_a` pukul 22:54 tanpa perintah pergantian slot. `metadata`, `vendor_boot`, `system` dan `super` tidak ditulis. Kedua partisi boot kini memuat ORCA dan tidak tersedia cadangan boot Android.
+
+Keberhasilan berikutnya terjadi setelah dua perubahan, yaitu penghapusan userdata dan pemakaian rantai boot slot aktif `a`. Pengujian tersebut belum mengisolasi penyebab bootloop sebelumnya. Profil ORCA tetap memakai initramfs di RAM dan menonaktifkan perangkat blok serta USB. Ketiadaan ADB saat ORCA berjalan sesuai dengan konfigurasi itu.
+
+Audit sumber menemukan binding SE2 bawaan `qcom,i2c-geni` dengan clock `se-clk`, ketergantungan wakeup TLMM pada MPM, serta `focaltech,fts` dengan GPIO AVDD 36 dan reset 86. Driver FTS sebelumnya hanya menerima `xiaomi,topaz-fts` dan tidak mengaktifkan daya atau reset. Perbedaan ini menjelaskan jalur implementasi yang belum tersambung. Tanpa dmesg fisik, titik kegagalan probe yang terjadi pada unit belum dapat ditentukan.
+
+Perbaikan input berikutnya berstatus `IN_PROGRESS` dengan verifikasi objek `COMPILED`. LLVM 23.1.7 lokal mengompilasi adaptor OF, FTS, GENI I²C, GCC Khaje dan OF dynamic menjadi ELF AArch64. Kconfig efektif mempertahankan profil RAM, menambahkan OF dynamic dan menonaktifkan suspend. Uji native validator libfdt lulus, termasuk AddressSanitizer dan UndefinedBehaviorSanitizer. Sebanyak 95 uji unit, actionlint, pemeriksaan shell, checkpatch dan qmllint Qt 6 lulus. Kamera dikecualikan dari lint lokal karena SDK Multimedia opsional belum tersedia. Empat skenario Qt native offscreen mencatat enam hasil lulus termasuk inisialisasi dan pembersihan, mencakup diagnosis input yang tampil tanpa sentuhan. Build kernel lengkap dan fungsi fisik perbaikan ini belum diuji pada tahap pencatatan.
+
 ## Pengujian lokal 29 Desember 2026
 
 Pada pemeriksaan awal, Kbuild menghasilkan 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff80fa2c49-4212afa14223`) dan 59 untuk Tapas (`local-objects-tapas-c9ff80fa2c49-f70984b14bfe`). Kedua DTB uji lulus tanpa diagnostik dtc. [Topaz](TOPAZ.md#sidik-jari) menambahkan probe interupsi sidik jari yang tetap nonaktif. Yama, Binder dan binderfs terkompilasi pada kedua varian. Pemeriksaan `SHA256SUMS` lulus. Link Image, boot fisik, kamera, modem, sensor sidik jari dan GPU pada ponsel berstatus `NOT_TESTED`.

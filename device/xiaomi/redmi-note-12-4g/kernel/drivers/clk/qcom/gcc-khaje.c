@@ -2,8 +2,10 @@
 /*
  * Copyright (c) 2022, Qualcomm Innovation Center, Inc. All rights reserved.
  * QUPv3 and UFS subsets adapted from MiCode topaz-t-oss gcc-khaje.c.
- * Keep the controller disabled until RPM and voltage votes are wired.
+ * The RAM input adapter uses XO and holds the QUP wrapper's core gates.
+ * Other consumers require verified RPM and voltage votes.
  */
+#include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -599,9 +601,34 @@ static const struct qcom_cc_desc gcc_khaje_desc = {
 	.driver_data = &gcc_khaje_data,
 };
 
+static void gcc_khaje_release_qup(void *clock)
+{
+	clk_disable_unprepare(clock);
+}
+
 static int gcc_khaje_probe(struct platform_device *pdev)
 {
-	return qcom_cc_probe(pdev, &gcc_khaje_desc);
+	struct clk_hw *core[] = { &gcc_qupv3_wrap0_core_clk.clkr.hw,
+				 &gcc_qupv3_wrap0_core_2x_clk.clkr.hw };
+	struct clk *clock;
+	int i, ret;
+
+	ret = qcom_cc_probe(pdev, &gcc_khaje_desc);
+	if (ret || !device_property_read_bool(&pdev->dev, "xiaomi,topaz-fifo-clocks"))
+		return ret;
+	/* This property is installed only after the Topaz RAM binding validation. */
+	for (i = 0; i < ARRAY_SIZE(core); i++) {
+		clock = devm_clk_hw_get_clk(&pdev->dev, core[i], NULL);
+		if (IS_ERR(clock))
+			return PTR_ERR(clock);
+		ret = clk_prepare_enable(clock);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret, "QUP core gate unavailable\n");
+		ret = devm_add_action_or_reset(&pdev->dev, gcc_khaje_release_qup, clock);
+		if (ret)
+			return ret;
+	}
+	return 0;
 }
 
 static const struct of_device_id gcc_khaje_match[] = {

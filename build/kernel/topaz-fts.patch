@@ -1,22 +1,29 @@
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
-@@ -794,3 +794,12 @@
+@@ -790,6 +790,16 @@
+ 
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called penmount.
++
 +config TOUCHSCREEN_TOPAZ_FTS
 +	tristate "Xiaomi Topaz high-resolution FTS touchscreen"
-+	depends on I2C && OF && (ARCH_QCOM || COMPILE_TEST)
++	depends on I2C && OF && GPIOLIB && (ARCH_QCOM || COMPILE_TEST)
 +	help
 +	  Report contacts from the high-resolution FTS controller on Topaz.
 +	  This requires the explicit xiaomi,topaz-fts binding, an interrupt
-+	  and a controller with power and firmware already initialized.
++	  GPIO power/reset descriptors and running controller firmware.
++	  This driver never downloads or rewrites controller firmware.
 +	  If built as a module, the module will be called topaz-fts.
-+
+ 
  config TOUCHSCREEN_EDT_FT5X06
  	tristate "EDT FocalTech FT5x06 I2C Touchscreen support"
- 	depends on I2C
 --- a/drivers/input/touchscreen/Makefile
 +++ b/drivers/input/touchscreen/Makefile
-@@ -34,3 +34,4 @@
+@@ -32,6 +32,7 @@
+ obj-$(CONFIG_TOUCHSCREEN_DA9034)	+= da9034-ts.o
+ obj-$(CONFIG_TOUCHSCREEN_DA9052)	+= da9052_tsi.o
  obj-$(CONFIG_TOUCHSCREEN_DYNAPRO)	+= dynapro.o
 +obj-$(CONFIG_TOUCHSCREEN_TOPAZ_FTS)	+= topaz-fts.o
  obj-$(CONFIG_TOUCHSCREEN_EDT_FT5X06)	+= edt-ft5x06.o
  obj-$(CONFIG_TOUCHSCREEN_HAMPSHIRE)	+= hampshire.o
+ obj-$(CONFIG_TOUCHSCREEN_HYCON_HY46XX)	+= hycon-hy46xx.o

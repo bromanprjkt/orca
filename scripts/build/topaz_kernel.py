@@ -21,9 +21,10 @@ import topaz_qt
 from virt_boot import newc
 
 BOOTFB_TEST = ROOT / "tests/kernel/topaz_bootfb_fdt_test.c"
+INPUT_TEST = ROOT / "tests/kernel/topaz_input_fdt_test.c"
 BOOT_POLICY = ROOT / "build/kernel/topaz-boot.json"
 XZ_TEST = ROOT / "tests/kernel/xz"
-SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(), BOOTFB_TEST,
+SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(), BOOTFB_TEST, INPUT_TEST,
            BOOT_POLICY, XZ_TEST / "xz_config.h", XZ_TEST / "decoder_test.c",
            ROOT / "scripts/build/virt_boot.py"}
 PAGE = 4096
@@ -149,6 +150,11 @@ def check_bootfb(src, out, env, log):
                *(library / (name + ".c") for name in names), "-o", test]
     subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
     subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
+    test = out / "topaz-input-fdt-test"
+    command[command.index(BOOTFB_TEST)] = INPUT_TEST
+    command[-1] = test
+    subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+    subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
 
 
 def check_xz(src, out, env, log, archive):
@@ -228,6 +234,8 @@ def build(folder, archive):
                 obj = kernel.objects_for("topaz")[key]
                 print("Checked", obj, kernel.check_object(out / obj, env), file=log)
             obj = "drivers/firmware/qcom/topaz-bootfb.o"
+            print("Checked", obj, kernel.check_object(out / obj, env), file=log)
+            obj = "drivers/firmware/qcom/topaz-input.o"
             print("Checked", obj, kernel.check_object(out / obj, env), file=log)
         image = kernel.check_image(out)
         shutil.copyfile(out / ".config", folder / "kernel.config")

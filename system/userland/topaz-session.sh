@@ -80,6 +80,15 @@ log "fb0 $size"
 # Map the native panel to 360 x 800 logical pixels.
 export QT_SCALE_FACTOR=3
 stage='Touch permissions'
+driver_status() {
+    for device in /sys/bus/platform/devices/"$1".*; do
+        [ -d "$device" ] || continue
+        if [ -L "$device/driver" ]; then basename "$(readlink -f "$device/driver")"
+        else printf 'belum terikat\n'; fi
+        return
+    done
+    printf 'belum ditemukan\n'
+}
 if [ -n "$touch" ]; then
     chmod 600 "$touch"
     chown nobody "$touch"
@@ -88,7 +97,14 @@ if [ -n "$touch" ]; then
 else
     export QT_QPA_FB_DISABLE_INPUT=1
     log 'Touch unavailable'
+    {
+        printf 'Touchscreen belum tersedia\n'
+        printf 'TLMM %s\n' "$(driver_status 400000)"
+        printf 'I2C SE2 %s\n' "$(driver_status 4a88000)"
+    } >/run/orca/input-status
 fi
+# Keep the short, non-identifying driver messages available in About phone.
+dmesg | grep -E 'ORCA Topaz|topaz-fts|4a88000[.]i2c|FTS firmware' | tail -n 12 >>/run/orca/boot.log || :
 stage='Qt Quick'
 chmod 600 /dev/tty1 /dev/fb0
 chown nobody /dev/tty1 /dev/fb0

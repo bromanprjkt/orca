@@ -781,7 +781,7 @@ private slots:
             QCOMPARE(file.write(data), data.size());
         };
         auto info = SystemInfo::collect(root.path());
-        for (const auto key : {"model", "board", "os", "version", "soc", "bootLog"})
+        for (const auto key : {"model", "board", "os", "version", "soc", "bootLog", "inputStatus"})
             QVERIFY(info[key].toString().isEmpty());
         write("proc/device-tree/compatible", QByteArrayLiteral("qcom,device\0qcom,bengal\0"));
         write("proc/device-tree/model", QByteArrayLiteral("Example device\0"));
@@ -796,6 +796,11 @@ private slots:
         QCOMPARE(info["soc"].toString(), "SM6225");
         QCOMPARE(info["os"].toString(), "Alpine Linux");
         QCOMPARE(info["version"].toString(), "preview-fixture");
+        write("run/orca/input-status", "Touchscreen belum tersedia\nI2C SE2 belum terikat\n");
+        QCOMPARE(SystemInfo::collect(root.path())["inputStatus"].toString(),
+                 "Touchscreen belum tersedia\nI2C SE2 belum terikat");
+        write("run/orca/input-status", QByteArray(513, 'x'));
+        QVERIFY(SystemInfo::collect(root.path())["inputStatus"].toString().isEmpty());
         write("proc/device-tree/model", QByteArrayLiteral("linux,dummy-virt\0"));
         write("proc/device-tree/compatible", QByteArrayLiteral("linux,dummy-virt\0other\0"));
         info = SystemInfo::collect(root.path());
@@ -815,6 +820,17 @@ private slots:
         capture("boot");
         QTRY_VERIFY(item("bootPulse") && item("bootPulse")->x() > 1);
         QTRY_VERIFY_WITH_TIMEOUT(!item("bootScreen"), 6000);
+        auto diagnosticInfo = SystemInfo::collect();
+        QVERIFY(!item("inputDiagnostic"));
+        diagnosticInfo["inputStatus"] = "Touchscreen belum tersedia\nI2C SE2 belum terikat";
+        QVERIFY(window->setProperty("systemInfo", diagnosticInfo));
+        QTRY_VERIFY(item("inputDiagnostic"));
+        QVERIFY(item("inputDiagnostic")->height() > 40);
+        QVERIFY(item("inputDiagnostic")->mapToScene(
+            item("inputDiagnostic")->boundingRect().bottomRight()).y() < window->height());
+        diagnosticInfo["inputStatus"] = QString{};
+        QVERIFY(window->setProperty("systemInfo", diagnosticInfo));
+        QTRY_VERIFY(!item("inputDiagnostic"));
         click("Pengaturan");
         click("aboutPhone");
         QTRY_VERIFY(item("aboutPage"));

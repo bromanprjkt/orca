@@ -55,6 +55,31 @@ ApplicationWindow {
     color: "#051831"
     font.pixelSize: (width < 360 ? 16 : 17) + (prefs.largeText ? 2 : 0)
 
+    Rectangle {
+        objectName: "inputDiagnostic"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: shell.gutter
+        anchors.bottomMargin: 64
+        height: inputMessage.implicitHeight + 24
+        radius: 16
+        color: shell.surface
+        border.color: shell.muted
+        z: 1000
+        visible: !!shell.systemInfo.inputStatus
+        Text {
+            id: inputMessage
+            anchors.fill: parent
+            anchors.margins: 12
+            text: shell.systemInfo.inputStatus || ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.pixelSize: 14
+            color: shell.ink
+        }
+    }
+
     Settings {
         id: prefs
         category: "display"

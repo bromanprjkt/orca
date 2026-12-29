@@ -1,0 +1,69 @@
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -20,6 +20,16 @@
+ 	  Validate the Topaz board and splash reservation in ABL's device tree.
+ 	  Use earlycon=topazfb for text logs, then expose that buffer to
+ 	  simpledrm. This keeps the firmware's existing display configuration.
++
++config QCOM_TOPAZ_INPUT
++	bool "Topaz RAM input binding adapter"
++	depends on QCOM_TOPAZ_BOOTFB && I2C_QCOM_GENI=y && PINCTRL_KHAJE=y
++	depends on SM_GCC_6225=y && TOUCHSCREEN_TOPAZ_FTS=y
++	select OF_DYNAMIC
++	help
++	  Adapt verified M7 FTS, QUP and TLMM bindings from the firmware DT.
++	  Use active-mode GPIO interrupts and XO-clocked FIFO I2C.
++	  Suspend, RPM voltage changes and firmware uploads are not supported.
+ 
+ config QCOM_PAS
+ 	tristate "Qualcomm generic PAS interface driver"
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -3,6 +3,7 @@
+ # Makefile for the linux kernel.
+ #
+ 
++obj-$(CONFIG_QCOM_TOPAZ_INPUT)	+= topaz-input.o
+ obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
+ qcom-scm-objs += qcom_scm.o qcom_scm-smc.o qcom_scm-legacy.o
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -1144,6 +1144,13 @@
+ 	if (ret)
+ 		return ret;
+ 
++	/* The Topaz RAM adapter deliberately avoids PLL and RPM voltage votes. */
++	if (of_device_is_compatible(se->dev->of_node, "xiaomi,topaz-geni-i2c")) {
++		ret = clk_set_rate(se->clk, GENI_SE_CLK_19P2MHZ);
++		if (ret)
++			return dev_err_probe(se->dev, ret, "Failed to select Topaz XO clock\n");
++	}
++
+ 	ret = geni_i2c_clk_map_idx(gi2c);
+ 	if (ret)
+ 		return ret;
+@@ -1323,6 +1330,15 @@
+ 	.power_off = geni_se_resources_deactivate,
+ };
+ 
++/* Only the board-validated adapter selects this FIFO-only configuration. */
++static const struct geni_i2c_desc topaz_geni_i2c = {
++	.no_dma_support = true,
++	.resources_init = geni_i2c_resources_init,
++	.set_rate = qcom_geni_i2c_conf,
++	.power_on = geni_se_resources_activate,
++	.power_off = geni_se_resources_deactivate,
++};
++
+ static const struct geni_i2c_desc i2c_master_hub = {
+ 	.no_dma_support = true,
+ 	.tx_fifo_depth = 16,
+@@ -1347,6 +1363,7 @@
+ #endif
+ 
+ static const struct of_device_id geni_i2c_dt_match[] = {
++	{ .compatible = "xiaomi,topaz-geni-i2c", .data = &topaz_geni_i2c },
+ 	{ .compatible = "qcom,geni-i2c", .data = &geni_i2c },
+ 	{ .compatible = "qcom,geni-i2c-master-hub", .data = &i2c_master_hub },
+ 	{ .compatible = "qcom,sa8255p-geni-i2c", .data = &sa8255p_geni_i2c },

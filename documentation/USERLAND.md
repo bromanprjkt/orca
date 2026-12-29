@@ -2,7 +2,7 @@
 
 Cabang `userland` menyiapkan sesi Linux mandiri di Redmi Note 12 4G NFC. Sasaran boot satu sesi adalah pemuatan Image ORCA dari bootloader Xiaomi. Kernel membawa rootfs Alpine dalam RAM. Android tidak menjalankan proses atau driver untuk sesi ini. Perubahan berkas, PIN dan setelan hilang saat sesi berakhir.
 
-**Status per 29 Desember 2026.** Perakitan `IN_PROGRESS` dengan verifikasi `INTEGRATION_TESTED`. Boot fisik `BLOCKED`. Percobaan boot RAM [Qt](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026) dan [konsol diagnosis](INTEGRATION.md#uji-boot-ram-konsol-topaz-29-desember-2026) berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. Android berhasil dipulihkan ke slot semula setelah kedua percobaan. Arsip CPIO adalah masukan Kbuild. Belum tersedia image instalasi perangkat. [Klien X11](USERLAND_X11.md) hanya untuk uji aplikasi di Android.
+**Status per 29 Desember 2026.** Implementasi `IN_PROGRESS` dengan verifikasi `PHYSICAL_DEVICE_TESTED` berdasarkan laporan pemilik bahwa [run 52551457727 mencapai Beranda](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026). Touchscreen gagal merespons dan periferal lain belum terverifikasi. Riwayat percobaan Qt dan konsol sebelumnya mencatat bootloop. Pengujian terakhir menghapus userdata dan menulis kedua partisi boot sesuai izin. Cadangan boot Android belum tersedia. Arsip CPIO tetap menjadi masukan Kbuild. Belum tersedia image rilis perangkat. [Klien X11](USERLAND_X11.md) hanya untuk uji aplikasi di Android.
 
 ## Rantai boot
 

@@ -34,7 +34,9 @@ SE1 juga memperlihatkan `ovti,wl2866d-i2c` di `0x28` dan `sipa` di `0x2b`. Pemet
 
 ## Matriks driver
 
-Seluruh pengujian fungsi fisik di ORCA masih berstatus `NOT_TESTED`. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
+Pemilik mengonfirmasi [boot sampai Beranda ORCA](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) pada Topaz. Touchscreen tidak merespons dan fungsi periferal lainnya belum terverifikasi. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
+
+Profil RAM yang sedang diuji berbeda dari profil kompilasi driver. Konfigurasi efektif belum menyertakan pengukur SM5602, tombol PMIC, USB, radio, audio, kamera atau DRM MSM. Driver yang lulus kompilasi pada profil lain belum otomatis tersedia di image fisik ini. Render Qt masih memakai CPU dan belum ada pengukuran 60 Hz.
 
 | Subsistem | Observasi dan kandidat | Bukti penerimaan pada ORCA |
 |---|---|---|

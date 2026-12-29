@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* High-resolution FTS reports on Topaz. Requires an already running controller. */
+/* High-resolution Topaz FTS input, GPIO power and reset. No firmware writes. */
+#include <linux/delay.h>
+#include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/input/mt.h>
 #include <linux/interrupt.h>
@@ -11,6 +13,10 @@
 struct topaz_fts {
 	struct i2c_client *client;
 	struct input_dev *input;
+	struct gpio_desc *avdd;
+	struct gpio_desc *reset;
+	struct gpio_desc *irq_gpio;
+	unsigned int irq_count, reports, errors;
 	u8 report_reg;
 	u8 data[TOPAZ_FTS_BYTES];
 };
@@ -28,13 +34,16 @@ static irqreturn_t topaz_fts_irq(int irq, void *context)
 	};
 	int active, ret, slot;
 
+	ts->irq_count++;
 	ret = i2c_transfer(client->adapter, msgs, ARRAY_SIZE(msgs));
 	if (ret != ARRAY_SIZE(msgs)) {
+		ts->errors++;
 		dev_warn_ratelimited(&client->dev, "report read failed (%d)\n", ret);
 		return IRQ_HANDLED;
 	}
 	active = topaz_fts_decode(ts->data, sizeof(ts->data), points);
 	if (active < 0) {
+		ts->errors++;
 		dev_warn_ratelimited(&client->dev, "invalid touch report\n");
 		return IRQ_HANDLED;
 	}
@@ -49,7 +58,72 @@ static irqreturn_t topaz_fts_irq(int irq, void *context)
 	}
 	input_mt_sync_frame(input);
 	input_sync(input);
+	ts->reports++;
 	return IRQ_HANDLED;
+}
+
+static ssize_t stats_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct topaz_fts *ts = dev_get_drvdata(dev);
+
+	/* Counts only, never record contact coordinates or a hardware identifier. */
+	return sysfs_emit(buf, "irq=%u reports=%u errors=%u\n",
+			  READ_ONCE(ts->irq_count), READ_ONCE(ts->reports), READ_ONCE(ts->errors));
+}
+static DEVICE_ATTR_RO(stats);
+
+static struct attribute *topaz_fts_attrs[] = {
+	&dev_attr_stats.attr,
+	NULL
+};
+ATTRIBUTE_GROUPS(topaz_fts);
+
+static void topaz_fts_power_off(void *context)
+{
+	struct topaz_fts *ts = context;
+
+	gpiod_set_value_cansleep(ts->reset, 1);
+	gpiod_set_value_cansleep(ts->avdd, 0);
+}
+
+static int topaz_fts_start(struct topaz_fts *ts)
+{
+	struct device *dev = &ts->client->dev;
+	int hi = 0, lo = 0, retry, ret;
+
+	ts->irq_gpio = devm_gpiod_get(dev, "irq", GPIOD_IN);
+	if (IS_ERR(ts->irq_gpio))
+		return dev_err_probe(dev, PTR_ERR(ts->irq_gpio), "IRQ GPIO unavailable\n");
+	ret = gpiod_to_irq(ts->irq_gpio);
+	if (ret < 0)
+		return dev_err_probe(dev, ret, "IRQ mapping unavailable\n");
+	if (ret != ts->client->irq)
+		return dev_err_probe(dev, -EINVAL, "IRQ mapping disagrees with DT\n");
+	ts->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	if (IS_ERR(ts->reset))
+		return dev_err_probe(dev, PTR_ERR(ts->reset), "reset GPIO unavailable\n");
+	ts->avdd = devm_gpiod_get(dev, "avdd", GPIOD_OUT_HIGH);
+	if (IS_ERR(ts->avdd))
+		return dev_err_probe(dev, PTR_ERR(ts->avdd), "AVDD GPIO unavailable\n");
+	ret = devm_add_action_or_reset(dev, topaz_fts_power_off, ts);
+	if (ret)
+		return ret;
+	usleep_range(10000, 12000);
+	/* reset-gpios is active-low. 0 releases reset after AVDD has settled. */
+	gpiod_set_value_cansleep(ts->reset, 0);
+	msleep(200);
+	for (retry = 0; retry < 40; retry++) {
+		hi = i2c_smbus_read_byte_data(ts->client, 0xa3);
+		lo = i2c_smbus_read_byte_data(ts->client, 0x9f);
+		if (topaz_fts_chip_supported(hi, lo)) {
+			dev_info(dev, "FTS firmware ID %02x%02x ready, IRQ %d\n",
+				 hi, lo, ts->client->irq);
+			return 0;
+		}
+		msleep(50);
+	}
+	dev_err(dev, "FTS firmware not ready or unsupported ID (%d, %d)\n", hi, lo);
+	return -ENODEV;
 }
 
 static int topaz_fts_probe(struct i2c_client *client)
@@ -79,6 +153,10 @@ static int topaz_fts_probe(struct i2c_client *client)
 	ts->input = input;
 	ts->client = client;
 	ts->report_reg = 0x01;
+	i2c_set_clientdata(client, ts);
+	ret = topaz_fts_start(ts);
+	if (ret)
+		return ret;
 	input->name = "Topaz FTS";
 	input->id.bustype = BUS_I2C;
 	input_set_abs_params(input, ABS_MT_POSITION_X, 0, x - 1, 0, 0);
@@ -104,6 +182,7 @@ static struct i2c_driver topaz_fts_driver = {
 	.driver = {
 		.name = "topaz-fts",
 		.of_match_table = topaz_fts_of_match,
+		.dev_groups = topaz_fts_groups,
 	},
 	.probe = topaz_fts_probe,
 };

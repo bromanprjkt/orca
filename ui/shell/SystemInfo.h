@@ -94,6 +94,7 @@ inline QVariantMap collect(const QString &root = {})
             {"arch", known ? QString::fromLocal8Bit(os.machine) : QString()},
             {"os", firstProperty(root, {"/etc/os-release", "/usr/lib/os-release"}, "PRETTY_NAME")},
             {"version", field({"/etc/orca-release"})}, {"build", shellBuild},
-            {"qt", QString::fromLatin1(qVersion())}, {"bootLog", read(root + "/run/orca/boot.log", 4096)}};
+            {"qt", QString::fromLatin1(qVersion())}, {"bootLog", read(root + "/run/orca/boot.log", 4096)},
+            {"inputStatus", read(root + "/run/orca/input-status", 512)}};
 }
 } // namespace SystemInfo

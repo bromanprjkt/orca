@@ -12,6 +12,12 @@ struct topaz_fts_point {
 	unsigned short y;
 };
 
+/* Application IDs in the pinned Topaz FocalTech source, not ROM/bootloader IDs. */
+static inline int topaz_fts_chip_supported(int high, int low)
+{
+	return (high == 0x54 || high == 0x56) && low == 0x52;
+}
+
 /* Decode a complete register 0x01 report. Callers discard all points on error. */
 static inline int topaz_fts_decode(const unsigned char *data, unsigned int size,
 				   struct topaz_fts_point *points)

@@ -12,6 +12,15 @@ int main(void)
 	unsigned char small[] = { 0x90, 1, 0x70, 0, 0x60, 0 };
 	unsigned int i;
 
+	assert(topaz_fts_chip_supported(0x54, 0x52));
+	assert(topaz_fts_chip_supported(0x56, 0x52));
+	assert(!topaz_fts_chip_supported(-5, 0x52));
+	assert(!topaz_fts_chip_supported(0x54, -6));
+	assert(!topaz_fts_chip_supported(0x54, 0x5c));
+	assert(!topaz_fts_chip_supported(0x87, 0x26));
+	assert(!topaz_fts_chip_supported(0xff, 0xff));
+	assert(!topaz_fts_chip_supported(0, 0));
+
 	memset(data, 0xff, sizeof(data));
 	assert(topaz_fts_decode(data, sizeof(data), points) == 0);
 	data[1] = 1;
