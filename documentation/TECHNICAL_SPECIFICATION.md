@@ -32,7 +32,7 @@ Perakit menulis hasil ke direktori baru. Setiap tahap memeriksa daftar berkas, s
 | Program musl | ELF AArch64 PIE, loader musl, hanya dependensi libc, tanpa RPATH atau RUNPATH. Dua kompilasi bersih harus identik. |
 | Rootfs | `orca-aarch64.tar`, `alpine.json`, `manifest.json`, `build.log` dan `SHA256SUMS`. Periksa arsitektur, hak akses, akun, tautan, paket dan layanan. |
 | Kernel | `kernel.config`, manifes, log dan checksum. Mode Image memerlukan header ARM64 dan konfigurasi tertanam yang cocok. |
-| Userland Topaz | `orca-topaz.cpio.xz`, fragmen Kconfig, manifes dan checksum. Image harus memuat tepat satu salinan arsip terpilih dan konfigurasi yang membatasi sesi ke RAM. |
+| Userland Topaz | `orca-topaz.cpio.xz`, fragmen Kconfig, manifes dan checksum. Catat encoder serta hash CPIO setelah dekompresi ARM64 BCJ dan LZMA2 CRC32. Decoder dari sumber kernel harus menghasilkan byte yang sama. Image harus memuat tepat satu salinan arsip terpilih dan konfigurasi yang membatasi sesi ke RAM. |
 | Kontainer Topaz | `boot.img`, manifes dan checksum. Validasi header v4, batas ukuran kontainer dan memori kernel, isi Image, padding dan penutup CPIO. Kontainer tidak ditandatangani dan memerlukan DTB eksternal. |
 | Probe boot Topaz | ELF ARM64 mandiri, Image maksimal 256 KiB dan dua kontainer v4. Periksa segmen ELF, BSS, relokasi, header, sumber libfdt, lisensi dan checksum. Probe tidak memuat kernel atau rootfs. Hasilnya tidak membuktikan boot Linux. |
 | Uji layanan | `console.log`, manifes dan checksum. Hash Image dan rootfs, versi kernel, urutan tindakan dan sampel swap harus cocok. |

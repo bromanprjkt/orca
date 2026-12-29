@@ -1,0 +1,17 @@
+{
+  "version": "5.4.5",
+  "package_version": "5.6.1+really5.4.5-1ubuntu0.4",
+  "source": "https://packages.ubuntu.com/noble-updates/xz-utils",
+  "scope": "build-time AMD64 encoder, not included in the phone payload",
+  "license": "Public-Domain AND LGPL-2.1-or-later AND GPL-2.0-or-later",
+  "packages": {
+    "xz-utils": {
+      "url": "https://mirrors.edge.kernel.org/ubuntu/pool/main/x/xz-utils/xz-utils_5.6.1+really5.4.5-1ubuntu0.4_amd64.deb",
+      "sha256": "18ef3c30308990626cfbda8b6336ef6ef5a412d1991bdad0cdaa226fd2041ffe"
+    },
+    "liblzma5": {
+      "url": "https://mirrors.edge.kernel.org/ubuntu/pool/main/x/xz-utils/liblzma5_5.6.1+really5.4.5-1ubuntu0.4_amd64.deb",
+      "sha256": "5bcf5da2339331e21d3f42a831e82c61c54c6b2f29804010e8d59abd0ae52167"
+    }
+  }
+}

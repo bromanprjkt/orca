@@ -110,6 +110,39 @@ Artefak berada di `out/topaz-entry-probe-20261229-final-a/` dan salinan pembandi
 
 ## GitHub Actions
 
+### Kegagalan build Qt Topaz, 29 Desember 2026
+
+[Run 52525982560](https://github.com/bromanprjkt/orca/actions/runs/52525982560), revisi `667f61f037f2b60d2188538239aefce95ff4b855` pada `userland`, dijalankan manual dengan profil Qt. Run berakhir `failure` pada percobaan pertama, 20:00:38–20:09:19 WIB.
+
+| Job | Hasil CI | Verifikasi lokal |
+|---|---|---|
+| `topaz-rootfs` | `success` | Artefak belum diunduh. |
+| `topaz-userland` | `success`, termasuk kompilasi dan uji Qt ARM64 | Artefak dan log uji belum diperiksa. |
+| `topaz-kernel` | `failure` pada pemeriksaan ukuran memori Image setelah kompilasi | Melampaui batas konservatif ABL. Artefak belum diunduh. |
+| `topaz-boot` | `skipped` | Paket boot dari run ini tidak tersedia. |
+
+[Metadata artefak](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52525982560/artifacts) mencantumkan tiga ZIP berikut. Ukuran dan hash pada tabel berasal dari API dan belum dibandingkan dengan byte hasil unduhan.
+
+| Berkas | Byte menurut API | SHA-256 menurut API |
+|---|---:|---|
+| `topaz-rootfs-52525982560-1.zip` | 4.648.155 | `ac8b87baeddb2013f5b084c23647b603a9f85693cd8e5a7b9bdc5bb51fa543c2` |
+| `topaz-qt-52525982560-1.zip` | 90.401.575 | `47141375d91bce9a9dbcb96d137e306455a97087e8d2dc9f62f5f7c4b8c2dd8b` |
+| `topaz-kernel-52525982560-1.zip` | 90.448.053 | `ab238eebdb01d863c6f52b10322acd742067e7073592573888195f761eb324c6` |
+
+Anotasi publik hanya menyebutkan `Process completed with exit code 1.` Akses unduhan API memerlukan autentikasi dan mengembalikan HTTP 401. Layanan unduhan publik mengembalikan HTTP 500 pada beberapa jalur, termasuk setelah run berakhir. Potongan log yang disediakan pemilik kemudian menunjukkan bahwa `verify()` memanggil `check_image()` dan ditolak oleh `load_window()` dengan pesan `kernel memory exceeds conservative ABL load window`. Kompilasi dan penulisan Image telah selesai sebelum pemeriksaan itu. Batas acuannya 87.547.904 byte termasuk BSS. Ukuran memori Image run ini belum terbaca. Verifikasi artefak berstatus `BLOCKED` dengan hasil `NOT_TESTED`. Bukti metadata tersimpan di `out/ci-52525982560-1/`, di luar pelacakan Git.
+
+Pemeriksaan ADB baca saja mengonfirmasi Topaz NFC, Android selesai boot di slot `_b`, kernel Zepharo R10, baterai 100% dan suhu baterai 31°C. Tidak ada reboot, flashing atau perubahan partisi selama pemantauan run ini.
+
+### Perbaikan kompresi Topaz, 29 Desember 2026
+
+Perakit initramfs memakai ARM64 BCJ dan LZMA2 preset 6 dengan dictionary 32 MiB serta CRC32. XZ dan liblzma 5.4.5 dikunci melalui checksum paket Ubuntu AMD64. Perubahan mempertahankan aplikasi, pustaka, data ICU dan font. Batas memori ABL 87.547.904 byte tetap berlaku. Pesan penolakan kini menyebutkan kebutuhan memori, batas dan kelebihannya dalam byte.
+
+Seluruh 94 uji unit, actionlint, checkpatch adaptor uji serta pemeriksaan diff lulus. Decoder XZ dari sumber Linux yang dikunci berhasil membaca fixture 32 MiB dan menolak empat masukan terpotong atau dengan data tambahan. Adaptor juga lulus AddressSanitizer dan UndefinedBehaviorSanitizer. Uji produksi dua arsip konsol dengan dictionary 8 MiB sebelumnya menghasilkan keluaran identik. Profil akhir memakai 32 MiB dan memerlukan pengukuran ulang paket lengkap.
+
+Pengukuran arsip Qt sebelumnya mempertahankan seluruh 313.962.236 byte CPIO. Preset 6 tanpa BCJ menghasilkan 75.805.916 byte, sementara ARM64 BCJ dengan dictionary 8 MiB menghasilkan 70.252.996 byte. Kedua hasil tersebut masih terlalu besar bila ditambah kebutuhan memori kernel diagnosis. Profil 32 MiB tetap dalam pengujian. Implementasi kompresi berstatus `IMPLEMENTED`, verifikasi `UNIT_TESTED`, sedangkan integrasi Image lengkap `IN_PROGRESS` dan boot perangkat `NOT_TESTED`.
+
+Workflow menerima satu penanda build konsol atau Qt pada push `userland`. Permintaan dengan kedua penanda ditolak dan kecocokan profil dengan payload diperiksa sebelum build kernel. Pemeriksaan decoder terhadap arsip sebenarnya dijalankan sebelum Kbuild. Perubahan ini tidak menjalankan operasi ponsel.
+
 ### Kernel diagnosis Topaz, 29 Desember 2026
 
 [Run 52511802437](https://github.com/bromanprjkt/orca/actions/runs/52511802437), revisi `d22004332e353d51cb4f3aa371a91a96344bf493` pada `userland`, lulus pada percobaan pertama, 18:34:01–18:40:39 WIB. Keempat job Topaz berhasil merakit rootfs, initramfs konsol, Image dan paket boot v4. [Validasi revisi yang sama](https://github.com/bromanprjkt/orca/actions/runs/52511802726) juga lulus. Profil `compile` dan `boot` untuk jalur manual dilewati sesuai konfigurasi.

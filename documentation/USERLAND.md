@@ -33,6 +33,10 @@ Tambahkan `--base-inputs DIR --packages DIR` untuk memakai cache luring. Opsi `-
 
 Direktori initramfs berisi `orca-topaz.cpio.xz`, `topaz-userland.config`, `manifest.json` dan `SHA256SUMS`. Kbuild membaca arsip dari akar direktori keluaran `O=`. Gunakan `--kernel-config PATH` untuk memeriksa konfigurasi efektif setelah `alldefconfig`. Konfigurasi pengujian driver Topaz mengaktifkan UFS dan MMC sehingga ditolak.
 
+Pengemasan memakai filter ARM64 BCJ dan LZMA2 preset 6, dictionary 32 MiB, `lc=2`, `lp=2`, `pb=2` serta CRC32. [Manifes encoder](../build/toolchain/xz.json) mengunci XZ dan liblzma 5.4.5 dari paket Ubuntu AMD64 dengan checksum masing-masing. Paket diekstrak ke direktori sementara tanpa instalasi host. Satu berkas CPIO sementara menampung paling banyak 512 MiB sebelum kompresi. Verifikasi membandingkan ukuran dan SHA-256 CPIO sebelum serta setelah dekompresi, memeriksa header filter dan menolak data terpotong, rusak atau tambahan. Isi aplikasi dan dependensinya tetap dipaketkan.
+
+Konfigurasi efektif mensyaratkan `XZ_DEC_ARM64=y`. Sebelum Kbuild, pengujian native menjalankan decoder XZ dari sumber Linux yang dikunci pada arsip sebenarnya. Ukuran dan SHA-256 hasilnya harus sama dengan pembacaan liblzma. Pemeriksaan ini menguji kompatibilitas kompresi. Keberhasilan boot tetap memerlukan Image lengkap yang lolos batas memori ABL serta pengujian perangkat.
+
 ## Build di GitHub Actions
 
 Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada cabang `userland` dengan `target=topaz` dan `image=true`. Gunakan `qt=false` untuk build diagnosis setelah kegagalan fisik pertama. Opsi `qt=true` tetap tersedia untuk perakitan grafis, dengan pemeriksaan tambahan terhadap [ruang pemuatan ABL](BOOT.md#ruang-pemuatan-kernel). Paket Qt pertama melewati batas konservatif tersebut. Opsi `image=false` hanya menguji kompilasi port.
@@ -46,7 +50,7 @@ Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada caba
 
 [Kontainer v4](../scripts/build/topaz_kernel.py) memakai [header AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/include/bootimg/bootimg.h) dan ramdisk generik berisi penutup CPIO saja. Batas 128 MiB berasal dari konfigurasi referensi. DTB disediakan terpisah oleh rantai boot. DTB uji tetap di lingkungan kompilasi. Artefak ini hanya untuk inspeksi luring.
 
-Push pada cabang `userland` dapat meminta satu build konsol dengan penanda `[build-topaz-console]` pada pesan commit dan perubahan jalur sumber kernel yang dipantau workflow. Perakit memeriksa event, cabang, revisi dan penanda yang sama. Build melalui push menolak payload Qt. Push tanpa penanda tidak menjalankan build kernel. Pemicu ini mendukung kunci deploy SSH tanpa token API Actions. Permintaan build melalui push berikutnya membatalkan build yang masih berjalan dalam grup workflow kernel agar hanya revisi terbaru yang diselesaikan.
+Push pada cabang `userland` dapat meminta satu build dengan penanda `[build-topaz-console]` atau `[build-topaz-qt]` pada pesan commit dan perubahan jalur sumber yang dipantau workflow. Pilih tepat satu penanda. Perakit memeriksa event, cabang, revisi serta kecocokan profil dengan payload. Push tanpa penanda atau dengan kedua penanda tidak menjalankan build kernel. Pemicu ini mendukung kunci deploy SSH tanpa token API Actions. Permintaan build melalui push berikutnya membatalkan build yang masih berjalan dalam grup workflow kernel agar hanya revisi terbaru yang diselesaikan.
 
 Retensi satu hari. Ekstrak `topaz-qt-<run>-<attempt>` ke `out/ci`, `topaz-kernel-<run>-<attempt>` ke `out/ci/kernel` dan `topaz-boot-qt-unsigned-<run>-<attempt>` ke `out/ci/boot`. Jalankan pemeriksaan pada revisi pembuatnya. Untuk konsol, ganti `qt` dengan `console` pada nama artefak dan hilangkan `--qt-evidence out/ci/qt`.
 

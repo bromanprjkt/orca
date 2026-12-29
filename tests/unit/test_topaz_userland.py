@@ -1,8 +1,10 @@
 """Format, integrity and safety checks only. Fixtures do not boot a phone."""
 
 import gzip
+import hashlib
 import io
 import json
+import lzma
 import os
 from pathlib import Path
 import stat
@@ -93,6 +95,47 @@ class TopazUserlandTests(unittest.TestCase):
             session.write_archive(tar, raw, "test", client)
         return raw.getvalue()
 
+    def compressed(self, raw):
+        env = dict(os.environ, XZ_OPT="", XZ_DEFAULTS="")
+        return subprocess.check_output(["xz", *session.XZ_OPTIONS, "--stdout"], input=raw, env=env, timeout=30)
+
+    def test_arm64_xz_roundtrip_and_reproducibility(self):
+        raw = self.archive()
+        path = self.base / session.ARCHIVE
+        data = self.compressed(raw)
+        self.assertEqual(data, self.compressed(raw))
+        self.assertEqual(lzma.decompress(data), raw)
+        path.write_bytes(data)
+        self.assertEqual(session.archive_info(path), dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
+
+    def test_reject_wrong_xz_filters_damage_truncation_and_trailing_data(self):
+        raw = self.archive()
+        good = self.compressed(raw)
+        path = self.base / session.ARCHIVE
+        bad_crc = bytearray(good)
+        bad_crc[-5] ^= 1
+        variants = (b"not an archive", good[:7], good[:-1], good + b"extra", good + good, bad_crc,
+                    lzma.compress(raw, check=lzma.CHECK_CRC32, preset=6),
+                    lzma.compress(raw, check=lzma.CHECK_CRC64, preset=6))
+        for data in variants:
+            path.write_bytes(data)
+            with self.subTest(length=len(data)), self.assertRaises(ValueError):
+                session.archive_info(path)
+        path.write_bytes(good)
+        with patch.object(session, "RAW_LIMIT", len(raw) - 1), self.assertRaisesRegex(ValueError, "budget"):
+            session.archive_info(path)
+
+    def test_compression_pins_and_kernel_decoder(self):
+        info = session.compression()
+        self.assertEqual(info["filters"], ["arm64", "lzma2"])
+        self.assertEqual(info["check"], "crc32")
+        self.assertEqual(info["dictionary_bytes"], 32 * 1024 ** 2)
+        self.assertEqual(info["encoder"], "5.4.5")
+        self.assertEqual(set(info["packages"]), {"xz-utils", "liblzma5"})
+        self.config.write_text(self.options.replace("CONFIG_XZ_DEC_ARM64=y", "CONFIG_XZ_DEC_ARM64=n"))
+        with self.assertRaisesRegex(ValueError, "XZ_DEC_ARM64"):
+            session.check_config(self.config)
+
     def test_busybox_openrc_console_and_no_preview(self):
         raw = self.archive()
         self.assertEqual(raw, self.archive())
@@ -129,7 +172,7 @@ class TopazUserlandTests(unittest.TestCase):
         folder.mkdir()
         (folder / session.CONFIG.name).write_bytes(session.CONFIG.read_bytes())
         path = folder / session.ARCHIVE
-        path.write_bytes(self.archive())
+        path.write_bytes(self.compressed(self.archive()))
         info = {"shell": None, "storage": "ram"}
         (folder / "manifest.json").write_text(json.dumps(session.manifest(folder, info)))
         (folder / "SHA256SUMS").write_text(kernel.checksums(folder))
@@ -140,7 +183,7 @@ class TopazUserlandTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksums"):
             session.verify(folder, info)
         (folder / "SHA256SUMS").write_text(kernel.checksums(folder))
-        with self.assertRaisesRegex(ValueError, "archive"):
+        with self.assertRaisesRegex(ValueError, "XZ"):
             session.verify(folder, info)
 
     def image_fixture(self):

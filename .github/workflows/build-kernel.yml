@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/build-kernel.yml
       - build/kernel/**
+      - build/toolchain/xz.json
       - device/xiaomi/redmi-note-12-4g/**
       - scripts/build/**
       - system/userland/**
@@ -34,16 +35,21 @@ on:
 permissions:
   contents: read
 
+env:
+  TOPAZ_QT: ${{ inputs.qt || contains(github.event.head_commit.message, '[build-topaz-qt]') }}
+
 concurrency:
   group: orca-kernel
-  cancel-in-progress: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[build-topaz-console]') }}
+  cancel-in-progress: ${{ github.event_name == 'push' && (contains(github.event.head_commit.message, '[build-topaz-console]') != contains(github.event.head_commit.message, '[build-topaz-qt]')) }}
 
 jobs:
   topaz-rootfs:
     if: >-
       github.ref == 'refs/heads/userland' &&
       ((github.event_name == 'workflow_dispatch' && inputs.target == 'topaz' && inputs.image) ||
-       (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-topaz-console]')))
+       (github.event_name == 'push' &&
+        (contains(github.event.head_commit.message, '[build-topaz-console]') !=
+         contains(github.event.head_commit.message, '[build-topaz-qt]'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -74,16 +80,16 @@ jobs:
           name: topaz-rootfs-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/rootfs
       - name: Assemble console initramfs
-        if: inputs.qt != true
+        if: env.TOPAZ_QT != 'true'
         run: python3 -B scripts/build/topaz_userland.py out/rootfs out/userland
       - name: Cross-compile Qt shell, test on ARM64 and assemble graphical initramfs
-        if: inputs.qt
+        if: env.TOPAZ_QT == 'true'
         run: |
           df -h .
           python3 -B scripts/build/topaz_qt.py out/rootfs out/userland out/qt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: topaz-${{ inputs.qt && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: topaz-${{ env.TOPAZ_QT == 'true' && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/
           retention-days: 1
           if-no-files-found: error
@@ -98,11 +104,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: topaz-${{ inputs.qt && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: topaz-${{ env.TOPAZ_QT == 'true' && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: out
       - name: Compile Linux with the verified internal initramfs
         env:
-          INCLUDE_QT: ${{ inputs.qt }}
+          INCLUDE_QT: ${{ env.TOPAZ_QT }}
         run: |
           df -h .
           args=()
@@ -127,7 +133,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: topaz-${{ inputs.qt && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: topaz-${{ env.TOPAZ_QT == 'true' && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -135,7 +141,7 @@ jobs:
           path: out/kernel
       - name: Verify transferred kernel and package unsigned boot v4 for offline inspection
         env:
-          INCLUDE_QT: ${{ inputs.qt }}
+          INCLUDE_QT: ${{ env.TOPAZ_QT }}
         run: |
           args=()
           if [[ "$INCLUDE_QT" == true ]]; then args+=(--qt-evidence out/qt); fi
@@ -143,7 +149,7 @@ jobs:
           (cd out/boot && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: topaz-boot-${{ inputs.qt && 'qt' || 'console' }}-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          name: topaz-boot-${{ env.TOPAZ_QT == 'true' && 'qt' || 'console' }}-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/boot/
           retention-days: 1
           if-no-files-found: error

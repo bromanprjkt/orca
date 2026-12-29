@@ -22,8 +22,10 @@ from virt_boot import newc
 
 BOOTFB_TEST = ROOT / "tests/kernel/topaz_bootfb_fdt_test.c"
 BOOT_POLICY = ROOT / "build/kernel/topaz-boot.json"
+XZ_TEST = ROOT / "tests/kernel/xz"
 SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(), BOOTFB_TEST,
-           BOOT_POLICY, ROOT / "scripts/build/virt_boot.py"}
+           BOOT_POLICY, XZ_TEST / "xz_config.h", XZ_TEST / "decoder_test.c",
+           ROOT / "scripts/build/virt_boot.py"}
 PAGE = 4096
 BOOT_LIMIT = 128 * 1024 ** 2
 HEADER = struct.Struct("<8s9I1536sI")
@@ -42,7 +44,9 @@ def load_window(image):
     layout = policy["fallback_layout"]
     # Even a zero-byte vendor ramdisk cannot enlarge this reference window.
     limit = layout["ramdisk_end"] - layout["kernel_offset"] - layout["dtb_reserve"] - layout["guard_pages"] * PAGE
-    require(memory <= limit, "kernel memory exceeds conservative ABL load window; use the console session")
+    require(memory <= limit,
+            f"kernel memory {memory} bytes exceeds conservative ABL load window {limit} bytes "
+            f"by {memory - limit} bytes; reduce the embedded userland")
     return dict(text_offset=offset, kernel_memory_bytes=memory, reference_limit_bytes=limit,
                 reference_commit=policy["reference"]["commit"], vendor_ramdisk_bytes="UNKNOWN",
                 device_layout="UNKNOWN")
@@ -147,6 +151,22 @@ def check_bootfb(src, out, env, log):
     subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
 
 
+def check_xz(src, out, env, log, archive):
+    library = src / "lib/xz"
+    binary = out / "topaz-xz-test"
+    command = ["gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+               "-I", XZ_TEST, "-I", src / "include", XZ_TEST / "decoder_test.c",
+               *(library / (name + ".c") for name in ("xz_dec_stream", "xz_dec_lzma2",
+                                                    "xz_dec_bcj", "xz_crc32")), "-o", binary]
+    subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+    decoded = out / "decoded-userland.cpio"
+    with archive.open("rb") as input, decoded.open("xb") as output:
+        subprocess.run([binary], env=env, stdin=input, stdout=output, stderr=log, check=True, timeout=120)
+    require(dict(bytes=decoded.stat().st_size, sha256=kernel.digest(decoded)) == session.archive_info(archive),
+            "kernel XZ decoder output differs from the userland")
+    print("Kernel XZ ARM64 decoder matched userland CPIO", decoded.stat().st_size, file=log, flush=True)
+
+
 def build_revision():
     revision = os.environ.get("GITHUB_SHA", "")
     require(os.environ.get("GITHUB_ACTIONS") == "true" and re.fullmatch("[0-9a-f]{40}", revision),
@@ -158,9 +178,10 @@ def build_revision():
     event = Path(os.environ.get("GITHUB_EVENT_PATH", ""))
     require(event.is_file() and event.stat().st_size <= 1024 ** 2, "missing build request")
     payload = json.loads(event.read_text())
+    message = str((payload.get("head_commit") or {}).get("message", "")).lower()
+    requested = [name for name in ("console", "qt") if f"[build-topaz-{name}]" in message]
     require(payload.get("ref") == "refs/heads/userland" and payload.get("after") == revision
-            and "[build-topaz-console]" in str((payload.get("head_commit") or {}).get("message", "")).lower(),
-            "push requires an explicit console build request")
+            and len(requested) == 1, "push requires exactly one explicit Topaz build request")
     return revision
 
 
@@ -179,8 +200,10 @@ def run_make(command, src, env, log):
 def build(folder, archive):
     revision = build_revision()
     if os.environ.get("GITHUB_EVENT_NAME") == "push":
-        require(json.loads((archive.parent / "manifest.json").read_text()).get("shell") is None,
-                "push builds support the console session only")
+        profile = "qt" if json.loads((archive.parent / "manifest.json").read_text()).get("shell") else "console"
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        require(f"[build-topaz-{profile}]" in event["head_commit"]["message"].lower(),
+                "userland does not match the requested Topaz session")
     folder.mkdir(parents=True)
     source = digest_files(ROOT, SOURCES)
     with tempfile.TemporaryDirectory(prefix="orca-topaz-kernel-") as tmp:
@@ -193,6 +216,7 @@ def build(folder, archive):
         shutil.copyfile(archive, out / session.ARCHIVE)
         make = ["make", "-j2", f"O={out}", "ARCH=arm64", "LLVM=1", "LLVM_IAS=1", "HOSTCC=gcc"]
         with (folder / "build.log").open("x") as log:
+            check_xz(src, out, env, log, archive)
             for target in ([f"KCONFIG_ALLCONFIG={session.CONFIG}", "alldefconfig"], ["scripts_dtc"], ["Image"]):
                 run_make([*make, *target], src, env, log)
                 session.check_config(out / ".config")

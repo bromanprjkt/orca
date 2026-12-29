@@ -85,7 +85,9 @@ class BootBundleTests(unittest.TestCase):
         data = bytearray(self.image.read_bytes())
         struct.pack_into("<Q", data, 16, limit + 4096)
         self.image.write_bytes(data)
-        with self.assertRaisesRegex(ValueError, "ABL load window"):
+        with self.assertRaisesRegex(ValueError,
+                                    f"{limit + 4096} bytes exceeds conservative ABL load window "
+                                    f"{limit} bytes by 4096 bytes"):
             boot.bundle(self.kernel, self.userland, self.dest)
         self.assertFalse(self.dest.exists())
         # A small file with a large BSS still consumes runtime kernel space.
@@ -131,16 +133,35 @@ class BootBundleTests(unittest.TestCase):
             event.write_text(json.dumps(payload))
             self.assertEqual(boot.build_revision(), "a" * 40)
             for changes in (dict(ref="refs/heads/main"), dict(after="b" * 40), dict(head_commit=None),
-                            dict(head_commit=dict(message="Docs only"))):
+                            dict(head_commit=dict(message="Docs only")),
+                            dict(head_commit=dict(message="[build-topaz-console] [build-topaz-qt]"))):
                 event.write_text(json.dumps({**payload, **changes}))
                 with self.subTest(changes=changes), self.assertRaises(ValueError):
                     boot.build_revision()
+            event.write_text(json.dumps({**payload, "head_commit": dict(message="Fix Qt [build-topaz-qt]")}))
+            self.assertEqual(boot.build_revision(), "a" * 40)
             for changes in (dict(GITHUB_ACTIONS="false"), dict(GITHUB_REF="refs/heads/main"),
                             dict(GITHUB_EVENT_NAME="pull_request")):
                 with patch.dict(os.environ, changes), self.assertRaises(ValueError):
                     boot.build_revision()
             with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch"):
                 self.assertEqual(boot.build_revision(), "a" * 40)
+
+
+    def test_push_rejects_a_payload_from_the_other_session(self):
+        event = self.base / "event.json"
+        env = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
+                   GITHUB_REF="refs/heads/userland", GITHUB_EVENT_PATH=str(event))
+        archive = self.userland / "orca-topaz.cpio.xz"
+        archive.write_bytes(b"unused format fixture")
+        for profile, shell in (("qt", None), ("console", {"build_id": "qt-fixture"})):
+            event.write_text(json.dumps(dict(ref="refs/heads/userland", after="a" * 40,
+                                            head_commit=dict(message=f"[build-topaz-{profile}]"))))
+            (self.userland / "manifest.json").write_text(json.dumps(dict(shell=shell)))
+            destination = self.base / (profile + "-kernel")
+            with patch.dict(os.environ, env), self.assertRaisesRegex(ValueError, "requested Topaz session"):
+                boot.build(destination, archive)
+            self.assertFalse(destination.exists())
 
 
 class KernelBuildLogTests(unittest.TestCase):

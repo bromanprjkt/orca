@@ -1,14 +1,17 @@
 """Build the Alpine userland embedded in an ORCA Topaz kernel, without phone access."""
 
 import argparse
+import hashlib
 import json
 import lzma
 import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import tarfile
 import tempfile
+import zlib
 
 from alpine_sysroot import require
 from arm64_probe import ROOT, digest_files
@@ -19,11 +22,76 @@ import userland
 CONFIG = ROOT / "build/kernel/topaz-userland.config"
 SESSION = ROOT / "system/userland/topaz-session.sh"
 ARCHIVE = "orca-topaz.cpio.xz"
+XZ_LOCK = ROOT / "build/toolchain/xz.json"
+XZ_OPTIONS = ("--threads=1", "--check=crc32", "--arm64",
+              "--lzma2=preset=6,dict=32MiB,lc=2,lp=2,pb=2")
+RAW_LIMIT = 512 * 1024 ** 2
 RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
            "imageformats/libqsvg.so", "iconengines/libqsvgicon.so")
 SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, *rootfs.SOURCES, kernel.KERNEL / "linux.json",
-           Path(kernel.__file__), ROOT / "scripts/validation/kernel_config.py"]
+           XZ_LOCK, Path(kernel.__file__), ROOT / "scripts/validation/kernel_config.py"]
+
+
+def compression():
+    spec = json.loads(XZ_LOCK.read_text())
+    return dict(format="xz", check="crc32", filters=["arm64", "lzma2"], preset=6,
+                dictionary_bytes=32 * 1024 ** 2, lc=2, lp=2, pb=2, encoder=spec["version"],
+                packages={name: item["sha256"] for name, item in spec["packages"].items()})
+
+
+def prepare_xz(work):
+    spec = json.loads(XZ_LOCK.read_text())
+    prefix = work / "xz"
+    prefix.mkdir()
+    for name, item in spec["packages"].items():
+        package = work / (name + ".deb")
+        kernel.download(item, package)
+        members = subprocess.check_output(["ar", "t", package], text=True).splitlines()
+        data = [member for member in members if member.startswith("data.tar")]
+        require(len(data) == 1 and data[0] in ("data.tar.xz", "data.tar.zst"), "invalid XZ tool package")
+        content = subprocess.check_output(["ar", "p", package, data[0]])
+        codec = "--xz" if data[0].endswith(".xz") else "--zstd"
+        subprocess.run(["tar", codec, "--extract", "--file=-", "--directory", prefix,
+                        "--no-same-owner", "--no-same-permissions"], input=content, check=True, timeout=60)
+    executable = prefix / "usr/bin/xz"
+    library = prefix / "usr/lib/x86_64-linux-gnu"
+    env = dict(PATH="/usr/bin:/bin", LC_ALL="C", LD_LIBRARY_PATH=str(library.resolve()),
+               XZ_OPT="", XZ_DEFAULTS="")
+    version = subprocess.check_output([executable, "--version"], text=True, env=env, timeout=10)
+    require(version.splitlines() == ["xz (XZ Utils) " + spec["version"], "liblzma " + spec["version"]],
+            "unexpected XZ encoder or library")
+    return executable, env
+
+
+def archive_info(path):
+    with path.open("rb") as stream:
+        header = stream.read(12)
+        require(header[:8] == b"\xfd7zXZ\0\0\x01"
+                and int.from_bytes(header[8:], "little") == zlib.crc32(header[6:8]),
+                "invalid XZ header or CRC32 check")
+        size = stream.read(1)
+        require(size and size != b"\0", "missing XZ block")
+        block = size + stream.read((size[0] + 1) * 4 - 1)
+        require(len(block) >= 12 and block[1:7] == b"\x01\x0a\0\x21\x01\x1a"
+                and not any(block[7:-4])
+                and int.from_bytes(block[-4:], "little") == zlib.crc32(block[:-4]),
+                "expected ARM64 BCJ and 32 MiB LZMA2 filters")
+    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=64 * 1024 ** 2)
+    digest, total = hashlib.sha256(), 0
+    try:
+        with path.open("rb") as stream:
+            while not decoder.eof:
+                chunk = stream.read(1024 * 1024) if decoder.needs_input else b""
+                require(chunk or not decoder.needs_input, "truncated XZ archive")
+                data = decoder.decompress(chunk, max_length=1024 * 1024)
+                total += len(data)
+                require(total <= RAW_LIMIT, "uncompressed userland exceeds budget")
+                digest.update(data)
+            require(not decoder.unused_data and not stream.read(1), "trailing XZ data")
+    except lzma.LZMAError as exc:
+        raise ValueError("invalid userland XZ stream") from exc
+    return dict(bytes=total, sha256=digest.hexdigest())
 
 
 def check_config(path):
@@ -120,13 +188,15 @@ def inputs(base, shell, *, qt=None):
     tag = "topaz-" + source[:12] + ("-" + app["build_id"] if app else "-console")
     return dict(project="ORCA", profile="topaz-userland", target="aarch64-linux-musl", build_id=tag,
                 source_sha256=source, rootfs_sha256=root_hash, shell=app, release=RELEASE,
-                kernel=kernel.SPEC["linux"], storage="ram", device="NOT_TESTED", boot="NOT_TESTED")
+                kernel=kernel.SPEC["linux"], storage="ram", compression=compression(),
+                device="NOT_TESTED", boot="NOT_TESTED")
 
 
 def manifest(folder, info):
     path = folder / ARCHIVE
     require(0 < path.stat().st_size < 128 * 1024 ** 2, "archive exceeds reference boot budget")
-    return {**info, "archive": ARCHIVE, "bytes": path.stat().st_size, "sha256": kernel.digest(path)}
+    return {**info, "archive": ARCHIVE, "bytes": path.stat().st_size, "sha256": kernel.digest(path),
+            "uncompressed": archive_info(path)}
 
 
 def verify(folder, info):
@@ -147,9 +217,16 @@ def build(output, base, shell, info, *, prepared_client=None):
         require(bool(client) == bool(info["shell"]), "missing or unexpected Qt client")
         if shell:
             prepare_client(shell, client)
-        with tarfile.open(base / rootfs.TAR, "r:") as tar, lzma.open(
-                stage / ARCHIVE, "xb", check=lzma.CHECK_CRC32, preset=2) as stream:
+        raw = Path(tmp) / "userland.cpio"
+        with tarfile.open(base / rootfs.TAR, "r:") as tar, raw.open("xb") as stream:
             write_archive(tar, stream, info["build_id"], client)
+        require(0 < raw.stat().st_size <= RAW_LIMIT, "uncompressed userland exceeds budget")
+        executable, env = prepare_xz(Path(tmp))
+        with (stage / ARCHIVE).open("xb") as stream:
+            subprocess.run([executable, *XZ_OPTIONS, "--stdout", raw], env=env,
+                           stdout=stream, check=True, timeout=900)
+        require(archive_info(stage / ARCHIVE) == dict(bytes=raw.stat().st_size, sha256=kernel.digest(raw)),
+                "compressed userland differs from source CPIO")
         app = info["shell"] if prepared_client else None
         require(inputs(base, shell, qt=app) == info, "userland inputs changed during assembly")
         shutil.copyfile(CONFIG, stage / CONFIG.name)
