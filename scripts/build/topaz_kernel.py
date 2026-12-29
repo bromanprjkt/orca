@@ -19,13 +19,32 @@ import topaz_userland as session
 import topaz_qt
 from virt_boot import newc
 
-SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(),
-           ROOT / "scripts/build/virt_boot.py"}
+BOOTFB_TEST = ROOT / "tests/kernel/topaz_bootfb_fdt_test.c"
+BOOT_POLICY = ROOT / "build/kernel/topaz-boot.json"
+SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(), BOOTFB_TEST,
+           BOOT_POLICY, ROOT / "scripts/build/virt_boot.py"}
 PAGE = 4096
 BOOT_LIMIT = 128 * 1024 ** 2
 HEADER = struct.Struct("<8s9I1536sI")
 # AOSP boot_img_hdr_v4, system/tools/mkbootimg at 808ecd09666ffe0ff5800f02af693abce56eb395.
 # A small, empty generic ramdisk keeps the actual /init entirely inside Linux.
+
+
+def load_window(image):
+    with image.open("rb") as src:
+        header = src.read(64)
+    require(len(header) == 64, "truncated ARM64 header")
+    offset, memory, flags = struct.unpack_from("<3Q", header, 8)
+    require(header[56:60] == b"ARMd" and flags & 7 == 2 and memory >= image.stat().st_size,
+            "expected a 4 KiB little-endian ARM64 Image with an effective size")
+    policy = json.loads(BOOT_POLICY.read_text())
+    layout = policy["fallback_layout"]
+    # Even a zero-byte vendor ramdisk cannot enlarge this reference window.
+    limit = layout["ramdisk_end"] - layout["kernel_offset"] - layout["dtb_reserve"] - layout["guard_pages"] * PAGE
+    require(memory <= limit, "kernel memory exceeds conservative ABL load window; use the console session")
+    return dict(text_offset=offset, kernel_memory_bytes=memory, reference_limit_bytes=limit,
+                reference_commit=policy["reference"]["commit"], vendor_ramdisk_bytes="UNKNOWN",
+                device_layout="UNKNOWN")
 
 
 def boot_sections(image):
@@ -76,23 +95,21 @@ def verify_boot(image, target):
 
 def boot_report(image, target, info, userland):
     verify_boot(image, target)
-    with image.open("rb") as src:
-        header = src.read(64)
-    offset, memory, flags = struct.unpack_from("<3Q", header, 8)
-    require(header[56:60] == b"ARMd" and flags & 7 == 2 and memory >= image.stat().st_size,
-            "expected a 4 KiB little-endian ARM64 Image with an effective size")
+    window = load_window(image)
     require(info["image"] == {"sha256": kernel.digest(image), "size": image.stat().st_size}
             and info["archive_sha256"] == userland["sha256"], "different build inputs")
     return dict(project="ORCA", profile="topaz-userland", release=info["release"], revision=info["revision"],
                 build_id=info["build_id"], session="qt" if userland["shell"] else "console",
                 archive_sha256=info["archive_sha256"], image=info["image"], header_version=4, page_size=PAGE,
-                text_offset=offset, kernel_memory_bytes=memory, bytes=target.stat().st_size,
+                text_offset=window["text_offset"], kernel_memory_bytes=window["kernel_memory_bytes"],
+                load_window=window, bytes=target.stat().st_size,
                 sha256=kernel.digest(target), signed=False, dtb="EXTERNAL", boot="NOT_TESTED",
                 device="NOT_TESTED", physical_test="BLOCKED", verification="INTEGRATION_TESTED")
 
 
 def bundle(folder, userland, dest, *, check=False):
     image, target = folder / "Image", dest / "boot.img"
+    load_window(image)
     if not check:
         dest.mkdir(parents=True)
         package(image, target)
@@ -111,15 +128,45 @@ def bundle(folder, userland, dest, *, check=False):
 def check_image(image, config, archive):
     session.check_config(config)
     details = kernel.image_info(image, config.read_bytes())
+    load_window(image)
     require(image.read_bytes().count(archive.read_bytes()) == 1, "missing or duplicate embedded userland")
     boot_sections(image)
     return details
 
 
-def build(folder, archive):
+def check_bootfb(src, out, env, log):
+    library = src / "scripts/dtc/libfdt"
+    test = out / "topaz-bootfb-fdt-test"
+    names = ("fdt", "fdt_ro", "fdt_rw", "fdt_wip", "fdt_sw", "fdt_empty_tree")
+    command = ["gcc", "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
+               "-I", library, "-I", kernel.BOOTFB[0].parent, BOOTFB_TEST,
+               *(library / (name + ".c") for name in names), "-o", test]
+    subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+    subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
+
+
+def build_revision():
     revision = os.environ.get("GITHUB_SHA", "")
-    require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and re.fullmatch("[0-9a-f]{40}", revision),
-            "run the full kernel build manually in GitHub Actions")
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and re.fullmatch("[0-9a-f]{40}", revision),
+            "run the full kernel build in GitHub Actions")
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        return revision
+    require(os.environ.get("GITHUB_EVENT_NAME") == "push"
+            and os.environ.get("GITHUB_REF") == "refs/heads/userland", "unexpected build event")
+    event = Path(os.environ.get("GITHUB_EVENT_PATH", ""))
+    require(event.is_file() and event.stat().st_size <= 1024 ** 2, "missing build request")
+    payload = json.loads(event.read_text())
+    require(payload.get("ref") == "refs/heads/userland" and payload.get("after") == revision
+            and "[build-topaz-console]" in str((payload.get("head_commit") or {}).get("message", "")).lower(),
+            "push requires an explicit console build request")
+    return revision
+
+
+def build(folder, archive):
+    revision = build_revision()
+    if os.environ.get("GITHUB_EVENT_NAME") == "push":
+        require(json.loads((archive.parent / "manifest.json").read_text()).get("shell") is None,
+                "push builds support the console session only")
     folder.mkdir(parents=True)
     source = digest_files(ROOT, SOURCES)
     with tempfile.TemporaryDirectory(prefix="orca-topaz-kernel-") as tmp:
@@ -138,9 +185,12 @@ def build(folder, archive):
                 if target == ["scripts_dtc"]:
                     # Compile the reference wiring only. The lab container takes its DTB from ABL.
                     kernel.check_board(src, out, env, log, "topaz")
+                    check_bootfb(src, out, env, log)
             for key in ("TOUCHSCREEN_TOPAZ_FTS", "I2C_QCOM_GENI", "DRM_SIMPLEDRM"):
                 obj = kernel.objects_for("topaz")[key]
                 print("Checked", obj, kernel.check_object(out / obj, env), file=log)
+            obj = "drivers/firmware/qcom/topaz-bootfb.o"
+            print("Checked", obj, kernel.check_object(out / obj, env), file=log)
         image = kernel.check_image(out)
         shutil.copyfile(out / ".config", folder / "kernel.config")
         shutil.copyfile(out / "arch/arm64/boot/Image", folder / "Image")

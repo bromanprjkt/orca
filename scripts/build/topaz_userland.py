@@ -29,7 +29,8 @@ SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, *rootfs.SOURCES, kernel.KE
 def check_config(path):
     expected = kernel.parse_config(CONFIG.read_text())
     expected.update(ARM64="y", ARM_PSCI_FW="y", ARM_GIC_V3="y", BLOCK="n", MODULES="n",
-                    INITRAMFS_FORCE="y", CMDLINE_FORCE="y", INITRAMFS_SOURCE=f'"{ARCHIVE}"')
+                    INITRAMFS_FORCE="y", CMDLINE_FORCE="y", INITRAMFS_SOURCE=f'"{ARCHIVE}"',
+                    ARCH_USE_MEMREMAP_PROT="y", SERIAL_EARLYCON="y", FONT_8x16="y")
     actual = kernel.parse_config(path.read_text())
     wrong = [key for key, value in expected.items() if actual.get(key) != value]
     for name in ("SCSI_UFS_QCOM", "BLK_DEV_SD", "MMC_BLOCK", "SWAP", "ZRAM", "REMOTEPROC"):

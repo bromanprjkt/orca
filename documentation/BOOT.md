@@ -1,6 +1,6 @@
 # Rantai boot
 
-Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` dan `tapas` menghasilkan bukti kompilasi objek serta DTB uji. Build dapat menyertakan Image ARM64 mentah untuk pemeriksaan di CI. Boot fisik berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. [Hasil integrasi](INTEGRATION.md) mencatat verifikasi per profil.
+Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` dan `tapas` menghasilkan bukti kompilasi objek serta DTB uji. Build dapat menyertakan Image ARM64 mentah untuk pemeriksaan di CI. Boot fisik berstatus `BLOCKED`. Satu percobaan pada Topaz berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. [Hasil integrasi](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026) mencatat kegagalan dan pemulihan Android.
 
 ## Boot virtual ARM64
 
@@ -44,6 +44,20 @@ Opsi `--kernel-apk PATH` dan `--qemu PATH` menerima berkas lokal yang cocok deng
 
 Tiga resep memberi nilai berbeda untuk `super`. Resep kernel Xiaomi memuat `SUPER_IMAGE_SIZE=0x10000000` atau 256 MiB. [Konfigurasi topnotchfreaks](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/BoardConfig.mk) menyebut 6.144 MiB dan Xiaomi Topaz Dev 7.168 MiB. Periksa konteks build, metadata tata letak dan [status snapshot](https://source.android.com/docs/core/ota/virtual_ab) untuk versi unit yang tepat. Nilai tabel ini tidak boleh digunakan sebagai dasar operasi partisi.
 
+## Diagnostik boot Topaz
+
+Profil RAM memakai `earlycon=topazfb` dan adaptor [framebuffer ABL](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-bootfb.c). Adaptor memerlukan identitas board Topaz, Khaje 518 revisi 1.0 dan tepat satu reservasi aktif berlabel `cont_splash_region` pada `0x5c000000`, sepanjang 15 MiB. Daftar ID dasar juga boleh memuat KhajeIoT 586 revisi 1.0. Ketidakcocokan menolak pemetaan. DTB probe tetap nonaktif dan tidak menggantikan DT ABL.
+
+Konsol awal menggambar teks 1080 × 2400 dengan stride 4320 pada buffer yang sudah disiapkan firmware. Baris berputar tanpa menyalin seluruh layar. Adaptor kemudian mendaftarkan perangkat `simple-framebuffer` untuk simpledrm dan konsol VT. Tidak ada inisialisasi panel, GPU atau pengendali sentuh pada adaptor ini. Reservasi yang cocok belum membuktikan bahwa panel fisik sedang memindai buffer tersebut.
+
+Konfigurasi bring-up memilih VA 48 bit, satu CPU aktif melalui `maxcpus=1`, buffer log 1 MiB, `panic=0`, serta mempertahankan clock dan domain daya yang ditinggalkan firmware. Parameter tersebut digunakan untuk diagnosis boot awal. Pengoperasian delapan inti, daya dan kinerja memerlukan pengujian lanjutan.
+
+### Ruang pemuatan kernel
+
+Batas partisi boot 128 MiB hanya memeriksa ukuran kontainer. [Kebijakan perakit](../build/kernel/topaz-boot.json) juga memeriksa `image_size` ARM64 yang mencakup BSS. Acuannya adalah [ABL publik](https://github.com/SHIFTPHONES/android_bootable_bootloader_edk2/blob/7d391d8b1059ed48259728cab004ca6f16ee3de2/QcomModulePkg/Library/BootLib/BootLinux.c), dengan offset kernel 512 KiB, akhir buffer fallback 86 MiB, cadangan DTB 2 MiB dan dua halaman penjaga. Batas atas konservatifnya 87.547.904 byte sebelum memperhitungkan ramdisk vendor.
+
+Image Qt percobaan pertama meminta 100.532.224 byte memori kernel. Perakit sekarang menolaknya sebelum membuat bundle. Image konsol sebelumnya meminta 18.481.152 byte dan berada di bawah batas acuan. Nilai aktual firmware Topaz dan ukuran ramdisk vendor masih `UNKNOWN`. Kecocokan batas acuan tidak mengonfirmasi keberhasilan boot. Build diagnosis berikutnya memakai sesi konsol.
+
 ## Identifikasi device tree
 
 [Makefile Qualcomm](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/Makefile) pada revisi `c262319f01ff` memuat overlay [Topaz](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/topaz-khaje-idp-nopmi-overlay.dts) dan [Tapas](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/tapas-khaje-idp-nopmi-overlay.dts). Keduanya memakai ID SoC `586 0x10000`, board `0x30022 0`, PMIC `0x2d 0 0 0` dan daftar `compatible` yang sama. [DTSI Topaz](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/topaz-khaje-idp-nopmi.dtsi) menambahkan `st,st21nfc` di `0x08`. Node ini tidak terdapat di [DTSI Tapas](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/tapas-khaje-idp-nopmi.dtsi).
@@ -67,14 +81,18 @@ Periksa [KMI](https://source.android.com/docs/core/architecture/kernel/stable-km
 
 Pada 28 Desember 2026, Android melaporkan slot `_b`, partisi dinamis, Virtual A/B, `dtb_idx=1` dan `dtbo_idx=51`. Properti boot menunjukkan `flash.locked=1`, `vbmeta.device_state=locked` dan `verifiedbootstate=green`. Nilai tersebut berasal dari sistem yang sedang berjalan. Keadaan bootloader, [AVB dan perlindungan rollback](https://source.android.com/docs/security/features/verifiedboot) masih memerlukan verifikasi independen.
 
+Pemeriksaan langsung pada 29 Desember 2026 menunjukkan hasil berbeda. Fastboot bootloader melaporkan `product=topaz`, `unlocked=yes`, `is-userspace=no` dan `current-slot=b`. Perintah `oem device-info` mengonfirmasi `Device unlocked=true`. Kedua partisi `boot_a` dan `boot_b` berukuran `0x8000000` atau 128 MiB. Informasi dari Fastboot ini menggantikan dugaan status kunci berdasarkan properti Android. `secure=yes` dan `Verity mode=true` juga dilaporkan, sehingga hasil tersebut tidak berarti seluruh mekanisme verifikasi dinonaktifkan.
+
+Perpindahan Android ke bootloader dan kembali ke Android berhasil. Fastboot baru muncul di USB setelah kabel disambungkan ulang saat layar FASTBOOT aktif. ADB mengonfirmasi Android selesai boot dan kernel Zepharo tetap berjalan. Pemeriksaan ini belum menjalankan kernel ORCA. [Catatan pengujian](INTEGRATION.md#pemeriksaan-bootloader-topaz-29-desember-2026) memisahkan hasil tersebut dari status boot ORCA.
+
 Sebelum merencanakan uji fisik, cocokkan DT aktif, peta memori dan area cadangan, format header, lokasi ramdisk, daya, suhu, konsol awal dan jalur [pemulihan](RELEASE.md). Profil Topaz belum menghasilkan image instalasi. Jangan gunakan Image atau initramfs QEMU pada perangkat.
 
 ## Kelayakan dual boot
 
-Boot manager Android dan ORCA berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. Pada keadaan bootloader terakhir yang tercatat, belum ditemukan jalur yang didukung untuk memasang pemilih OS sambil mempertahankan bootloader, partisi dan data Android. ORCA juga belum mencapai boot fisik mandiri.
+Boot manager Android dan ORCA berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. Status unlocked yang teramati memungkinkan peninjauan boot sementara, tetapi belum membuktikan dukungan menu boot permanen. Penempatan sistem, pemilihan OS dan pemulihan masih memerlukan rancangan tersendiri. ORCA belum mencapai boot fisik mandiri.
 
 [Virtual A/B](https://source.android.com/docs/core/ota/virtual_ab) memakai slot dan snapshot untuk pembaruan Android. [Konfigurasi Topaz](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/device.mk) mengaktifkan mekanisme ini. `super` memuat partisi logis Android, dan [fstab](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/rootdir/etc/fstab.qcom) mencantumkan `userdata` dan `metadata` tanpa pemilihan slot. Memakai satu slot untuk OS kedua dapat mengganggu pembaruan atau pemulihan Android.
 
 [Port Windows komunitas](https://github.com/MakrSas/topaz-woa/tree/2029e1f02f0728c9ed668424e2621cc5bc384a09) melaporkan boot alternatif pada keluarga perangkat ini. Tata letak yang dipakai menambah partisi dan mencadangkan slot untuk UEFI. Susunan tersebut berada di luar batas pengembangan ORCA.
 
-Boot satu sesi ke RAM dapat ditinjau terpisah jika didukung bootloader unit pengujian. [Fastboot AOSP](https://android.googlesource.com/platform/system/core/+/android-16.0.0_r1/fastboot/fastboot.cpp) mengirim image sementara melalui operasi `boot`. Dukungan protokol ini tidak menjamin bootloader Topaz menerima image ORCA atau meneruskan DTB serta ramdisk yang sesuai. Jalur tersebut belum diuji untuk ORCA dan tidak menyediakan menu boot permanen.
+Boot satu sesi ke RAM dapat ditinjau terpisah jika didukung bootloader unit pengujian. [Fastboot AOSP](https://android.googlesource.com/platform/system/core/+/android-16.0.0_r1/fastboot/fastboot.cpp) mengirim image sementara melalui operasi `boot`. Dukungan protokol ini tidak menjamin bootloader Topaz menerima image ORCA atau meneruskan DTB serta ramdisk yang sesuai. [Percobaan pertama ORCA](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026) berhasil mengirim image, kemudian menghasilkan putusnya USB dan bootloop. Slot aktif berubah setelah kegagalan tersebut. Pemulihan memerlukan pemilihan kembali slot Android semula. Jalur ini belum berhasil menjalankan ORCA dan tidak menyediakan menu boot permanen.

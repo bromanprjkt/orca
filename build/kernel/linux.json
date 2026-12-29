@@ -205,5 +205,15 @@
       "Documentation/devicetree/bindings/remoteproc/qcom,rpm-proc.yaml": "452a46acbfa5b2ba7811e615dcd4b0cafef9280597cc4e4f59135dce1a11a2b7",
       "Documentation/devicetree/bindings/soc/qcom/qcom,smd-rpm.yaml": "818ea57a9b23f9068bb58443f8a9ea1c2938e9bbb21c8ff29ee19582e9306556"
     }
+  },
+  "boot_display": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "splash_reference": "https://api.github.com/repositories/1432508741/contents/shim/console.h?ref=8a54c9a06534babd1dd412140feada41af6400f5",
+    "splash_sha256": "8cbd9e8f719b747dadd15e95ef368a3a868ccb3fc3c46940bc424100de733e26",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "b90c3ad4bb25c873c427cd070a8391a922b4eccc28de64251d9b60fb000f0383",
+      "drivers/firmware/qcom/Makefile": "0f7294de419cbd57a8b06f1bee8ebbad2bbecbef55da702a144eac1d03e5beaa"
+    }
   }
 }

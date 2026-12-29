@@ -1,0 +1,20 @@
+{
+  "reference": {
+    "repository": "https://github.com/SHIFTPHONES/android_bootable_bootloader_edk2",
+    "commit": "7d391d8b1059ed48259728cab004ca6f16ee3de2",
+    "license": "BSD-3-Clause",
+    "sha256": {
+      "QcomModulePkg/Library/BootLib/BootLinux.c": "63702580308a217796022b133979c705e6de34cb75c5c79b7eb6d89176131573",
+      "QcomModulePkg/Include/Library/BootLinux.h": "7dc29b2dab72987ffabf3f4127e20ed37d5588731ff478f55de17c895db81c3f",
+      "QcomModulePkg/QcomModulePkg.dec": "08bd18374de6872541b2936d4774b9d9838f4d83196b83bd290cba869f184d1c"
+    }
+  },
+  "fallback_layout": {
+    "kernel_offset": 524288,
+    "ramdisk_end": 90177536,
+    "dtb_reserve": 2097152,
+    "guard_pages": 2
+  },
+  "device_layout": "UNKNOWN",
+  "policy": "Conservative early-boot size ceiling from the public ABL fallback. Vendor ramdisk consumes additional space. Actual Topaz firmware may override these values."
+}

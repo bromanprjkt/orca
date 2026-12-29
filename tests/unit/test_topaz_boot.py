@@ -45,6 +45,7 @@ class BootBundleTests(unittest.TestCase):
         self.assertFalse(info["signed"])
         self.assertEqual(info["physical_test"], "BLOCKED")
         self.assertEqual(info["kernel_memory_bytes"], 8192)
+        self.assertEqual(info["load_window"]["device_layout"], "UNKNOWN")
         self.assertEqual(info["session"], "console")
         with self.assertRaises(FileExistsError):
             boot.bundle(self.kernel, self.userland, self.dest)
@@ -76,6 +77,20 @@ class BootBundleTests(unittest.TestCase):
             with self.subTest(size=size, flags=flags), self.assertRaisesRegex(ValueError, "4 KiB"):
                 boot.bundle(self.kernel, self.userland, self.base / f"boot-{size}-{flags}")
 
+    def test_runtime_memory_limit_includes_bss_and_does_not_authorize_boot(self):
+        limit = boot.load_window(self.image)["reference_limit_bytes"]
+        self.assertEqual(limit, 87547904)
+        data = bytearray(self.image.read_bytes())
+        struct.pack_into("<Q", data, 16, limit + 4096)
+        self.image.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "ABL load window"):
+            boot.bundle(self.kernel, self.userland, self.dest)
+        self.assertFalse(self.dest.exists())
+        # A small file with a large BSS still consumes runtime kernel space.
+        struct.pack_into("<Q", data, 16, limit)
+        self.image.write_bytes(data)
+        self.assertEqual(boot.load_window(self.image)["device_layout"], "UNKNOWN")
+
     def test_reject_different_qt_attempt_or_rootfs(self):
         run = dict(GITHUB_SHA=self.info["revision"], GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1")
         base = dict(revision=self.info["revision"], build_id="123", attempt="1")
@@ -103,6 +118,27 @@ class BootBundleTests(unittest.TestCase):
         with patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2",
                         GITHUB_SHA="a" * 40):
             self.assertEqual(qt.run_identity()["GITHUB_RUN_ATTEMPT"], "2")
+
+    def test_push_build_requires_matching_revision_branch_and_opt_in(self):
+        event = self.base / "event.json"
+        payload = dict(ref="refs/heads/userland", after="a" * 40,
+                       head_commit=dict(message="Fix Topaz boot [build-topaz-console]"))
+        env = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
+                   GITHUB_REF="refs/heads/userland", GITHUB_EVENT_PATH=str(event))
+        with patch.dict(os.environ, env):
+            event.write_text(json.dumps(payload))
+            self.assertEqual(boot.build_revision(), "a" * 40)
+            for changes in (dict(ref="refs/heads/main"), dict(after="b" * 40), dict(head_commit=None),
+                            dict(head_commit=dict(message="Docs only"))):
+                event.write_text(json.dumps({**payload, **changes}))
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    boot.build_revision()
+            for changes in (dict(GITHUB_ACTIONS="false"), dict(GITHUB_REF="refs/heads/main"),
+                            dict(GITHUB_EVENT_NAME="pull_request")):
+                with patch.dict(os.environ, changes), self.assertRaises(ValueError):
+                    boot.build_revision()
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch"):
+                self.assertEqual(boot.build_revision(), "a" * 40)
 
 
 class TopazDtbTests(unittest.TestCase):
@@ -136,7 +172,7 @@ class TopazDtbTests(unittest.TestCase):
 
     def test_refuse_wrong_variant_vendor_bindings_and_placeholders(self):
         for path, key, value, reason in (
-                ("/", "qcom,msm-id", [518, 65536, 586, 65536], "msm_id"),
+                ("/", "qcom,msm-id", [518, 65536, 586, 131072], "msm_id"),
                 ("/", "qcom,board-id", [0x20022, 0], "board_id"),
                 ("/memory", "reg", [0, 0, 0, 0], "memory"), (self.nfc, "reg", [9], "st21_wiring"),
                 (self.qup, "status", "disabled", "touch"),
@@ -150,6 +186,22 @@ class TopazDtbTests(unittest.TestCase):
             nodes = {**self.nodes, path: {**self.nodes[path], key: value}}
             with self.subTest(key=key, value=value):
                 self.assertIn(reason, dtb.inspect(nodes)["missing"])
+
+    def test_vendor_msm_list_is_consistent_with_the_session(self):
+        script = qt.session.SESSION.read_text().split("dt=/sys/firmware/devicetree/base\n", 1)[1].split("# ST21", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "qcom,board-id").write_bytes(struct.pack(">II", 0x30022, 0))
+            (tree / "compatible").write_bytes(b"qcom,khaje\0")
+            for ids, wanted in (([518, 65536], True), ([518, 65536, 586, 65536], True),
+                                ([586, 65536, 518, 65536], True), ([586, 65536], False),
+                                ([518, 131072], False), ([518, 65536, 518, 65536], False),
+                                ([518, 65536, 1234, 65536], False), ([], False)):
+                (tree / "qcom,msm-id").write_bytes(struct.pack(">" + "I" * len(ids), *ids))
+                result = subprocess.run(["sh", "-ec", script], env=dict(dt=tmp, PATH=os.environ["PATH"]))
+                with self.subTest(ids=ids):
+                    self.assertEqual(dtb.khaje_ids(ids), wanted)
+                    self.assertEqual(result.returncode == 0, wanted)
 
     def test_memory_intervals(self):
         self.assertEqual(dtb.regions([1, 0, 0, 4096]), [(2**32, 2**32 + 4096)])

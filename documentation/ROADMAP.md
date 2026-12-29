@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 29 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil mengompilasi kernel ARM64 dengan userland konsol Topaz di RAM. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 29 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt dalam dua build terpisah. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -9,8 +9,9 @@ Pembaruan 29 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di
 | 2 | [Rootfs](BUILD.md#rootfs-alpine) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua rakitan 22 paket identik. Uji arsip dan siklus apk lulus. |
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
-| 3 | [Userland native Topaz](USERLAND.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | [Image konsol](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) lulus pemeriksaan artefak. Profil Qt lulus uji offscreen dan verifikasi isi objek initramfs ARM64. Boot Topaz belum diuji. |
-| 3 | [Boot fisik](BOOT.md) | `BLOCKED` | `NOT_TESTED` | Sesi RAM memerlukan DT aktif, reservasi, regulator, konsol, konfirmasi bootloader serta pemulihan. |
+| 3 | [Userland native Topaz](USERLAND.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | [Profil Qt](INTEGRATION.md#kernel-topaz-dengan-qt-29-desember-2026) lulus uji offscreen dan pemeriksaan `boot.img` v4. Percobaan fisik menghasilkan bootloop. Kernel dan userland ORCA belum terbukti berjalan di Topaz. |
+| 3 | [Boot fisik](BOOT.md) | `BLOCKED` | `PHYSICAL_DEVICE_TESTED` | [Satu percobaan RAM](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026) gagal dengan bootloop. Android pulih setelah slot `b` dipilih kembali. Belum ada log tahap awal untuk menentukan penyebab kegagalan. |
+| 3 | [Diagnostik framebuffer ABL](BOOT.md#diagnostik-boot-topaz) | `IMPLEMENTED` | `COMPILED` | Parser DT lulus uji libfdt dan adaptor berhasil dikompilasi ARM64. Tampilan log dan handoff simpledrm pada ponsel belum diuji. |
 | 3 | [Dual boot Android dan ORCA](BOOT.md#kelayakan-dual-boot) | `BLOCKED` | `NOT_TESTED` | Belum ada jalur yang terverifikasi untuk mempertahankan instalasi Android dan menambahkan menu boot. |
 | 4 | [Inventaris Linux](HARDWARE.md#inventaris-linux) | `IMPLEMENTED` | `EMULATOR_TESTED` | Enumerasi pada mesin `virt`. Fungsi periferal kedua ponsel belum diuji di ORCA. |
 | 4 | Jaringan dan memori virtual | `IMPLEMENTED` | `EMULATOR_TESTED` | UDP dua arah, DHCP dari shell, pembatasan cgroup dan swap zRAM lulus di [QEMU](QEMU.md). |

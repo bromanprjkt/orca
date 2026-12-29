@@ -18,7 +18,12 @@ stage='Topaz device tree'
 dt=/sys/firmware/devicetree/base
 # Check big-endian Khaje 518 and Topaz board IDs before granting device access.
 [ -f "$dt/qcom,msm-id" ] && [ -f "$dt/qcom,board-id" ] || exit 1
-[ "$(od -An -tx1 -v "$dt/qcom,msm-id" | tr -d ' \n')" = 0000020600010000 ]
+msm=$(od -An -tx1 -v "$dt/qcom,msm-id" | tr -d ' \n')
+# The reference base DT also lists KhajeIoT. Keep the observed 518 revision mandatory.
+case $msm in
+    0000020600010000|00000206000100000000024a00010000|0000024a000100000000020600010000) ;;
+    *) exit 1 ;;
+esac
 [ "$(od -An -tx1 -v "$dt/qcom,board-id" | tr -d ' \n')" = 0003002200000000 ]
 tr '\000' '\n' <"$dt/compatible" | grep -qx 'qcom,khaje'
 # ST21 is a board discriminator. It does not need an NFC driver in this session.

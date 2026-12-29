@@ -48,6 +48,7 @@ class TopazUserlandTests(unittest.TestCase):
         self.base = Path(tmp.name)
         self.config = self.base / "kernel.config"
         self.options = session.CONFIG.read_text() + "CONFIG_ARM64=y\nCONFIG_ARM_PSCI_FW=y\nCONFIG_ARM_GIC_V3=y\n"
+        self.options += "CONFIG_ARCH_USE_MEMREMAP_PROT=y\nCONFIG_SERIAL_EARLYCON=y\nCONFIG_FONT_8x16=y\n"
         self.config.write_text(self.options)
 
     def test_reject_external_init_storage_and_wrong_profiles(self):
@@ -59,6 +60,18 @@ class TopazUserlandTests(unittest.TestCase):
                      self.options.replace("INITRAMFS_FORCE=y", "INITRAMFS_FORCE=n"),
                      self.options + "CONFIG_SCSI_UFS_QCOM=y\n", self.options + "CONFIG_MMC_BLOCK=m\n"):
             self.config.write_text(text)
+            with self.assertRaises(ValueError):
+                session.check_config(self.config)
+
+    def test_require_visible_boot_diagnostics_and_single_cpu_bringup(self):
+        values = kernel.parse_config(self.options)
+        self.assertEqual(values["QCOM_TOPAZ_BOOTFB"], "y")
+        self.assertEqual(values["ARM64_VA_BITS_48"], "y")
+        for argument in ("earlycon=topazfb", "console=tty0", "panic=0", "maxcpus=1",
+                         "clk_ignore_unused", "pd_ignore_unused"):
+            self.assertIn(argument, values["CMDLINE"].strip('"').split())
+        for key, value in (("QCOM_TOPAZ_BOOTFB", "n"), ("ARM64_VA_BITS_48", "n"), ("LOG_BUF_SHIFT", "17")):
+            self.config.write_text(self.options + f"CONFIG_{key}={value}\n")
             with self.assertRaises(ValueError):
                 session.check_config(self.config)
 
@@ -134,6 +147,7 @@ class TopazUserlandTests(unittest.TestCase):
         data[56:60] = b"ARMd"
         data += b"Linux version " + session.RELEASE.encode() + b" IKCFG_ST"
         data += gzip.compress(self.config.read_bytes()) + b"IKCFG_ED"
+        struct.pack_into("<3Q", data, 8, 0, (len(data) + archive.stat().st_size + 4095) & ~4095, 10)
         image.write_bytes(data + archive.read_bytes())
         return image, archive, data
 

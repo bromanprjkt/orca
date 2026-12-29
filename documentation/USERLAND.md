@@ -2,7 +2,7 @@
 
 Cabang `userland` menyiapkan sesi Linux mandiri di Redmi Note 12 4G NFC. Sasaran boot satu sesi adalah pemuatan Image ORCA dari bootloader Xiaomi. Kernel membawa rootfs Alpine dalam RAM. Android tidak menjalankan proses atau driver untuk sesi ini. Perubahan berkas, PIN dan setelan hilang saat sesi berakhir.
 
-**Status per 29 Desember 2026.** Perakitan `IN_PROGRESS` dengan verifikasi `INTEGRATION_TESTED`. Boot fisik `BLOCKED` dengan verifikasi `NOT_TESTED`. Arsip CPIO adalah masukan Kbuild. Belum ada image yang disetujui untuk uji perangkat. [Klien X11](USERLAND_X11.md) hanya untuk uji aplikasi di Android.
+**Status per 29 Desember 2026.** Perakitan `IN_PROGRESS` dengan verifikasi `INTEGRATION_TESTED`. Boot fisik `BLOCKED`. [Satu percobaan boot RAM](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026) berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. Android berhasil dipulihkan ke slot semula. Arsip CPIO adalah masukan Kbuild. Belum tersedia image instalasi perangkat. [Klien X11](USERLAND_X11.md) hanya untuk uji aplikasi di Android.
 
 ## Rantai boot
 
@@ -11,7 +11,7 @@ Cabang `userland` menyiapkan sesi Linux mandiri di Redmi Note 12 4G NFC. Sasaran
 3. BusyBox menjalankan PID 1. [OpenRC](../system/init/inittab) menyiapkan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userland/topaz-session.sh) memeriksa rilis kernel, layanan, Khaje 518, ID board `0x30022 0`, satu ST21 pada SE4 di `0x08` dan konfigurasi penyimpanan. Log masuk ke konsol dan `/run/orca/boot.log`. Pemeriksaan hanya membatasi sesi setelah Linux dan PID 1 berjalan.
 4. Profil konsol mencatat diagnostik tanpa membuka shell interaktif. Profil Qt menunggu hingga 15 detik untuk `/dev/fb0`, `/dev/tty1` dan satu input pada I²C SE2 di `0x38`. Sesi memerlukan framebuffer 1080 × 2400, memakai skala 3 dan menjalankan Qt sebagai `nobody` dengan `no-new-privs`. Hanya driver `topaz-fts` dan `edt_ft5x06` yang dapat memasok input. Tanpa perangkat sentuh yang cocok, sesi menonaktifkan input. Dua perangkat yang cocok menghentikan sesi. Data sesi berada di `/run/orca/session`.
 
-[Referensi komunitas](https://api.github.com/repositories/1432508741/contents/README.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) pada revisi `8a54c9a06534` melaporkan bahwa ABL mengabaikan ramdisk generik v4 saat boot sementara. [Pemuat referensi](https://api.github.com/repositories/1432508741/contents/shim/loader.c?ref=8a54c9a06534babd1dd412140feada41af6400f5) mencari muatan di dalam Image. Prosedur instalasi referensi memakai HFS+ pada `userdata` dan menghapus data Android. Kondisi ABL unit uji ORCA masih perlu diperiksa. ORCA memakai mekanisme [initramfs bawaan Linux](https://github.com/gregkh/linux/blob/5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f/usr/Kconfig) dan [pembongkaran saat boot](https://github.com/gregkh/linux/blob/5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f/init/initramfs.c#L724-L729). Profil ini tidak memerlukan penulisan `userdata` atau pergantian slot.
+[Referensi komunitas](https://api.github.com/repositories/1432508741/contents/README.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) pada revisi `8a54c9a06534` melaporkan bahwa ABL mengabaikan ramdisk generik v4 saat boot sementara. [Pemuat referensi](https://api.github.com/repositories/1432508741/contents/shim/loader.c?ref=8a54c9a06534babd1dd412140feada41af6400f5) mencari muatan di dalam Image. Prosedur instalasi referensi memakai HFS+ pada `userdata` dan menghapus data Android. Tata letak pemuatan ABL unit uji ORCA masih perlu diperiksa. ORCA memakai mekanisme [initramfs bawaan Linux](https://github.com/gregkh/linux/blob/5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f/usr/Kconfig) dan [pembongkaran saat boot](https://github.com/gregkh/linux/blob/5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f/init/initramfs.c#L724-L729). Profil ini tidak memasang rootfs pada `userdata`. Kegagalan boot sementara dapat mengubah metadata slot melalui bootloader, sebagaimana teramati pada percobaan pertama.
 
 ## Perakitan lokal
 
@@ -35,16 +35,18 @@ Direktori initramfs berisi `orca-topaz.cpio.xz`, `topaz-userland.config`, `manif
 
 ## Build di GitHub Actions
 
-Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada cabang `userland` dengan `target=topaz` dan `image=true`. Gunakan `qt=true` untuk antarmuka atau `qt=false` untuk konsol. Opsi `image=false` hanya menguji kompilasi port.
+Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada cabang `userland` dengan `target=topaz` dan `image=true`. Gunakan `qt=false` untuk build diagnosis setelah kegagalan fisik pertama. Opsi `qt=true` tetap tersedia untuk perakitan grafis, dengan pemeriksaan tambahan terhadap [ruang pemuatan ABL](BOOT.md#ruang-pemuatan-kernel). Paket Qt pertama melewati batas konservatif tersebut. Opsi `image=false` hanya menguji kompilasi port.
 
 | Job | Hasil dan pemeriksaan |
 |---|---|
 | `topaz-rootfs` | Merakit Alpine dua kali dan membandingkan hasil. |
 | `topaz-userland` | Merakit initramfs. Pada profil grafis, simpan log pengujian Qt ARM64 offscreen. |
-| `topaz-kernel` | Menguji kompilasi DTB, FTS, GENI dan simpledrm, membuat Image, lalu memeriksa konfigurasi tertanam dan satu salinan arsip terpilih. |
+| `topaz-kernel` | Menguji parser handoff DT dengan libfdt, mengompilasi DTB, adaptor framebuffer, FTS, GENI dan simpledrm, lalu memeriksa konfigurasi, ukuran memori kernel dan satu salinan arsip terpilih. |
 | `topaz-boot` | Memeriksa ulang artefak dari revisi, run dan percobaan yang sama, lalu mengemas `boot.img` v4 tanpa tanda tangan, manifes dan checksum. |
 
 [Kontainer v4](../scripts/build/topaz_kernel.py) memakai [header AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/include/bootimg/bootimg.h) dan ramdisk generik berisi penutup CPIO saja. Batas 128 MiB berasal dari konfigurasi referensi. DTB disediakan terpisah oleh rantai boot. DTB uji tetap di lingkungan kompilasi. Artefak ini hanya untuk inspeksi luring.
+
+Push pada cabang `userland` dapat meminta satu build konsol dengan penanda `[build-topaz-console]` pada pesan commit dan perubahan jalur sumber kernel yang dipantau workflow. Perakit memeriksa event, cabang, revisi dan penanda yang sama. Build melalui push menolak payload Qt. Push tanpa penanda tidak menjalankan build kernel. Pemicu ini mendukung kunci deploy SSH tanpa token API Actions.
 
 Retensi satu hari. Ekstrak `topaz-qt-<run>-<attempt>` ke `out/ci`, `topaz-kernel-<run>-<attempt>` ke `out/ci/kernel` dan `topaz-boot-qt-unsigned-<run>-<attempt>` ke `out/ci/boot`. Jalankan pemeriksaan pada revisi pembuatnya. Untuk konsol, ganti `qt` dengan `console` pada nama artefak dan hilangkan `--qt-evidence out/ci/qt`.
 
@@ -52,7 +54,7 @@ Retensi satu hari. Ekstrak `topaz-qt-<run>-<attempt>` ke `out/ci`, `topaz-kernel
 python3 -B scripts/build/topaz_kernel.py out/ci/rootfs out/ci/userland out/ci/kernel --verify --qt-evidence out/ci/qt --check-bundle out/ci/boot
 ```
 
-Alur empat job belum diuji di Actions. [Run konsol sebelumnya](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) hanya menghasilkan dua artefak. Manifesnya mengikuti skema pada revisi `d597d57`.
+[Build grafis pada revisi `15f65cb`](INTEGRATION.md#kernel-topaz-dengan-qt-29-desember-2026) lulus keempat job. [Build konsol sebelumnya](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) hanya menghasilkan dua artefak dengan skema manifes revisi `d597d57`.
 
 ## Hasil pengujian lokal
 
@@ -66,4 +68,4 @@ Alur empat job belum diuji di Actions. [Run konsol sebelumnya](INTEGRATION.md#ke
 - Pada QEMU `virt` dengan kernel pembanding ORCA, arsip konsol eksternal mencapai OpenRC `default`. Pengujian pertama terhenti saat pembaca log memotong pesan. Uji ulang membaca pesan utuh dan mengonfirmasi penolakan device tree virtual sebelum pemberian akses grafis.
 - Pembaca `unpack_bootimg.py` AOSP revisi `808ecd09666f` memulihkan Image konsol dari kontainer v4 yang dirakit lokal menggunakan [hasil CI sebelumnya](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026).
 
-[Image konsol dari GitHub Actions](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) lulus verifikasi lokal. Boot melalui ABL belum diuji. [Inventaris 28 Desember 2026](BOOT.md#batas-pengujian-fisik) mencatat status terkunci dari properti Android. Verifikasi langsung bootloader, DT aktif, peta memori, framebuffer, sentuhan, daya, suhu dan [pemulihan](RELEASE.md#prasyarat-uji-fisik) masih diperlukan. DTB probe tidak memuat peta memori fisik yang tervalidasi. Keberhasilan integrasi CPIO tidak membuktikan keamanan boot di ponsel.
+[Image konsol dari GitHub Actions](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) lulus verifikasi lokal. [Pemeriksaan Fastboot 29 Desember 2026](BOOT.md#batas-pengujian-fisik) mengonfirmasi bootloader unlocked dan kedua partisi boot berukuran 128 MiB, meskipun properti Android melaporkan locked. Percobaan berikutnya dengan paket Qt menghasilkan bootloop dan perubahan status slot. Android kembali berjalan setelah slot semula dipilih lagi dengan persetujuan pemilik. Boot kernel ORCA belum terkonfirmasi. DT aktif dan framebuffer tidak dapat dibaca melalui ADB shell biasa. Peta memori, tampilan dan sentuhan belum terverifikasi. DTB probe tidak memuat peta memori fisik yang tervalidasi. [Ketentuan uji fisik](RELEASE.md#prasyarat-uji-fisik) tetap berlaku.

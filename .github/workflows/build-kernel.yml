@@ -1,6 +1,15 @@
 name: ORCA ARM64 Linux kernel
 
 on:
+  push:
+    branches: [userland]
+    paths:
+      - .github/workflows/build-kernel.yml
+      - build/kernel/**
+      - device/xiaomi/redmi-note-12-4g/**
+      - scripts/build/**
+      - system/userland/**
+      - tests/kernel/**
   workflow_dispatch:
     inputs:
       target:
@@ -31,7 +40,10 @@ concurrency:
 
 jobs:
   topaz-rootfs:
-    if: github.ref == 'refs/heads/userland' && inputs.target == 'topaz' && inputs.image
+    if: >-
+      github.ref == 'refs/heads/userland' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'topaz' && inputs.image) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-topaz-console]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -137,7 +149,7 @@ jobs:
           if-no-files-found: error
 
   compile:
-    if: github.ref != 'refs/heads/userland' || inputs.target != 'topaz' || !inputs.image
+    if: github.event_name == 'workflow_dispatch' && (github.ref != 'refs/heads/userland' || inputs.target != 'topaz' || !inputs.image)
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:

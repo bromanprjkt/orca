@@ -17,6 +17,15 @@ MAX_DTB = 2 * 1024 ** 2
 SPLASH = (0x5c000000, 0x5cf00000)
 
 
+def khaje_ids(cells):
+    if (not isinstance(cells, list) or len(cells) not in (2, 4)
+            or any(type(cell) is not int for cell in cells)):
+        return False
+    pairs = [tuple(cells[index:index + 2]) for index in range(0, len(cells), 2)]
+    return (len(set(pairs)) == len(pairs) and (518, 0x10000) in pairs
+            and set(pairs) <= {(518, 0x10000), (586, 0x10000)})
+
+
 def regions(cells):
     if (not cells or len(cells) % 4
             or any(type(cell) is not int or not 0 <= cell < 1 << 32 for cell in cells)):
@@ -158,7 +167,7 @@ def inspect(nodes):
     elif (ts.get("compatible") == ["xiaomi,topaz-fts"] and ts.get("touchscreen-size-x") == [10800]
           and ts.get("touchscreen-size-y") == [24000]):
         driver = "topaz-fts"
-    checks = dict(khaje=compatible("/", "qcom,khaje"), msm_id=root.get("qcom,msm-id") == [518, 0x10000],
+    checks = dict(khaje=compatible("/", "qcom,khaje"), msm_id=khaje_ids(root.get("qcom,msm-id")),
                   board_id=root.get("qcom,board-id") == [0x30022, 0], st21_wiring=len(nfc) == 1,
                   psci=compatible("/psci", "arm,psci-1.0") and enabled("/psci") and nodes["/psci"].get("method") == "smc",
                   gic_v3=any(compatible(p, "arm,gic-v3") and enabled(p) for p in nodes),
