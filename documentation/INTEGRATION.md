@@ -73,6 +73,28 @@ Profil diagnosis memilih satu CPU aktif, VA 48 bit dan log kernel lebih rinci. S
 
 ## GitHub Actions
 
+### Kernel diagnosis Topaz, 29 Desember 2026
+
+[Run 52511802437](https://github.com/bromanprjkt/orca/actions/runs/52511802437), revisi `d22004332e353d51cb4f3aa371a91a96344bf493` pada `userland`, lulus pada percobaan pertama, 18:34:01–18:40:39 WIB. Keempat job Topaz berhasil merakit rootfs, initramfs konsol, Image dan paket boot v4. [Validasi revisi yang sama](https://github.com/bromanprjkt/orca/actions/runs/52511802726) juga lulus. Profil `compile` dan `boot` untuk jalur manual dilewati sesuai konfigurasi.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-rootfs-52511802437-1.zip` | 4.648.154 | `84db5b3e9d07decfa6d01c00e870399f825b3c4adea3539b83621d76afaa30bc` |
+| `topaz-console-52511802437-1.zip` | 8.313.968 | `35ae9dac63963504f40688cbeb26fa0a36679d1324696f93666e38e025f42817` |
+| `topaz-kernel-52511802437-1.zip` | 8.360.842 | `d69fdee42223128c0cd0924f42616015737354236d84b47e16491c34e088e0b4` |
+| `topaz-boot-console-unsigned-52511802437-1.zip` | 8.326.967 | `f3ec1181b27024c57007cd26b2af7f4e2b9c267f90b2e849067ef749bb23ee85` |
+| `orca-topaz.cpio.xz` | 3.663.236 | `e13a63d090eafe78822291a5c570620409d9d35d649020caa5343316e681068d` |
+| `Image` | 21.172.232 | `5eaf3b44e2dfe46bb3fe5704330fd68728b78934718380a8a474dea372e67f2d` |
+| `boot.img` | 21.184.512 | `b2f05f9892eb633db55488e3bc8e41114a4a0eb03c9266dcfc35e1b571981810` |
+
+Ukuran dan hash keempat ZIP cocok dengan [metadata GitHub](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52511802437/artifacts). Semua `SHA256SUMS` lulus setelah transfer. Salinan rootfs identik di kedua tahap. Pemeriksa integrasi menerima revisi, run, percobaan, sumber, konfigurasi tertanam dan tepat satu salinan initramfs yang sesuai. [Pembaca AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/unpack_bootimg.py) mengekstrak kembali Image yang identik dan membaca header v4 tanpa tanda tangan.
+
+Clang dan LLD 18.1.3 menyelesaikan link `7.3.11-orca` tanpa diagnostik error, warning, section mismatch atau simbol yang belum terselesaikan. Log mencatat pemeriksaan objek FTS, GENI I²C, simpledrm dan adaptor framebuffer. Konfigurasi mengaktifkan `SERIAL_CORE_CONSOLE`, mempertahankan pemeriksaan section init ketat dan mematikan lapisan blok, MMC, MTD serta modul.
+
+Header ARM64 meminta 22.609.920 byte memori kernel, di bawah batas konservatif 87.547.904 byte. Tata letak ABL dan ukuran ramdisk vendor pada unit tetap `UNKNOWN`. Initramfs konsol memuat 737 entri dengan `/init`, konsol dan skrip sesi yang sesuai. Uji validator DT lokal juga lulus dengan AddressSanitizer dan UndefinedBehaviorSanitizer.
+
+Kernel berstatus `COMPILED` dan paket boot `INTEGRATION_TESTED`. Profil ini menyediakan diagnosis konsol dengan satu CPU aktif dan tidak menyertakan Qt. Keberhasilan boot, log layar dan fungsi perangkat pada revisi ini tetap `NOT_TESTED`. Belum ada percobaan boot fisik tambahan.
+
 ### Kegagalan link konsol Topaz, 29 Desember 2026
 
 [Run 52508044044](https://github.com/bromanprjkt/orca/actions/runs/52508044044), revisi `3481c7e8d8b920807a0ea6b358aa2bf7701c8a5e`, gagal pada link Image. Rootfs dan initramfs konsol lulus. Artifact kernel hanya berisi `build.log`, sehingga tidak tersedia Image atau paket boot dari run ini. ZIP log berukuran 13.072 byte dengan SHA-256 `29f8d8fb80754f72ec71ea148ba710744b2477ba974de089e9c9536ac37f5013` dan cocok setelah diunduh.
