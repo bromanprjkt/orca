@@ -100,11 +100,18 @@ else
     {
         printf 'Touchscreen belum tersedia\n'
         printf 'TLMM %s\n' "$(driver_status 400000)"
+        printf 'GCC %s\n' "$(driver_status 1400000)"
+        printf 'QUP %s\n' "$(driver_status 4ac0000)"
         printf 'I2C SE2 %s\n' "$(driver_status 4a88000)"
     } >/run/orca/input-status
 fi
 # Keep the short, non-identifying driver messages available in About phone.
-dmesg | grep -E 'ORCA Topaz|topaz-fts|4a88000[.]i2c|FTS firmware' | tail -n 12 >>/run/orca/boot.log || :
+dmesg | grep -E 'ORCA Topaz|topaz-fts|gcc-khaje|geni_se_qup|4a88000[.]i2c|FTS firmware' |
+    tail -n 12 >>/run/orca/boot.log || :
+if [ -f /run/orca/input-status ]; then
+    grep -Ei 'error|fail|invalid|defer|Err getting' /run/orca/boot.log |
+        tail -n 2 | cut -c1-128 >>/run/orca/input-status || :
+fi
 stage='Qt Quick'
 chmod 600 /dev/tty1 /dev/fb0
 chown nobody /dev/tty1 /dev/fb0

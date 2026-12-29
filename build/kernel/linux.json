@@ -222,7 +222,7 @@
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
     "license": "GPL-2.0-only",
     "patched_sha256": {
-      "drivers/firmware/qcom/Kconfig": "5c2f65edc6d64d5049a20dadcd4ae6604b04fd569660e77f16b063ead1bbfa9b",
+      "drivers/firmware/qcom/Kconfig": "c289903e6439d5b99e18b9bd252228a6440e9df3e6d0d7a063f05bd71a8960b0",
       "drivers/firmware/qcom/Makefile": "8952c1457baddb36775b52317a6db0aea8d5c926d0a71e12475429e4972a2152",
       "drivers/i2c/busses/i2c-qcom-geni.c": "f2015893784ed289d6577d5cb3b55d6bd7c359c6bca46c7f448e30a221a4530e"
     },

@@ -7,7 +7,7 @@
 +
 +config QCOM_TOPAZ_INPUT
 +	bool "Topaz RAM input binding adapter"
-+	depends on QCOM_TOPAZ_BOOTFB && I2C_QCOM_GENI=y && PINCTRL_KHAJE=y
++	depends on PM && QCOM_TOPAZ_BOOTFB && I2C_QCOM_GENI=y && PINCTRL_KHAJE=y
 +	depends on SM_GCC_6225=y && TOUCHSCREEN_TOPAZ_FTS=y
 +	select OF_DYNAMIC
 +	help

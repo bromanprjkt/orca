@@ -601,6 +601,36 @@ static const struct qcom_cc_desc gcc_khaje_desc = {
 	.driver_data = &gcc_khaje_data,
 };
 
+/* The RAM touch session has no storage consumers or UFS power sequencing. */
+static struct clk_regmap *gcc_khaje_ram_clocks[] = {
+	[GPLL0] = &gpll0.clkr,
+	[GPLL0_OUT_EVEN] = &gpll0_out_even.clkr,
+	[GPLL6] = &gpll6.clkr,
+	[GPLL6_OUT_EVEN] = &gpll6_out_even.clkr,
+	[GCC_QUPV3_WRAP_0_M_AHB_CLK] = &gcc_qupv3_wrap_0_m_ahb_clk.clkr,
+	[GCC_QUPV3_WRAP_0_S_AHB_CLK] = &gcc_qupv3_wrap_0_s_ahb_clk.clkr,
+	[GCC_QUPV3_WRAP0_CORE_CLK] = &gcc_qupv3_wrap0_core_clk.clkr,
+	[GCC_QUPV3_WRAP0_CORE_2X_CLK] = &gcc_qupv3_wrap0_core_2x_clk.clkr,
+	[GCC_QUPV3_WRAP0_S2_CLK_SRC] = &se2_src.clkr,
+	[GCC_QUPV3_WRAP0_S2_CLK] = &se2.clkr,
+};
+
+static const struct clk_rcg_dfs_data ram_qup_dfs[] = {
+	DEFINE_RCG_DFS(se2_src),
+};
+
+static const struct qcom_cc_driver_data gcc_khaje_ram_data = {
+	.dfs_rcgs = ram_qup_dfs,
+	.num_dfs_rcgs = ARRAY_SIZE(ram_qup_dfs),
+};
+
+static const struct qcom_cc_desc gcc_khaje_ram_desc = {
+	.config = &gcc_khaje_regmap_config,
+	.clks = gcc_khaje_ram_clocks,
+	.num_clks = ARRAY_SIZE(gcc_khaje_ram_clocks),
+	.driver_data = &gcc_khaje_ram_data,
+};
+
 static void gcc_khaje_release_qup(void *clock)
 {
 	clk_disable_unprepare(clock);
@@ -610,12 +640,15 @@ static int gcc_khaje_probe(struct platform_device *pdev)
 {
 	struct clk_hw *core[] = { &gcc_qupv3_wrap0_core_clk.clkr.hw,
 				 &gcc_qupv3_wrap0_core_2x_clk.clkr.hw };
+	bool ram = device_property_read_bool(&pdev->dev, "xiaomi,topaz-fifo-clocks");
 	struct clk *clock;
 	int i, ret;
 
-	ret = qcom_cc_probe(pdev, &gcc_khaje_desc);
-	if (ret || !device_property_read_bool(&pdev->dev, "xiaomi,topaz-fifo-clocks"))
-		return ret;
+	ret = qcom_cc_probe(pdev, ram ? &gcc_khaje_ram_desc : &gcc_khaje_desc);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "Cannot register GCC clocks\n");
+	if (!ram)
+		return 0;
 	/* This property is installed only after the Topaz RAM binding validation. */
 	for (i = 0; i < ARRAY_SIZE(core); i++) {
 		clock = devm_clk_hw_get_clk(&pdev->dev, core[i], NULL);
@@ -628,6 +661,7 @@ static int gcc_khaje_probe(struct platform_device *pdev)
 		if (ret)
 			return ret;
 	}
+	dev_info(&pdev->dev, "Topaz QUP clocks ready\n");
 	return 0;
 }
 

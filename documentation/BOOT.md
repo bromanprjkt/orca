@@ -81,7 +81,7 @@ Pemeriksaan baca-saja pada 29 Desember 2026 menemukan `userdata` pada `/dev/bloc
 
 [Referensi komunitas](https://api.github.com/repositories/1432508741/contents/README.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) menempatkan rootfs HFS+ pada `userdata`. Jalur itu menggantikan data Android dan bergantung pada driver penyimpanan kernel referensi. [Catatan pemulihan](https://api.github.com/repositories/1432508741/contents/RECOVERY.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) melaporkan kerusakan GPT akibat penulisan UFS. Tidak ada driver penulisan atau perintah pemulihan partisi dari sumber tersebut yang dijalankan oleh ORCA.
 
-Profil RAM ORCA saat ini menonaktifkan perangkat blok dan membawa rootfs internal. Pemasangan permanen memerlukan rootfs Linux, driver penyimpanan yang berfungsi serta init yang dapat memasang rootfs itu. Penghapusan `userdata` belum menjadi perbaikan yang terbukti untuk kegagalan sebelum log kernel. Belum ada operasi erase, format atau flash `userdata` selama analisis ini.
+Profil RAM ORCA saat ini menonaktifkan perangkat blok dan membawa rootfs internal. Pemasangan permanen memerlukan rootfs Linux, driver penyimpanan yang berfungsi serta init yang dapat memasang rootfs itu. [Uji 29 Desember 2026](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) menghapus `userdata`, kemudian mencapai Beranda setelah kontainer ditulis ke slot aktif `a`. Kedua perubahan belum diuji terpisah sehingga penyebab bootloop sebelumnya belum terisolasi.
 
 ## Identifikasi device tree
 
@@ -114,7 +114,7 @@ Sebelum merencanakan uji fisik, cocokkan DT aktif, peta memori dan area cadangan
 
 ## Kelayakan dual boot
 
-Boot manager Android dan ORCA berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. Status unlocked yang teramati memungkinkan peninjauan boot sementara, tetapi belum membuktikan dukungan menu boot permanen. Penempatan sistem, pemilihan OS dan pemulihan masih memerlukan rancangan tersendiri. ORCA belum mencapai boot fisik mandiri.
+Boot manager Android dan ORCA berstatus `BLOCKED` dengan verifikasi `NOT_TESTED`. Status unlocked yang teramati memungkinkan peninjauan boot sementara, tetapi belum membuktikan dukungan menu boot permanen. Penempatan sistem, pemilihan OS dan pemulihan masih memerlukan rancangan tersendiri. [Sesi RAM ORCA mencapai Beranda](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) melalui partisi boot aktif. Kedua partisi boot kini berisi ORCA dan cadangan boot Android belum tersedia.
 
 [Virtual A/B](https://source.android.com/docs/core/ota/virtual_ab) memakai slot dan snapshot untuk pembaruan Android. [Konfigurasi Topaz](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/device.mk) mengaktifkan mekanisme ini. `super` memuat partisi logis Android, dan [fstab](https://github.com/topnotchfreaks/device_xiaomi_topaz/blob/ef8b7b823abd46ed12338e6c684f4633260834a4/rootdir/etc/fstab.qcom) mencantumkan `userdata` dan `metadata` tanpa pemilihan slot. Memakai satu slot untuk OS kedua dapat mengganggu pembaruan atau pemulihan Android.
 

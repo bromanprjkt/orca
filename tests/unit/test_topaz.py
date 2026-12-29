@@ -116,6 +116,23 @@ class TopazTest(unittest.TestCase):
                            "REGULATOR_QCOM_SMD_RPM", "SCSI_UFS_QCOM", "PHY_QCOM_QMP_UFS"):
                 self.assertIn(option, options)
 
+    def test_ram_clock_descriptor_excludes_ufs_domains_and_resets(self):
+        source = kernel.CLOCKS[0].read_text()
+        clocks = source.split("gcc_khaje_ram_clocks[] = {", 1)[1].split("};", 1)[0]
+        ids = set(re.findall(r"\[(\w+)\] =", clocks))
+        self.assertEqual(ids, {"GPLL0", "GPLL0_OUT_EVEN", "GPLL6", "GPLL6_OUT_EVEN",
+                              "GCC_QUPV3_WRAP_0_M_AHB_CLK", "GCC_QUPV3_WRAP_0_S_AHB_CLK",
+                              "GCC_QUPV3_WRAP0_CORE_CLK", "GCC_QUPV3_WRAP0_CORE_2X_CLK",
+                              "GCC_QUPV3_WRAP0_S2_CLK", "GCC_QUPV3_WRAP0_S2_CLK_SRC"})
+        descriptor = source.split("gcc_khaje_ram_desc = {", 1)[1].split("};", 1)[0]
+        self.assertIn(".clks = gcc_khaje_ram_clocks", descriptor)
+        self.assertIn(".driver_data = &gcc_khaje_ram_data", descriptor)
+        for field in (".gdscs", ".num_gdscs", ".resets", ".num_resets"):
+            self.assertNotIn(field, descriptor)
+        self.assertIn("ram ? &gcc_khaje_ram_desc : &gcc_khaje_desc", source)
+        dfs = source.split("ram_qup_dfs[] = {", 1)[1].split("};", 1)[0]
+        self.assertEqual(re.findall(r"DEFINE_RCG_DFS\((\w+)\)", dfs), ["se2_src"])
+
     def test_phone_profiles_select_only_their_own_hardware(self):
         self.assertEqual(set(kernel.BOARDS), {"topaz", "tapas"})
         common = (kernel.TREE / "redmi-note-12-4g.dtsi").read_text()

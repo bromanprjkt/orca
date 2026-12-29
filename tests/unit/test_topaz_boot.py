@@ -363,6 +363,58 @@ class TopazDtbTests(unittest.TestCase):
                     self.assertNotEqual(find().returncode, 0)
                 link.unlink()
 
+    def test_input_diagnostics_distinguish_each_platform_dependency(self):
+        source = qt.session.SESSION.read_text()
+        definition = source.split("driver_status() {\n", 1)[1].split("\n}", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            definition = definition.replace("/sys/bus/", tmp + "/bus/")
+            script = "driver_status() {\n" + definition + '\n}\ndriver_status "$ADDRESS"'
+
+            def status(address):
+                result = subprocess.run(["sh", "-ec", script], capture_output=True, text=True,
+                                        env=dict(PATH=os.environ["PATH"], ADDRESS=address))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return result.stdout.strip()
+
+            for address, driver in (("400000", "khaje-pinctrl"), ("1400000", "gcc-khaje"),
+                                    ("4ac0000", "geni_se_qup"), ("4a88000", "i2c_geni")):
+                self.assertEqual(status(address), "belum ditemukan")
+                device = base / "bus/platform/devices" / (address + ".controller")
+                device.mkdir(parents=True)
+                self.assertEqual(status(address), "belum terikat")
+                target = base / "bus/platform/drivers" / driver
+                target.mkdir(parents=True)
+                (device / "driver").symlink_to(target)
+                self.assertEqual(status(address), driver)
+                self.assertIn("$(driver_status " + address + ")", source)
+
+    def test_input_failure_log_is_filtered_and_bounded(self):
+        source = qt.session.SESSION.read_text()
+        script = source.split("# Keep the short, non-identifying driver messages available in About phone.\n")[1]
+        script = script.split("stage='Qt Quick'")[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "boot.log").write_text("ORCA test session\n")
+            (base / "input-status").write_text("Touchscreen belum tersedia\n")
+            messages = "unrelated device private data\n"
+            messages += "gcc-khaje 1400000.clock-controller: error -38: first failure\n"
+            messages += "geni_se_qup 4ac0000.qup: Err getting clks -517\n"
+            messages += "i2c_geni 4a88000.i2c: Invalid protocol " + "x" * 200 + "\n"
+            (base / "messages").write_text(messages)
+            script = script.replace("/run/orca/", tmp + "/")
+            script = 'dmesg() { cat "$MESSAGES"; }\n' + script
+            result = subprocess.run(["sh", "-ec", script], capture_output=True, text=True,
+                                    env=dict(PATH=os.environ["PATH"], MESSAGES=str(base / "messages")))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            boot_log = (base / "boot.log").read_text()
+            status = (base / "input-status").read_text().splitlines()
+            self.assertNotIn("private data", boot_log)
+            self.assertEqual(len(status), 3)
+            self.assertIn("Err getting clks", status[1])
+            self.assertEqual(len(status[2]), 128)
+            self.assertLess(len((base / "input-status").read_bytes()), 512)
+
 
 class BootInventoryTests(unittest.TestCase):
     def test_usb_reports_typed_boot_data_without_dump(self):

@@ -22,6 +22,8 @@ Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/v
 
 [Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 37 ID untuk PLL, enam serial engine QUPv3, bus dan UFS. Tabel QUP mencakup frekuensi hingga 75 MHz. GCC juga menyediakan reset dan power domain UFS. Verifikasi DFS firmware, clock display, GPU, USB serta permintaan tegangan CX/MX masih terbuka.
 
+Profil RAM memakai deskriptor terpisah berisi parent PLL, clock wrapper dan SE2. Deskriptor ini tidak mendaftarkan clock, reset atau domain UFS. Pemilihannya memerlukan properti yang dipasang adaptor setelah validasi DT Topaz. Runtime PM aktif untuk callback clock dan IRQ GENI, sedangkan suspend tetap nonaktif. Pada image sebelumnya, `PM=n` membuat pendaftaran domain UFS berhenti di stub `pm_genpd_init()` sebelum penyedia clock tersedia.
+
 ### Penyimpanan UFS dan regulator
 
 [Patch UFS Khaje](../build/kernel/ufs-khaje.patch) menyesuaikan tabel QMP v4 Xiaomi untuk dua lane hingga HS-G3. Driver menerapkan urutan bit RX saat memasuki dan keluar dari analog power collapse. DTB uji mencantumkan pengendali UFS, PHY, reset GPIO, serta regulator `vcc`, `vccq2`, `vdda-phy` dan `vdda-pll` dari PM6125.
@@ -84,7 +86,7 @@ Binding `xiaomi,topaz-fts` kini memerlukan GPIO IRQ, AVDD dan reset serta firmwa
 
 Adaptor menerjemahkan binding SE2 menjadi pengendali GENI FIFO tanpa DMA pada XO 19,2 MHz. Clock GCC memakai sumber XO yang sudah dideklarasikan board. Rujukan RPM tegangan, interconnect dan IOMMU downstream untuk jalur tersebut dilepas. TLMM memakai interupsi aktif melalui GIC SPI 227, sehingga suspend dinonaktifkan sampai port MPM tersedia. Rujukan panel downstream pada FTS dilepas karena sesi memakai framebuffer ABL yang sudah aktif. Perubahan tidak menulis regulator PMIC, firmware atau media penyimpanan.
 
-Pengujian libfdt memakai fixture sintetis untuk menerima wiring yang sesuai dan menolak properti hilang, GPIO, IRQ, clock, SoC, board serta node nonaktif yang berbeda. Uji ini memeriksa validator. IC, polaritas IRQ, evdev, koordinat tepi, multitouch dan waktu respons tetap memerlukan pengujian fisik. Jika input tidak terikat, sesi mencatat driver TLMM dan SE2 serta menampilkan diagnosis di Beranda.
+Pengujian libfdt memakai fixture sintetis untuk menerima wiring yang sesuai dan menolak properti hilang, GPIO, IRQ, clock, SoC, board serta node nonaktif yang berbeda. Uji ini memeriksa validator. IC, polaritas IRQ, evdev, koordinat tepi, multitouch dan waktu respons tetap memerlukan pengujian fisik. Jika input tidak terikat, sesi mencatat driver TLMM, GCC, wrapper QUP dan SE2 serta menampilkan diagnosis di Beranda.
 
 ## Pembandingan referensi
 

@@ -82,6 +82,15 @@ class TopazUserlandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 session.check_config(self.config)
 
+    def test_geni_requires_runtime_pm_without_system_suspend(self):
+        values = kernel.parse_config(self.options)
+        self.assertEqual(values["PM"], "y")
+        self.assertEqual(values["SUSPEND"], "n")
+        for extra in ("CONFIG_PM=n\n", "CONFIG_SUSPEND=y\n"):
+            self.config.write_text(self.options + extra)
+            with self.assertRaises(ValueError):
+                session.check_config(self.config)
+
     def archive(self, client=None):
         base = io.BytesIO()
         with tarfile.open(fileobj=base, mode="w") as tar:

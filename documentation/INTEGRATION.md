@@ -2,6 +2,31 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Verifikasi dan uji input Topaz, 30 Desember 2026
+
+[Run 52565120486](https://github.com/bromanprjkt/orca/actions/runs/52565120486), revisi `6477a563a52c015b375fff4eddf03fc49ab8ae1e`, menyelesaikan `topaz-rootfs`, `topaz-userland`, `topaz-kernel` dan `topaz-boot` dengan hasil `success` pada percobaan pertama. Keempat ZIP hasil transfer cocok dengan ukuran dan SHA-256 metadata Actions. Salinan rootfs dalam artefak Qt identik dengan artefak rootfs terpisah. Pemeriksa lokal menerima manifes, checksum, sidik sumber, revisi, run dan nomor percobaan yang sama.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `boot.img` | 85.430.272 byte, header v4 tanpa tanda tangan, DTB eksternal |
+| SHA-256 `boot.img` | `681c3c210d0f57bf094dc132508f59e743a1ea4f6d9a5e6e9e6e774cb77caeae` |
+| `Image` | 85.420.040 byte, SHA-256 `b4ce766bc518acff2a58a95e0f699834192c45baa838b2f367e33d656f590997` |
+| Memori kernel dari header ARM64 | 86.835.200 byte, tersisa 712.704 byte di bawah batas konservatif 87.547.904 byte |
+| Parser AOSP `808ecd09666f` | Image hasil ekstraksi identik dengan artefak kernel |
+| Decoder XZ Linux native | Ukuran dan SHA-256 CPIO identik dengan manifes userland |
+| Qt ARM64 offscreen | Empat skenario, enam hasil lulus termasuk inisialisasi dan pembersihan, tanpa kegagalan |
+| Profil input | `QCOM_TOPAZ_INPUT`, OF dynamic dan FTS aktif, suspend, perangkat blok dan USB nonaktif |
+
+Pengiriman pertama pukul 00:05 WIB gagal pada tahap `Sending` akibat putusnya USB. Tidak ada tahap `Writing` atau perintah reboot pada percobaan tersebut. Setelah koneksi Fastboot kembali, pemeriksaan mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pengiriman, penulisan `boot_a` dan permintaan reboot selesai dengan hasil `OKAY` pada pukul 00:07:34–00:07:37 WIB. Tidak ada perintah pergantian slot, penghapusan userdata atau penulisan partisi lain.
+
+Observasi layar setelah reboot mengonfirmasi Beranda ORCA. Diagnosis menampilkan `Touchscreen belum tersedia`, `TLMM khaje-pinctrl` dan `I2C SE2 belum ditemukan`. Boot dan layar berstatus `PHYSICAL_DEVICE_TESTED`, sedangkan uji sentuhan gagal. Foto, dmesg dan data evdev belum diarsipkan. Profil RAM menonaktifkan USB sehingga ADB tidak tersedia saat ORCA berjalan. Catatan transfer, verifikasi dan operasi perangkat disimpan di `out/ci-52565120486-1/` di luar pelacakan Git.
+
+Audit konfigurasi artefak menemukan `PM=n`. Driver GCC mendaftarkan domain UFS sebelum clock QUP. Pada konfigurasi ini, `gdsc_init()` memanggil stub `pm_genpd_init()` yang mengembalikan `-ENOSYS`, sehingga pendaftaran clock tidak tercapai. GENI juga memerlukan callback runtime PM untuk menyalakan clock dan IRQ. Temuan ini berasal dari konfigurasi efektif dan alur sumber Linux 7.3.11. Kode kesalahan fisik belum terekam.
+
+Perbaikan berikutnya mengaktifkan runtime PM dan mempertahankan `SUSPEND=n`. Deskriptor GCC untuk sesi RAM hanya mendaftarkan parent PLL serta clock wrapper dan SE2, tanpa domain, reset atau clock UFS. Profil port umum tetap menyimpan dukungan kompilasi UFS. Diagnosis Beranda ditambah status GCC dan wrapper QUP. Implementasi input tetap `IN_PROGRESS` sampai pengujian image berikutnya selesai.
+
+Validasi lokal perbaikan ini meluluskan 99 uji unit dan enam hasil Qt native offscreen, termasuk diagnosis lima baris. LLVM 23.1.7 mengompilasi tujuh objek ARM64 untuk GCC, common clock, GDSC, wrapper GENI, I²C, runtime PM dan adaptor input dengan konfigurasi baru. Pemeriksa konfigurasi menolak konfigurasi image lama karena `PM=n`. Patch diterapkan ulang tanpa fuzz dan checksum Kconfig diperbarui. Pemeriksaan shell, actionlint, tautan dokumen dan diff lulus. Checkpatch mencatat nol kesalahan dan peringatan, dengan tiga catatan informasional pada macro yang hanya dipanggil menggunakan konstanta. Build Image lengkap dan uji fisik perbaikan runtime PM belum selesai pada tahap ini.
+
 ## Beranda fisik Topaz, 29 Desember 2026
 
 Uji manual pukul 22:54 WIB mencapai Beranda ORCA tanpa pesan kesalahan yang terlihat. Status layar dan boot sesi Qt adalah `PHYSICAL_DEVICE_TESTED` dengan bukti observasi layar. Foto, log kernel dan hasil evdev belum diarsipkan. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.

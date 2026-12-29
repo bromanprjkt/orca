@@ -822,7 +822,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!item("bootScreen"), 6000);
         auto diagnosticInfo = SystemInfo::collect();
         QVERIFY(!item("inputDiagnostic"));
-        diagnosticInfo["inputStatus"] = "Touchscreen belum tersedia\nI2C SE2 belum terikat";
+        diagnosticInfo["inputStatus"] = "Touchscreen belum tersedia\nTLMM khaje-pinctrl\n"
+                                      "GCC gcc-khaje\nQUP geni_se_qup\nI2C SE2 belum terikat";
         QVERIFY(window->setProperty("systemInfo", diagnosticInfo));
         QTRY_VERIFY(item("inputDiagnostic"));
         QVERIFY(item("inputDiagnostic")->height() > 40);
