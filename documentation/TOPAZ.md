@@ -40,7 +40,7 @@ Kompilasi mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm dan WCD937x bes
 
 [Probe ORCA](../device/xiaomi/redmi-note-12-4g/kernel/drivers/misc/topaz-fingerprint-irq.c) hanya meminta IRQ eksklusif agar kernel dapat menghitung interupsi di `/proc/interrupts`. Node Topaz tetap `disabled`. Probe tidak mengubah suplai atau reset, tidak mengambil data biometrik dan tidak mengirim peristiwa input. Profil Tapas tidak memilihnya. Status kompilasi probe `COMPILED`. Pendaftaran sidik jari dan autentikasi berstatus `BLOCKED` / `NOT_TESTED`.
 
-[Pemeriksa USB](../scripts/validation/topaz_unit.py) membaca tautan perangkat yang terikat ke driver platform `fpc1020` atau `goodix_fp` saat Android berjalan. Keluaran `fingerprint_driver` tetap `UNKNOWN` bila bukti tidak ada atau ambigu. Sebelum mengaktifkan node, verifikasi unit, pemilik GPIO dan regulator. Autentikasi memerlukan jalur tepercaya untuk pendaftaran, pencocokan dan penghapusan templat. IRQ sendiri tidak dapat membuka layar.
+[Pemeriksa USB](../scripts/validation/topaz_unit.py) membaca tautan perangkat yang terikat ke driver platform `fpc1020` atau `goodix_fp` saat Android berjalan. Keluaran `fingerprint_driver` tetap `UNKNOWN` bila bukti tidak ada atau ambigu. Sebelum mengaktifkan node, verifikasi unit, alokasi GPIO dan regulator. Autentikasi memerlukan jalur tepercaya untuk pendaftaran, pencocokan dan penghapusan templat. IRQ sendiri tidak dapat membuka layar.
 
 ### Device tree
 

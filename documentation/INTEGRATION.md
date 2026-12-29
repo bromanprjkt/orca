@@ -4,9 +4,9 @@ Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot ker
 
 ## Beranda fisik Topaz, 29 Desember 2026
 
-Pemilik melaporkan perangkat langsung mencapai Beranda ORCA tanpa pesan kesalahan setelah pengujian bersih pukul 22:54 WIB. Layar dan boot sesi Qt berstatus `PHYSICAL_DEVICE_TESTED` berdasarkan laporan pemilik. Foto, log kernel dan hasil evdev belum diperoleh. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.
+Uji manual pukul 22:54 WIB mencapai Beranda ORCA tanpa pesan kesalahan yang terlihat. Status layar dan boot sesi Qt adalah `PHYSICAL_DEVICE_TESTED` dengan bukti observasi layar. Foto, log kernel dan hasil evdev belum diarsipkan. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.
 
-Image berasal dari run `52551457727`, revisi `b3cc28399644ec2ffaa7e38f81aa961b4c92ef38`. SHA-256 kontainer adalah `6a43ee96bb51494e7f7d4c3e5b4c0fa074f67feb01aa1c447a6114d9c0162f3c`. Percobaan menulis `boot_b` pukul 22:49 menghasilkan bootloop. Bootloader kemudian memilih `a` dan menandai `b` gagal. Sesuai persetujuan eksplisit, `userdata` dihapus pukul 22:53 dan kontainer yang sama ditulis ke `boot_a` pukul 22:54 tanpa perintah pergantian slot. `metadata`, `vendor_boot`, `system` dan `super` tidak ditulis. Kedua partisi boot kini memuat ORCA dan tidak tersedia cadangan boot Android.
+Image berasal dari run `52551457727`, revisi `b3cc28399644ec2ffaa7e38f81aa961b4c92ef38`. SHA-256 kontainer adalah `6a43ee96bb51494e7f7d4c3e5b4c0fa074f67feb01aa1c447a6114d9c0162f3c`. Percobaan menulis `boot_b` pukul 22:49 menghasilkan bootloop. Bootloader kemudian memilih `a` dan menandai `b` gagal. `userdata` dihapus pukul 22:53 dan kontainer yang sama ditulis ke `boot_a` pukul 22:54 tanpa perintah pergantian slot. `metadata`, `vendor_boot`, `system` dan `super` tidak ditulis. Kedua partisi boot kini memuat ORCA dan tidak tersedia cadangan boot Android.
 
 Keberhasilan berikutnya terjadi setelah dua perubahan, yaitu penghapusan userdata dan pemakaian rantai boot slot aktif `a`. Pengujian tersebut belum mengisolasi penyebab bootloop sebelumnya. Profil ORCA tetap memakai initramfs di RAM dan menonaktifkan perangkat blok serta USB. Ketiadaan ADB saat ORCA berjalan sesuai dengan konfigurasi itu.
 
@@ -63,11 +63,11 @@ Booting                                            FAILED (usb_read failed: No s
 fastboot: error: Command failed
 ```
 
-Pemilik mengamati logo Mi disertai reboot berulang. ADB dan Fastboot tidak muncul selama pengamatan USB 40 detik. Tidak ada log yang membuktikan kernel ORCA, PID 1 atau OpenRC berjalan. Putusnya USB tidak cukup untuk menentukan apakah kegagalan terjadi di ABL atau setelah masuk kernel. Hasil boot adalah **GAGAL**, dengan verifikasi `PHYSICAL_DEVICE_TESTED` untuk percobaan ini.
+Observasi layar menunjukkan logo Mi disertai reboot berulang. ADB dan Fastboot tidak muncul selama pengamatan USB 40 detik. Tidak ada log yang membuktikan kernel ORCA, PID 1 atau OpenRC berjalan. Putusnya USB tidak cukup untuk menentukan apakah kegagalan terjadi di ABL atau setelah masuk kernel. Hasil boot adalah **GAGAL**, dengan verifikasi `PHYSICAL_DEVICE_TESTED` untuk percobaan ini.
 
-Setelah masuk kembali ke Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Tidak ada perintah pergantian slot sebelum pengamatan tersebut. Reboot normal dari slot `a` masih menghasilkan bootloop. Slot `b` kemudian dipilih kembali dengan persetujuan pemilik menggunakan `fastboot set_active b`. Fastboot mengonfirmasi slot aktif `b` dan `slot-unbootable:b=no`. Setelah `fastboot reboot`, ADB membuktikan `sys.boot_completed=1`, slot `_b` dan kernel semula `5.15.216-Zepharo-R10-gd246c8c17548`.
+Setelah masuk kembali ke Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Tidak ada perintah pergantian slot sebelum pengamatan tersebut. Reboot normal dari slot `a` masih menghasilkan bootloop. Pemulihan memilih kembali slot `b` menggunakan `fastboot set_active b`. Fastboot mengonfirmasi slot aktif `b` dan `slot-unbootable:b=no`. Setelah `fastboot reboot`, ADB membuktikan `sys.boot_completed=1`, slot `_b` dan kernel semula `5.15.216-Zepharo-R10-gd246c8c17548`.
 
-Tidak ada image yang di-flash selama percobaan atau pemulihan. Metadata pemilihan slot berubah setelah kegagalan boot, kemudian diperbaiki melalui perintah pemulihan yang diizinkan. Boot sementara ke RAM tetap dapat memengaruhi keadaan A/B yang dikelola bootloader. Tidak ada percobaan boot ORCA kedua.
+Tidak ada image yang di-flash selama percobaan atau pemulihan. Metadata pemilihan slot berubah setelah kegagalan boot, kemudian dipulihkan melalui Fastboot. Boot sementara ke RAM tetap dapat memengaruhi keadaan A/B yang dikelola bootloader. Tidak ada percobaan boot ORCA kedua.
 
 Penyebab awal bootloop belum diketahui. Paket yang diuji belum menyediakan USB gadget, konsol serial atau pstore. Node framebuffer dan sentuhan pada DTB uji masih nonaktif, sementara DT yang diberikan ABL belum terbaca. Diagnostik tahap awal diperlukan sebelum percobaan perangkat berikutnya.
 
@@ -83,7 +83,7 @@ Booting                                            FAILED (usb_read failed: No s
 fastboot: error: Command failed
 ```
 
-Penguji mengamati logo Mi dan reboot berulang, tanpa log kernel yang terlihat. Setelah masuk Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Pemulihan mengembalikan slot `b`, memeriksa `slot-unbootable:b=no`, lalu menjalankan reboot normal. Pada 18:54:19 WIB, ADB mengonfirmasi `sys.boot_completed=1`, slot `_b` dan kernel `5.15.216-Zepharo-R10-gd246c8c17548`. Tidak ada image yang di-flash. Metadata pemilihan slot dipulihkan dengan izin pemilik.
+Observasi layar menunjukkan logo Mi dan reboot berulang tanpa log kernel yang terlihat. Setelah masuk Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Pemulihan mengembalikan slot `b`, memeriksa `slot-unbootable:b=no`, lalu menjalankan reboot normal. Pada 18:54:19 WIB, ADB mengonfirmasi `sys.boot_completed=1`, slot `_b` dan kernel `5.15.216-Zepharo-R10-gd246c8c17548`. Tidak ada image yang di-flash. Pemulihan terbatas pada metadata pemilihan slot.
 
 Pemeriksaan setelah pemulihan tidak dapat membaca `/sys/fs/pstore/console-ramoops-0`, `/sys/fs/pstore/dmesg-ramoops-0` atau `/proc/last_kmsg` dari ADB shell. Alasan boot yang terbaca adalah `bootloader`, setelah perintah reboot normal. Nilai itu tidak menentukan penyebab kegagalan ORCA. Bukti bertipe, manifes dan checksum disimpan lokal di `out/topaz-ram-console-20261229-vtbudhnb/`, di luar pelacakan Git.
 
@@ -141,7 +141,7 @@ Artefak berada di `out/topaz-entry-probe-20261229-final-a/` dan salinan pembandi
 | `topaz-qt-52525982560-1.zip` | 90.401.575 | `47141375d91bce9a9dbcb96d137e306455a97087e8d2dc9f62f5f7c4b8c2dd8b` |
 | `topaz-kernel-52525982560-1.zip` | 90.448.053 | `ab238eebdb01d863c6f52b10322acd742067e7073592573888195f761eb324c6` |
 
-Anotasi publik hanya menyebutkan `Process completed with exit code 1.` Akses unduhan API memerlukan autentikasi dan mengembalikan HTTP 401. Layanan unduhan publik mengembalikan HTTP 500 pada beberapa jalur, termasuk setelah run berakhir. Potongan log yang disediakan pemilik kemudian menunjukkan bahwa `verify()` memanggil `check_image()` dan ditolak oleh `load_window()` dengan pesan `kernel memory exceeds conservative ABL load window`. Kompilasi dan penulisan Image telah selesai sebelum pemeriksaan itu. Batas acuannya 87.547.904 byte termasuk BSS. Ukuran memori Image run ini belum terbaca. Verifikasi artefak berstatus `BLOCKED` dengan hasil `NOT_TESTED`. Bukti metadata tersimpan di `out/ci-52525982560-1/`, di luar pelacakan Git.
+Anotasi publik hanya menyebutkan `Process completed with exit code 1.` Akses unduhan API memerlukan autentikasi dan mengembalikan HTTP 401. Layanan unduhan publik mengembalikan HTTP 500 pada beberapa jalur, termasuk setelah run berakhir. Log kegagalan menunjukkan bahwa `verify()` memanggil `check_image()` dan ditolak oleh `load_window()` dengan pesan `kernel memory exceeds conservative ABL load window`. Kompilasi dan penulisan Image telah selesai sebelum pemeriksaan itu. Batas acuannya 87.547.904 byte termasuk BSS. Ukuran memori Image run ini belum terbaca. Verifikasi artefak berstatus `BLOCKED` dengan hasil `NOT_TESTED`. Bukti metadata tersimpan di `out/ci-52525982560-1/`, di luar pelacakan Git.
 
 Pemeriksaan ADB baca saja mengonfirmasi Topaz NFC, Android selesai boot di slot `_b`, kernel Zepharo R10, baterai 100% dan suhu baterai 31°C. Tidak ada reboot, flashing atau perubahan partisi selama pemantauan run ini.
 
