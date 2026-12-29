@@ -58,6 +58,8 @@ class TopazUserlandTests(unittest.TestCase):
                      self.options.replace("# CONFIG_BLOCK is not set", "CONFIG_BLOCK=y"),
                      self.options.replace("CMDLINE_FORCE=y", "CMDLINE_FORCE=n"),
                      self.options.replace("INITRAMFS_FORCE=y", "INITRAMFS_FORCE=n"),
+                     self.options.replace("# CONFIG_SECTION_MISMATCH_WARN_ONLY is not set",
+                                          "CONFIG_SECTION_MISMATCH_WARN_ONLY=y"),
                      self.options + "CONFIG_SCSI_UFS_QCOM=y\n", self.options + "CONFIG_MMC_BLOCK=m\n"):
             self.config.write_text(text)
             with self.assertRaises(ValueError):

@@ -27,7 +27,7 @@ static bool row_dirty, ready;
 static void __iomem *framebuffer;
 static struct console *boot_console;
 
-static void topaz_bootfb_write(struct console *console, const char *text,
+static void __ref topaz_bootfb_write(struct console *console, const char *text,
 			       unsigned int length)
 {
 	const unsigned int line_bytes = TOPAZ_FB_STRIDE * CELL_HEIGHT;

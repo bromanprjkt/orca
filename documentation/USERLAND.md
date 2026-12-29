@@ -46,7 +46,7 @@ Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada caba
 
 [Kontainer v4](../scripts/build/topaz_kernel.py) memakai [header AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/include/bootimg/bootimg.h) dan ramdisk generik berisi penutup CPIO saja. Batas 128 MiB berasal dari konfigurasi referensi. DTB disediakan terpisah oleh rantai boot. DTB uji tetap di lingkungan kompilasi. Artefak ini hanya untuk inspeksi luring.
 
-Push pada cabang `userland` dapat meminta satu build konsol dengan penanda `[build-topaz-console]` pada pesan commit dan perubahan jalur sumber kernel yang dipantau workflow. Perakit memeriksa event, cabang, revisi dan penanda yang sama. Build melalui push menolak payload Qt. Push tanpa penanda tidak menjalankan build kernel. Pemicu ini mendukung kunci deploy SSH tanpa token API Actions.
+Push pada cabang `userland` dapat meminta satu build konsol dengan penanda `[build-topaz-console]` pada pesan commit dan perubahan jalur sumber kernel yang dipantau workflow. Perakit memeriksa event, cabang, revisi dan penanda yang sama. Build melalui push menolak payload Qt. Push tanpa penanda tidak menjalankan build kernel. Pemicu ini mendukung kunci deploy SSH tanpa token API Actions. Permintaan build melalui push berikutnya membatalkan build yang masih berjalan dalam grup workflow kernel agar hanya revisi terbaru yang diselesaikan.
 
 Retensi satu hari. Ekstrak `topaz-qt-<run>-<attempt>` ke `out/ci`, `topaz-kernel-<run>-<attempt>` ke `out/ci/kernel` dan `topaz-boot-qt-unsigned-<run>-<attempt>` ke `out/ci/boot`. Jalankan pemeriksaan pada revisi pembuatnya. Untuk konsol, ganti `qt` dengan `console` pada nama artefak dan hilangkan `--qt-evidence out/ci/qt`.
 

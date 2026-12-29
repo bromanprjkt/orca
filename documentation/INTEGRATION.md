@@ -67,6 +67,8 @@ Analisis kontainer memastikan Image percobaan meminta 100.532.224 byte memori ke
 
 Pemeriksaan sesi menerima ID 518 revisi 1.0 dengan daftar tambahan ID 586 revisi 1.0 sebagaimana terdapat pada DT dasar referensi. Daftar tanpa 518, duplikat, ID lain dan revisi lain tetap ditolak. Board Topaz dan ikatan NFC tetap diperiksa.
 
+Pemeriksaan link parsial mendeteksi dua referensi dari konsol ke fungsi pemetaan di section init. Setelah callback diberi anotasi `__ref`, pemeriksaan modpost terhadap objek gabungan lulus. Profil RAM juga mengatur `SECTION_MISMATCH_WARN_ONLY=n`, sehingga pelanggaran berikutnya menggagalkan build.
+
 Profil diagnosis memilih satu CPU aktif, VA 48 bit dan log kernel lebih rinci. Sesi ini belum menguji antarmuka Qt atau kinerja perangkat. Kompilasi adaptor berstatus `COMPILED`. Log layar fisik dan keberhasilan boot revisi perbaikan berstatus `NOT_TESTED`. Tidak ada percobaan boot ponsel tambahan selama perbaikan lokal.
 
 ## GitHub Actions
