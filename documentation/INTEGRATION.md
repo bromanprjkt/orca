@@ -59,6 +59,24 @@ Tidak ada image yang di-flash selama percobaan atau pemulihan. Metadata pemiliha
 
 Penyebab awal bootloop belum diketahui. Paket yang diuji belum menyediakan USB gadget, konsol serial atau pstore. Node framebuffer dan sentuhan pada DTB uji masih nonaktif, sementara DT yang diberikan ABL belum terbaca. Diagnostik tahap awal diperlukan sebelum percobaan perangkat berikutnya.
 
+## Uji boot RAM konsol Topaz, 29 Desember 2026
+
+Percobaan kedua memakai paket konsol dari [run 52511802437](https://github.com/bromanprjkt/orca/actions/runs/52511802437), revisi `d22004332e353d51cb4f3aa371a91a96344bf493`. Sebelum uji, pemeriksaan integrasi dan checksum lulus. `boot.img` berukuran 21.184.512 byte dengan SHA-256 `b2f05f9892eb633db55488e3bc8e41114a4a0eb03c9266dcfc35e1b571981810`. Android selesai boot di slot `_b`, baterai 99% dan suhu baterai 31°C. Identitas Topaz NFC serta ikatan I²C sesuai dengan inventaris sebelumnya.
+
+Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `b` dan kedua slot tidak ditandai unbootable. Pada 18:51:21–18:51:22 WIB, satu perintah boot sementara memberikan hasil berikut.
+
+```text
+Sending 'boot.img' (20688 KB)                      OKAY [  0.441s]
+Booting                                            FAILED (usb_read failed: No such device)
+fastboot: error: Command failed
+```
+
+Penguji mengamati logo Mi dan reboot berulang, tanpa log kernel yang terlihat. Setelah masuk Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Pemulihan mengembalikan slot `b`, memeriksa `slot-unbootable:b=no`, lalu menjalankan reboot normal. Pada 18:54:19 WIB, ADB mengonfirmasi `sys.boot_completed=1`, slot `_b` dan kernel `5.15.216-Zepharo-R10-gd246c8c17548`. Tidak ada image yang di-flash. Metadata pemilihan slot dipulihkan dengan izin pemilik.
+
+Pemeriksaan setelah pemulihan tidak dapat membaca `/sys/fs/pstore/console-ramoops-0`, `/sys/fs/pstore/dmesg-ramoops-0` atau `/proc/last_kmsg` dari ADB shell. Alasan boot yang terbaca adalah `bootloader`, setelah perintah reboot normal. Nilai itu tidak menentukan penyebab kegagalan ORCA. Bukti bertipe, manifes dan checksum disimpan lokal di `out/topaz-ram-console-20261229-vtbudhnb/`, di luar pelacakan Git.
+
+Hasil percobaan adalah **GAGAL** dengan verifikasi `PHYSICAL_DEVICE_TESTED`. Pengecilan image, perbaikan link, satu CPU aktif dan adaptor konsol belum menghasilkan bukti masuk kernel. Kegagalan awal belum dapat ditempatkan pada ABL atau Linux. Tidak ada percobaan boot tambahan setelah pemulihan.
+
 ## Perbaikan diagnosis boot, 29 Desember 2026
 
 Analisis kontainer memastikan Image percobaan meminta 100.532.224 byte memori kernel. [Perhitungan ABL referensi](BOOT.md#ruang-pemuatan-kernel) memberi batas atas konservatif 87.547.904 byte sebelum ramdisk vendor. Perakit menolak Image Qt tersebut dan menerima ukuran Image konsol sebelumnya. Nilai buffer aktual pada firmware unit belum diketahui, sehingga perbedaan ini masih menjadi kandidat penyebab kegagalan.
@@ -69,7 +87,26 @@ Pemeriksaan sesi menerima ID 518 revisi 1.0 dengan daftar tambahan ID 586 revisi
 
 Pemeriksaan link parsial mendeteksi dua referensi dari konsol ke fungsi pemetaan di section init. Setelah callback diberi anotasi `__ref`, pemeriksaan modpost terhadap objek gabungan lulus. Profil RAM juga mengatur `SECTION_MISMATCH_WARN_ONLY=n`, sehingga pelanggaran berikutnya menggagalkan build.
 
-Profil diagnosis memilih satu CPU aktif, VA 48 bit dan log kernel lebih rinci. Sesi ini belum menguji antarmuka Qt atau kinerja perangkat. Kompilasi adaptor berstatus `COMPILED`. Log layar fisik dan keberhasilan boot revisi perbaikan berstatus `NOT_TESTED`. Tidak ada percobaan boot ponsel tambahan selama perbaikan lokal.
+Profil diagnosis memilih satu CPU aktif, VA 48 bit dan log kernel lebih rinci. Sesi ini belum menguji antarmuka Qt atau kinerja perangkat. Kompilasi adaptor berstatus `COMPILED`. Hasil lokal ini terbatas pada kompilasi dan pengujian validator. [Uji fisik berikutnya](#uji-boot-ram-konsol-topaz-29-desember-2026) gagal tanpa log kernel yang terlihat.
+
+## Audit referensi dan probe awal, 29 Desember 2026
+
+Analisis memakai cabang `topaz` dari [referensi komunitas](https://api.github.com/repositories/1432508741), revisi `8a54c9a06534babd1dd412140feada41af6400f5`. Alurnya memuat shim ARM64 v4, menampilkan diagnostik sebelum kernel, memuat payload internal dan memasang rootfs HFS+ dari `userdata`. Resep menyediakan uji RAM dan penulisan ke partisi boot. Rootfs permanen serta dukungan UFS merupakan bagian dari jalur tersebut. Kode pemuat dan penulisan UFS tidak disalin.
+
+Pemeriksaan Android pada 19:07 WIB menemukan satu alias `userdata` menuju `/dev/block/sda19`, satu `metadata` menuju `/dev/block/sda12`, `boot_a` dan `boot_b` yang terpisah serta `/data` F2FS melalui device mapper. Slot Android tetap `_b`. Tidak ada operasi erase, format, flashing atau pergantian slot selama audit ini. Rootfs RAM ORCA tidak memakai `userdata`.
+
+[Probe ORCA](BOOT.md#probe-sebelum-kernel) dikompilasi dua kali dengan Clang dan LLD 23.1.7. ELF, Image dan kedua kontainer identik antar-build. ELF tidak memiliki relokasi tertunda. Perakit memverifikasi source libfdt, menjalankan validator framebuffer dan pengujian operasi byte native, lalu memeriksa hasil pengemasan. Status implementasi `IMPLEMENTED`, verifikasi `COMPILED` dan perangkat `NOT_TESTED`.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `Image` | 22.128 | `55fc0a93419e6584837ccce68b0e20c701adaea228c9f4ccb4afa251ef76b18d` |
+| `probe.elf` | 83.208 | `29c02d4a65f66e007690c8f043bd356e18ff206cf06fda8c32d49e6dabdd9a1d` |
+| `boot-probe.img` | 32.768 | `76e5981a550e35163e4117b721325fc54b439f679bc3145808592c2735133f5c` |
+| `boot-probe-reference.img` | 32.768 | `c62c52157e4f3e42467fc5c995b539ee67386fbbf0cab0a5153e62626ee15adb` |
+
+Pembaca boot image AOSP mengekstrak Image yang sama dari kedua kontainer. Perbedaan kedua kontainer terbatas pada field `os_version` di byte 16–19. Nilai referensi tersebut merupakan percobaan kompatibilitas header dan belum terbukti memperbaiki boot Topaz. Validator framebuffer native juga lulus AddressSanitizer dan UndefinedBehaviorSanitizer. Seluruh 90 uji unit, actionlint dan pemeriksaan diff lulus. Checkpatch dijalankan dengan pengecualian `VOLATILE`, karena probe freestanding memakai akses framebuffer volatile tanpa API kernel.
+
+Artefak berada di `out/topaz-entry-probe-20261229-final-a/` dan salinan pembanding di `out/topaz-entry-probe-20261229-final-b/`. Probe ini tidak memuat atau menjalankan Linux. Hasil kompilasi dan parser tidak mengubah status kegagalan boot fisik kernel sebelumnya. Belum ada pengujian fisik probe.
 
 ## GitHub Actions
 
@@ -93,7 +130,7 @@ Clang dan LLD 18.1.3 menyelesaikan link `7.3.11-orca` tanpa diagnostik error, wa
 
 Header ARM64 meminta 22.609.920 byte memori kernel, di bawah batas konservatif 87.547.904 byte. Tata letak ABL dan ukuran ramdisk vendor pada unit tetap `UNKNOWN`. Initramfs konsol memuat 737 entri dengan `/init`, konsol dan skrip sesi yang sesuai. Uji validator DT lokal juga lulus dengan AddressSanitizer dan UndefinedBehaviorSanitizer.
 
-Kernel berstatus `COMPILED` dan paket boot `INTEGRATION_TESTED`. Profil ini menyediakan diagnosis konsol dengan satu CPU aktif dan tidak menyertakan Qt. Keberhasilan boot, log layar dan fungsi perangkat pada revisi ini tetap `NOT_TESTED`. Belum ada percobaan boot fisik tambahan.
+Kernel berstatus `COMPILED` dan paket boot `INTEGRATION_TESTED`. Profil ini menyediakan diagnosis konsol dengan satu CPU aktif dan tidak menyertakan Qt. [Percobaan fisik setelah verifikasi build](#uji-boot-ram-konsol-topaz-29-desember-2026) berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. Belum ada bukti log kernel, PID 1 atau fungsi perangkat pada revisi ini.
 
 ### Kegagalan link konsol Topaz, 29 Desember 2026
 

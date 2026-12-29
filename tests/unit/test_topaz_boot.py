@@ -144,6 +144,21 @@ class BootBundleTests(unittest.TestCase):
 
 
 class KernelBuildLogTests(unittest.TestCase):
+    def test_reference_os_field_requires_explicit_packaging_and_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            image, target = folder / "Image", folder / "probe.img"
+            image.write_bytes(b"format fixture")
+            version = (13 << 25) | (25 << 4) | 1
+            boot.package(image, target, os_version=version)
+            self.assertEqual(struct.unpack_from("<I", target.read_bytes(), 16)[0], version)
+            boot.verify_boot(image, target, os_version=version)
+            with self.assertRaisesRegex(ValueError, "boot v4 header"):
+                boot.verify_boot(image, target)
+            for value in (-1, 2 ** 32, True, "13"):
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "OS version"):
+                    boot.boot_sections(image, os_version=value)
+
     def test_failed_command_preserves_full_log_prints_tail_and_propagates_exit_code(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "build.log"

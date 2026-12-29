@@ -1,0 +1,29 @@
+{
+  "linux_commit": "5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f",
+  "reference_boot_os_version": 436208017,
+  "libfdt_license": "BSD-2-Clause",
+  "reference": {
+    "url": "https://api.github.com/repositories/1432508741",
+    "branch": "topaz",
+    "commit": "8a54c9a06534babd1dd412140feada41af6400f5",
+    "scope": "boot architecture comparison only, no source copied"
+  },
+  "sha256": {
+    "scripts/dtc/libfdt/fdt.c": "cc8a838a16e904560042b61e37613c8d51a09d2c83bd43733c50bf97e9dcdaeb",
+    "scripts/dtc/libfdt/fdt_ro.c": "0a0c999a8192903b8c8129fe4c99becbe725330204eaf3f7a4783705d2d0507a",
+    "scripts/dtc/libfdt/fdt.h": "f1762a7e8de699e4c2dde3f39b2c1bee7380e8a13017036f7096b688efa059d4",
+    "scripts/dtc/libfdt/libfdt.h": "f590bcb2d4fd6bfdd95af31f90aa4967a7a5bef9e9953f01ffb3f587c782ba1b",
+    "scripts/dtc/libfdt/libfdt_env.h": "687b9e736f5e5b26812dc3e01609ba3a90c902442cd6f9446030a1f093a0f911",
+    "scripts/dtc/libfdt/libfdt_internal.h": "d1ce78803d05f85c7c277b3032596d9f3c0fe151c3bdf32c0701fdb6e3d581bf",
+    "LICENSES/preferred/BSD-2-Clause": "6313108c23efffa36948f8b2cff1560a5935373b527b0e1a837cc77e6ed1bacd",
+    "scripts/dtc/libfdt/fdt_rw.c": "6ef7b4f967b71fb39eb93e8a15f2fd2030394f9a5776c1227043a342bb0f91bd",
+    "scripts/dtc/libfdt/fdt_wip.c": "a26966b2d991b432473f5c7f6740a3db97ae51313da0ad9eba56048d56c06c73",
+    "scripts/dtc/libfdt/fdt_sw.c": "e9d193f023880f4359c3ed9954d678b51a87b1d66b783318a9d69a8122378122",
+    "scripts/dtc/libfdt/fdt_empty_tree.c": "f3cdbfa1bcc86cc841544fee5a16c2f66a4da86b1065eaadab9700addb858369"
+  },
+  "copyright_notices": [
+    "Copyright (C) 2006 David Gibson, IBM Corporation.",
+    "Copyright (C) 2012 David Gibson, IBM Corporation.",
+    "Copyright 2012 Kim Phillips, Freescale Semiconductor."
+  ]
+}

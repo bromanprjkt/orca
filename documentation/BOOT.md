@@ -1,6 +1,6 @@
 # Rantai boot
 
-Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` dan `tapas` menghasilkan bukti kompilasi objek serta DTB uji. Build dapat menyertakan Image ARM64 mentah untuk pemeriksaan di CI. Boot fisik berstatus `BLOCKED`. Satu percobaan pada Topaz berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. [Hasil integrasi](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026) mencatat kegagalan dan pemulihan Android.
+Profil `virt` menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil `topaz` dan `tapas` menghasilkan bukti kompilasi objek serta DTB uji. Build dapat menyertakan Image ARM64 mentah untuk pemeriksaan di CI. Boot fisik berstatus `BLOCKED`. Dua percobaan pada Topaz berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. Hasil integrasi mencatat kegagalan [Qt](INTEGRATION.md#uji-boot-ram-topaz-29-desember-2026), [konsol](INTEGRATION.md#uji-boot-ram-konsol-topaz-29-desember-2026) dan pemulihan Android.
 
 ## Boot virtual ARM64
 
@@ -57,6 +57,31 @@ Konfigurasi bring-up memilih VA 48 bit, satu CPU aktif melalui `maxcpus=1`, buff
 Batas partisi boot 128 MiB hanya memeriksa ukuran kontainer. [Kebijakan perakit](../build/kernel/topaz-boot.json) juga memeriksa `image_size` ARM64 yang mencakup BSS. Acuannya adalah [ABL publik](https://github.com/SHIFTPHONES/android_bootable_bootloader_edk2/blob/7d391d8b1059ed48259728cab004ca6f16ee3de2/QcomModulePkg/Library/BootLib/BootLinux.c), dengan offset kernel 512 KiB, akhir buffer fallback 86 MiB, cadangan DTB 2 MiB dan dua halaman penjaga. Batas atas konservatifnya 87.547.904 byte sebelum memperhitungkan ramdisk vendor.
 
 Image Qt percobaan pertama meminta 100.532.224 byte memori kernel. Perakit sekarang menolaknya sebelum membuat bundle. Image konsol sebelumnya meminta 18.481.152 byte dan berada di bawah batas acuan. Nilai aktual firmware Topaz dan ukuran ramdisk vendor masih `UNKNOWN`. Kecocokan batas acuan tidak mengonfirmasi keberhasilan boot. Build diagnosis berikutnya memakai sesi konsol.
+
+## Probe sebelum kernel
+
+[Probe mandiri](../device/xiaomi/redmi-note-12-4g/boot/probe/probe.c) menyediakan titik pengamatan sebelum Linux. Tujuannya memisahkan penerimaan entry ARM64 dan device tree dari inisialisasi kernel. Probe menerima entry EL1 atau EL2 dengan MMU dan data cache nonaktif, lalu memakai libfdt yang dikunci pada Linux 7.3.11. Framebuffer hanya ditulis bila DT Khaje memuat tepat satu reservasi aktif dengan alamat dan ukuran splash yang sesuai. Pemeriksaan label dan ID board kernel dilaporkan secara terpisah agar penolakan guard dapat diamati.
+
+Layar probe menampilkan exception level, SCTLR, MIDR, MMFR0, ukuran DTB, ID board dan hasil validator framebuffer kernel. Handler exception dapat menampilkan ESR, ELR dan FAR setelah framebuffer tersedia. Probe tidak memuat Linux, tidak melakukan handoff kernel, tidak menyediakan shell dan tidak mengakses UFS atau partisi. Ketiadaan tampilan belum menentukan penyebab kegagalan karena guard DT, keadaan MMU atau framebuffer yang tidak dipindai masih dapat menghalangi keluaran.
+
+[Perakit probe](../scripts/build/topaz_probe.py) bekerja pada berkas lokal dan toolchain terkunci. Kompilasi kecil ini dapat dijalankan lokal. Berikan sumber Linux yang sesuai [manifes](../build/kernel/topaz-probe.json). Perakit memeriksa hash sumber libfdt, menjalankan uji native dan memeriksa ELF, relokasi, Image serta header v4.
+
+```sh
+python3 -B scripts/build/topaz_probe.py out/topaz-probe --linux /path/to/linux-7.3.11 --profile arch
+python3 -B scripts/build/topaz_probe.py out/topaz-probe --verify
+```
+
+Paket berisi `probe.elf`, Image, dua kontainer v4, manifes, log, lisensi dan checksum. `boot-probe.img` memakai `os_version=0`. `boot-probe-reference.img` memakai nilai `13.0.0` dan `2025-01` pada field header, mengikuti resep [referensi komunitas](https://api.github.com/repositories/1432508741/contents/shim/build.sh?ref=8a54c9a06534babd1dd412140feada41af6400f5). Angka tersebut merupakan parameter percobaan kompatibilitas ABL dan tidak menyatakan versi ORCA atau tingkat patch keamanan. Kedua kontainer memuat Image yang sama dan hanya berbeda pada field empat byte tersebut.
+
+Status probe adalah `IMPLEMENTED` dengan verifikasi `COMPILED`. Build tidak menjalankan ADB, Fastboot, reboot atau flashing. Nilai `storage_access=NONE` dan `slot_operations=NONE` menjelaskan kode probe. Bootloader tetap dapat mengubah metadata A/B saat percobaan gagal. Uji perangkat memerlukan persetujuan operasi dan jalur pemulihan yang sesuai.
+
+## Penyimpanan userdata
+
+Pemeriksaan baca-saja pada 29 Desember 2026 menemukan `userdata` pada `/dev/block/sda19`, `metadata` pada `/dev/block/sda12`, serta `boot_a` dan `boot_b` yang terpisah. Tidak ditemukan `userdata_a` atau `userdata_b`. Mount `/data` Android memakai F2FS melalui device mapper. `userdata` adalah penyimpanan bersama dan tidak mengikuti slot boot yang aktif.
+
+[Referensi komunitas](https://api.github.com/repositories/1432508741/contents/README.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) menempatkan rootfs HFS+ pada `userdata`. Jalur itu menggantikan data Android dan bergantung pada driver penyimpanan kernel referensi. [Catatan pemulihan](https://api.github.com/repositories/1432508741/contents/RECOVERY.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) melaporkan kerusakan GPT akibat penulisan UFS. Tidak ada driver penulisan atau perintah pemulihan partisi dari sumber tersebut yang dijalankan oleh ORCA.
+
+Profil RAM ORCA saat ini menonaktifkan perangkat blok dan membawa rootfs internal. Pemasangan permanen memerlukan rootfs Linux, driver penyimpanan yang berfungsi serta init yang dapat memasang rootfs itu. Penghapusan `userdata` belum menjadi perbaikan yang terbukti untuk kegagalan sebelum log kernel. Belum ada operasi erase, format atau flash `userdata` selama analisis ini.
 
 ## Identifikasi device tree
 

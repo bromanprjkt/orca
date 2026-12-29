@@ -48,9 +48,10 @@ def load_window(image):
                 device_layout="UNKNOWN")
 
 
-def boot_sections(image):
+def boot_sections(image, *, os_version=0):
     ramdisk = gzip.compress(newc(0, "TRAILER!!!", 0), mtime=0)
-    header = HEADER.pack(b"ANDROID!", image.stat().st_size, len(ramdisk), 0, HEADER.size,
+    require(type(os_version) is int and 0 <= os_version < 2 ** 32, "invalid boot OS version field")
+    header = HEADER.pack(b"ANDROID!", image.stat().st_size, len(ramdisk), os_version, HEADER.size,
                          0, 0, 0, 0, 4, b"", 0)
     size = image.stat().st_size
     pad = bytes(-size % PAGE)
@@ -58,16 +59,16 @@ def boot_sections(image):
     return header.ljust(PAGE, b"\0"), pad + ramdisk.ljust(PAGE, b"\0")
 
 
-def package(image, target):
-    head, tail = boot_sections(image)
+def package(image, target, *, os_version=0):
+    head, tail = boot_sections(image, os_version=os_version)
     with target.open("xb") as out, image.open("rb") as raw:
         out.write(head)
         shutil.copyfileobj(raw, out)
         out.write(tail)
-    verify_boot(image, target)
+    verify_boot(image, target, os_version=os_version)
 
 
-def verify_boot(image, target):
+def verify_boot(image, target, *, os_version=0):
     # Read the on-disk header independently. gzip output may differ across Python versions.
     size = image.stat().st_size
     padding = -size % PAGE
@@ -76,7 +77,7 @@ def verify_boot(image, target):
     with target.open("rb") as boot, image.open("rb") as raw:
         header = boot.read(PAGE)
         require(header[:8] == b"ANDROID!" and struct.unpack_from("<I", header, 8)[0] == size
-                and struct.unpack_from("<7I", header, 16) == (0, 1584, 0, 0, 0, 0, 4)
+                and struct.unpack_from("<7I", header, 16) == (os_version, 1584, 0, 0, 0, 0, 4)
                 and not any(header[44:]), "invalid boot v4 header, command line or signature")
         length = struct.unpack_from("<I", header, 12)[0]
         require(0 < length <= PAGE, "invalid generic ramdisk length")

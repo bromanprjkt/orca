@@ -10,6 +10,12 @@ Driver dan pengujian FTS Topaz memakai GPL-2.0-only. [Manifes kernel](../build/k
 
 [Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.
 
+## Probe boot Topaz
+
+Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kecilnya, ditulis untuk ORCA dengan GPL-2.0-only. Probe membandingkan hasil dengan validator framebuffer kernel yang berlisensi sama. Alur shim komunitas digunakan sebagai referensi arsitektur. Kode pemuat, XNU dan penulisan UFS dari referensi tersebut tidak masuk ke probe.
+
+[Manifes probe](../build/kernel/topaz-probe.json) mengunci sumber libfdt dari Linux 7.3.11. Probe memilih BSD-2-Clause dari lisensi ganda libfdt. [Teks lisensi](../LICENSES/BSD-2-Clause) berasal dari arsip sumber yang sama. Paket build menyertakan GPL versi 2 serta pemberitahuan hak cipta dan BSD-2-Clause untuk libfdt. Header freestanding hanya menyediakan deklarasi operasi byte yang diimplementasikan probe. Tidak ada allocator atau libc hosted di dalam image.
+
 ## Userspace dan alat uji
 
 [Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [aplikasi ponsel](../build/qt/phone.json), [alat Waydroid](../build/qt/waydroid.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
