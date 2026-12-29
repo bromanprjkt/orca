@@ -83,13 +83,14 @@ class BootBundleTests(unittest.TestCase):
         limit = boot.load_window(self.image)["reference_limit_bytes"]
         self.assertEqual(limit, 87547904)
         data = bytearray(self.image.read_bytes())
-        struct.pack_into("<Q", data, 16, limit + 4096)
-        self.image.write_bytes(data)
-        with self.assertRaisesRegex(ValueError,
-                                    f"{limit + 4096} bytes exceeds conservative ABL load window "
-                                    f"{limit} bytes by 4096 bytes"):
-            boot.bundle(self.kernel, self.userland, self.dest)
-        self.assertFalse(self.dest.exists())
+        for excess in (4096, 8192):
+            struct.pack_into("<Q", data, 16, limit + excess)
+            self.image.write_bytes(data)
+            with self.subTest(excess=excess), self.assertRaisesRegex(
+                    ValueError, f"{limit + excess} bytes exceeds conservative ABL load window "
+                    f"{limit} bytes by {excess} bytes"):
+                boot.bundle(self.kernel, self.userland, self.dest)
+            self.assertFalse(self.dest.exists())
         # A small file with a large BSS still consumes runtime kernel space.
         struct.pack_into("<Q", data, 16, limit)
         self.image.write_bytes(data)

@@ -137,11 +137,30 @@ Pemeriksaan ADB baca saja mengonfirmasi Topaz NFC, Android selesai boot di slot 
 
 Perakit initramfs memakai ARM64 BCJ dan LZMA2 preset 6 dengan dictionary 32 MiB serta CRC32. XZ dan liblzma 5.4.5 dikunci melalui checksum paket Ubuntu AMD64. Perubahan mempertahankan aplikasi, pustaka, data ICU dan font. Batas memori ABL 87.547.904 byte tetap berlaku. Pesan penolakan kini menyebutkan kebutuhan memori, batas dan kelebihannya dalam byte.
 
-Seluruh 94 uji unit, actionlint, checkpatch adaptor uji serta pemeriksaan diff lulus. Decoder XZ dari sumber Linux yang dikunci berhasil membaca fixture 32 MiB dan menolak empat masukan terpotong atau dengan data tambahan. Adaptor juga lulus AddressSanitizer dan UndefinedBehaviorSanitizer. Uji produksi dua arsip konsol dengan dictionary 8 MiB sebelumnya menghasilkan keluaran identik. Profil akhir memakai 32 MiB dan memerlukan pengukuran ulang paket lengkap.
+Seluruh 94 uji unit, actionlint, checkpatch adaptor uji serta pemeriksaan diff lulus. Decoder XZ dari sumber Linux yang dikunci berhasil membaca fixture 32 MiB dan menolak empat masukan terpotong atau dengan data tambahan. Adaptor juga lulus AddressSanitizer dan UndefinedBehaviorSanitizer. Uji produksi dua arsip konsol dengan dictionary 8 MiB sebelumnya menghasilkan keluaran identik. Profil saat itu memakai 32 MiB.
 
-Pengukuran arsip Qt sebelumnya mempertahankan seluruh 313.962.236 byte CPIO. Preset 6 tanpa BCJ menghasilkan 75.805.916 byte, sementara ARM64 BCJ dengan dictionary 8 MiB menghasilkan 70.252.996 byte. Kedua hasil tersebut masih terlalu besar bila ditambah kebutuhan memori kernel diagnosis. Profil 32 MiB tetap dalam pengujian. Implementasi kompresi berstatus `IMPLEMENTED`, verifikasi `UNIT_TESTED`, sedangkan integrasi Image lengkap `IN_PROGRESS` dan boot perangkat `NOT_TESTED`.
+Pengukuran arsip Qt sebelumnya mempertahankan seluruh 313.962.236 byte CPIO. Preset 6 tanpa BCJ menghasilkan 75.805.916 byte, sementara ARM64 BCJ dengan dictionary 8 MiB menghasilkan 70.252.996 byte. Kedua hasil tersebut masih terlalu besar bila ditambah kebutuhan memori kernel diagnosis. Pengemasan produksi lokal dengan dictionary 32 MiB kemudian menghasilkan 68.616.092 byte dari 313.962.804 byte CPIO klien saat ini. SHA-256 arsip `ab86b0b42fd3917c0a00a0c166655a8eeb0fc96e977bc07adfa3d765aaef4ede`. Seluruh 205 berkas klien dipertahankan dan diverifikasi per berkas. Hasil ini mengukur pengemasan, tanpa kompilasi ulang Qt atau kernel lokal.
 
 Workflow menerima satu penanda build konsol atau Qt pada push `userland`. Permintaan dengan kedua penanda ditolak dan kecocokan profil dengan payload diperiksa sebelum build kernel. Pemeriksaan decoder terhadap arsip sebenarnya dijalankan sebelum Kbuild. Perubahan ini tidak menjalankan operasi ponsel.
+
+### Kegagalan batas memori setelah kompresi, 29 Desember 2026
+
+[Run 52545082537](https://github.com/bromanprjkt/orca/actions/runs/52545082537), revisi `09e3f5cdc4e445f8bedf2f85b16b68fb1b1b8a77`, menggunakan dictionary 32 MiB. Rootfs dan sesi Qt ARM64 lulus. Job kernel menyelesaikan kompilasi, lalu gagal pada `verify()` karena kebutuhan memori Image 87.556.096 byte melewati batas konservatif ABL 87.547.904 byte sebesar 8.192 byte. Job paket boot dilewati. Tidak ada paket boot yang lulus verifikasi dari run ini.
+
+| Artefak | Byte ZIP | SHA-256 ZIP |
+|---|---:|---|
+| `topaz-qt-52545082537-1.zip` | 73.305.774 | `926909695b4fdcb6ee9cf5144101ac85ec264cc474256a618e710bde524f0336` |
+| `topaz-kernel-52545082537-1.zip` | 73.351.499 | `ff6cef3ff28a2a4341d8ab4fd9cb328fcdaa0a76a010918f1513bfd15b254bf2` |
+
+Ukuran dan SHA-256 kedua ZIP cocok setelah diunduh. Pemeriksa dari revisi yang sama menerima checksum internal, sumber, konfigurasi tertanam, rootfs, enam hasil Qt Test ARM64 dan tepat satu salinan initramfs yang sesuai di Image. Image berukuran 86.118.408 byte dengan SHA-256 `4489329f471a4cf5d0dffd928a68f9a52ba3fd6b37b7e4f58289ee7fbd718562`. Initramfs berukuran 68.634.132 byte dengan SHA-256 `c2aada3566b92a71f6e9308b022a823259c3c8cdb8c08223713672a0206ca82d`. Kegagalan batas memori 8.192 byte terulang pada pemeriksaan Image lokal.
+
+Artefak kernel memuat lima berkas diagnosis, termasuk hasil kompilasi yang ditolak pemeriksa. Keberhasilan upload mempertahankan bukti kegagalan dan tidak mengubah hasil job `failure`. Bukti unduhan dan verifikasi berada di `out/ci-52545082537-1/`, di luar pelacakan Git.
+
+Perbaikan berikutnya memakai dictionary 64 MiB dengan encoder, filter dan isi aplikasi yang sama. Decoder native dan pemeriksa header memakai batas dictionary yang sesuai. Batas Image tetap 87.547.904 byte. Tambahan ruang kerja decoder sebesar 32 MiB diperlukan selama pembongkaran initramfs.
+
+Seluruh 95 uji unit lulus, termasuk penolakan kelebihan memori 4 KiB dan 8 KiB serta dictionary yang berbeda meskipun CRC header valid. Decoder native dari sumber kernel membaca fixture 64 MiB dengan isi identik dan menolak enam masukan rusak, terpotong, tambahan atau dictionary berlebih. Uji decoder dengan AddressSanitizer dan UndefinedBehaviorSanitizer, actionlint, checkpatch serta pemeriksaan diff lulus. Implementasi `IMPLEMENTED`, verifikasi perubahan `UNIT_TESTED`, integrasi Image baru `IN_PROGRESS` dan boot fisik baru `NOT_TESTED`.
+
+Pengemasan produksi lokal dengan dictionary 64 MiB menghasilkan 68.215.928 byte, berkurang 400.164 byte dari paket lokal 32 MiB. SHA-256 arsip `c1be114d24a8322953279168e063f8ec8d4622296e78eca270da6bc9fe570967`. Decoder native dari sumber Linux juga membaca seluruh paket tersebut dan menghasilkan 313.962.804 byte CPIO yang identik dengan masukan perakit, SHA-256 `96beae2fdae50e80ee5cb44309fbb19e61ef32a29a1675b37db59e94037ed653`. Seluruh 205 berkas klien dipertahankan. Lingkup pengemasan berstatus `INTEGRATION_TESTED`. Kebutuhan memori Image lengkap tetap harus diperiksa setelah build CI.
 
 ### Kernel diagnosis Topaz, 29 Desember 2026
 

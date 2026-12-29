@@ -12,7 +12,7 @@ int main(void)
 	int status = 1;
 
 	xz_crc32_init();
-	decoder = xz_dec_init(XZ_DYNALLOC, 32 * 1024 * 1024);
+	decoder = xz_dec_init(XZ_DYNALLOC, 64 * 1024 * 1024);
 	if (!decoder)
 		return 1;
 	buffer.in = input;

@@ -24,7 +24,7 @@ SESSION = ROOT / "system/userland/topaz-session.sh"
 ARCHIVE = "orca-topaz.cpio.xz"
 XZ_LOCK = ROOT / "build/toolchain/xz.json"
 XZ_OPTIONS = ("--threads=1", "--check=crc32", "--arm64",
-              "--lzma2=preset=6,dict=32MiB,lc=2,lp=2,pb=2")
+              "--lzma2=preset=6,dict=64MiB,lc=2,lp=2,pb=2")
 RAW_LIMIT = 512 * 1024 ** 2
 RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
@@ -36,7 +36,7 @@ SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, *rootfs.SOURCES, kernel.KE
 def compression():
     spec = json.loads(XZ_LOCK.read_text())
     return dict(format="xz", check="crc32", filters=["arm64", "lzma2"], preset=6,
-                dictionary_bytes=32 * 1024 ** 2, lc=2, lp=2, pb=2, encoder=spec["version"],
+                dictionary_bytes=64 * 1024 ** 2, lc=2, lp=2, pb=2, encoder=spec["version"],
                 packages={name: item["sha256"] for name, item in spec["packages"].items()})
 
 
@@ -73,11 +73,11 @@ def archive_info(path):
         size = stream.read(1)
         require(size and size != b"\0", "missing XZ block")
         block = size + stream.read((size[0] + 1) * 4 - 1)
-        require(len(block) >= 12 and block[1:7] == b"\x01\x0a\0\x21\x01\x1a"
+        require(len(block) >= 12 and block[1:7] == b"\x01\x0a\0\x21\x01\x1c"
                 and not any(block[7:-4])
                 and int.from_bytes(block[-4:], "little") == zlib.crc32(block[:-4]),
-                "expected ARM64 BCJ and 32 MiB LZMA2 filters")
-    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=64 * 1024 ** 2)
+                "expected ARM64 BCJ and 64 MiB LZMA2 filters")
+    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=96 * 1024 ** 2)
     digest, total = hashlib.sha256(), 0
     try:
         with path.open("rb") as stream:

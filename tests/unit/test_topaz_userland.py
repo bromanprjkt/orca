@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -129,12 +130,24 @@ class TopazUserlandTests(unittest.TestCase):
         info = session.compression()
         self.assertEqual(info["filters"], ["arm64", "lzma2"])
         self.assertEqual(info["check"], "crc32")
-        self.assertEqual(info["dictionary_bytes"], 32 * 1024 ** 2)
+        self.assertEqual(info["dictionary_bytes"], 64 * 1024 ** 2)
         self.assertEqual(info["encoder"], "5.4.5")
         self.assertEqual(set(info["packages"]), {"xz-utils", "liblzma5"})
         self.config.write_text(self.options.replace("CONFIG_XZ_DEC_ARM64=y", "CONFIG_XZ_DEC_ARM64=n"))
         with self.assertRaisesRegex(ValueError, "XZ_DEC_ARM64"):
             session.check_config(self.config)
+
+    def test_reject_different_dictionary_with_valid_block_crc(self):
+        good = self.compressed(self.archive())
+        path = self.base / session.ARCHIVE
+        end = 12 + (good[12] + 1) * 4
+        for dictionary in (0x1a, 0x1e):
+            block = bytearray(good[12:end])
+            block[6] = dictionary
+            block[-4:] = zlib.crc32(block[:-4]).to_bytes(4, "little")
+            path.write_bytes(good[:12] + block + good[end:])
+            with self.subTest(dictionary=dictionary), self.assertRaisesRegex(ValueError, "64 MiB"):
+                session.archive_info(path)
 
     def test_busybox_openrc_console_and_no_preview(self):
         raw = self.archive()
