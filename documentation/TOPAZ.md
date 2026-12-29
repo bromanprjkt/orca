@@ -7,11 +7,12 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 | Profil | Implementasi | Verifikasi | Hasil |
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
-| [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 62 objek ARM64 dan satu DTB uji. |
+| [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 63 objek ARM64 dan satu DTB uji. |
+| [topaz-userland](../build/kernel/topaz-userland.config) | `IN_PROGRESS` | `COMPILED` | [Image ARM64 dengan initramfs konsol](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026). |
 | [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 59 objek ARM64 dan satu DTB uji. |
 | Boot Redmi | `BLOCKED` | `NOT_TESTED` | Peta RAM, urutan daya, integrasi bootloader dan pemulihan masih memerlukan bukti. |
 
-Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/validation/kernel_objects.py) memeriksa Kconfig, versi rilis, target, format ELF atau bitcode AArch64, simbol dan SHA-256. Sebagian objek merupakan bagian dari driver gabungan. [Konfigurasi Khaje](../build/kernel/khaje.config) menampung opsi yang dipakai kedua varian. [Workflow kernel](../.github/workflows/build-kernel.yml) dapat membuat Image ARM64 mentah untuk masing-masing varian. Tahap link Image ponsel belum dijalankan. Riwayat sebelum pemisahan profil tercatat di [hasil integrasi](INTEGRATION.md).
+Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/validation/kernel_objects.py) memeriksa Kconfig, versi rilis, target, format ELF atau bitcode AArch64, simbol dan SHA-256. Sebagian objek merupakan bagian dari driver gabungan. [Konfigurasi Khaje](../build/kernel/khaje.config) menampung opsi yang dipakai kedua varian. [Workflow kernel](../.github/workflows/build-kernel.yml) dapat membuat Image ARM64 mentah untuk masing-masing varian. Kompilasi Image penuh baru mencakup profil `topaz-userland`. Riwayat sebelum pemisahan profil tercatat di [hasil integrasi](INTEGRATION.md).
 
 ## Komponen port
 
@@ -47,10 +48,12 @@ Kompilasi mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm dan WCD937x bes
 
 | Varian | ID board dari sumber | NFC | SHA-256 DTB uji |
 |---|---|---|---|
-| [Topaz](../device/xiaomi/redmi-note-12-4g/device-tree/topaz.dts) | `0x30022 0` | ST21 tersedia sebagai node nonaktif. | `3ea09049b9191ddf871458fa3116b2ee125635941f5b9e91483a918e1863e736` |
+| [Topaz](../device/xiaomi/redmi-note-12-4g/device-tree/topaz.dts) | `0x30022 0` | ST21 tersedia sebagai node nonaktif. | `ec5a87c1f77d1270c3d0348ce5861a059e98632bb545ba660748cabec42f6ddc` |
 | [Tapas](../device/xiaomi/redmi-note-12-4g/device-tree/tapas.dts) | `0x20022 0` | Tanpa node atau konfigurasi driver NFC. | `43de7aee4894dbd2c591dd6f4b3da6bc4db6865eee9caf0bb808977cb73aad63` |
 
 GCC, RPM, UFS, QUP, I²C SE1, SE2, SE4, SM5602 dan sentuhan masih dinonaktifkan. Pemetaan interconnect, IOMMU, DMA, RAM dan area cadangan belum lengkap. Kedua DTB hanya untuk pemeriksaan kompilasi.
+
+Pada Topaz, `chosen/framebuffer@5c000000` dan reservasinya tetap `disabled`. Ukuran cadangan 15 MiB cocok dengan `splash_region` pada gabungan referensi SM5602. [Konfigurasi tampilan komunitas](https://api.github.com/repositories/1432508741/contents/shim/console.h?ref=8a54c9a06534babd1dd412140feada41af6400f5) memberi format `a8r8g8b8` dan stride 4.320 byte. Bingkai 1080 × 2400 membutuhkan 10.368.000 byte. Periksa peta RAM dan buffer yang benar-benar dipakai saat ABL menyerahkan kendali. Cadangan memori saja belum membuktikan layar aktif.
 
 ## Radio
 
@@ -72,6 +75,10 @@ Profil Khaje mengompilasi objek inti rfkill, cfg80211, mac80211 dan Bluetooth HC
 Kedua profil mencantumkan 1080 × 2400, empat lane DSI, DSC 8 bit per piksel, dua slice 540 × 20 per paket dan mode 120, 90 serta 60 Hz. [Pemetaan sentuhan](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/display/display/khaje-sde-display-idp.dtsi) menggunakan GPIO 80 untuk IRQ, 86 untuk reset dan 36 untuk AVDD. Panel memakai TLMM 82 dan GPIO 9 pada PM6125.
 
 Ikatan `fts_ts` dan rentang mentah 10800 × 24000 mendukung kandidat M7 0a. [Pilihan bawaan](https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-devicetrees/blob/c262319f01ff41f33d942f057d2e04ca1f6e79d8/qcom/display/display/khaje-sde-display-common.dtsi) belum membuktikan panel aktif. Jangan menyamakan `focaltech,ft3518` pada `edt-ft5x06` dengan `focaltech,fts_ts` atau FT3519T tanpa identifikasi IC. Untuk NFC, [jalur SE4](https://github.com/topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees/blob/733af9533a754684023a7839b64e086bb7b9bfcd/qcom/bengal-qupv3.dtsi) menggunakan [GPIO 96 dan 97](https://github.com/topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees/blob/733af9533a754684023a7839b64e086bb7b9bfcd/qcom/bengal-pinctrl.dtsi). Varian NCI dan jenis IRQ masih perlu diverifikasi.
+
+[Driver FTS Topaz](../device/xiaomi/redmi-note-12-4g/kernel/drivers/input/touchscreen/topaz-fts.c) menangani laporan resolusi tinggi menurut [referensi protokol](https://api.github.com/repositories/1432508741/contents/xnu/patches/0951-topaz-touch-ft3519t-protocol.patch?ref=8a54c9a06534babd1dd412140feada41af6400f5). [Dekoder](../device/xiaomi/redmi-note-12-4g/kernel/drivers/input/touchscreen/topaz-fts-report.h) membaca 64 byte dari register `0x01`, membedakan dua format dan mengirim hingga sepuluh kontak melalui Linux multitouch tipe B. Laporan kosong melepas kontak. [Pengujian C](../tests/unit/topaz_fts_test.c) mencakup batas sumbu, slot ganda, data terpotong dan jumlah kontak yang tidak konsisten.
+
+Binding `xiaomi,topaz-fts` memerlukan pengendali aktif dan firmware yang sudah berjalan. Driver tidak melakukan reset, menyalakan regulator atau memperbarui firmware. Profil RAM dan profil kompilasi Topaz menyertakan driver. Node pada DTB uji masih dinonaktifkan dan `focaltech,fts` generik tidak memicu probe. Verifikasi IC, protokol laporan, IRQ dan urutan daya pada unit masih diperlukan.
 
 ## Pembandingan referensi
 
@@ -95,6 +102,8 @@ Kedua hasil penggabungan memuat SM5602 dan FocalTech. Pemeriksa mencocokkan ID b
 | [tapas-sm5602](https://github.com/topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees/blob/733af9533a754684023a7839b64e086bb7b9bfcd/qcom/tapas-sm5602-khaje-idp-nopmi-overlay.dts) | 518 | `0x20022 0` | Tidak ada | 165, 28, 58 |
 
 SHA-256 gabungan Topaz adalah `79fd4ea58cfa540eb97d12274fae26af0fc85930123c8aa775d2bb77421d392a`. Kontrol Tapas menghasilkan `64da0843b73705422009298183d5f0d06d54385f67b1f2d38c129b859617e51c`. ID board DT aktif pada ponsel belum terbaca.
+
+Metadata pemilihan overlay berbeda dari properti akar DTB hasil penggabungan. Akar tersebut masih memuat ID 518 dan 586, `qcom,board-id = <0 0>` serta `memory/reg` bernilai nol. [Pemeriksaan DTB](TESTING.md#identitas-perangkat) mengenali 16 rentang cadangan statis dan ST21. Ia menolak DTB gabungan karena identitas ambigu, RAM kosong, framebuffer tidak tersedia dan binding I²C serta sentuhan berbeda dari driver ORCA.
 
 ### Mengulang analisis
 

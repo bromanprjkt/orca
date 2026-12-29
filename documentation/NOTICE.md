@@ -6,6 +6,8 @@
 
 Bagian port kernel, header, DTS dan pengujian dekoder SM5602 yang bertanda `GPL-2.0-only` mengikuti lisensi tersebut. [Sumber Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/345999da0be9cd37afdf87b15449d30b585a7091) menjadi acuan pinctrl Khaje, clock QUPv3 dan pengukur baterai. Berkas clock mempertahankan pemberitahuan hak cipta Qualcomm. Proses build mengambil pinctrl dari sumber yang dikunci.
 
+Driver dan pengujian FTS Topaz memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi dan SHA-256 referensi protokol sentuh serta tata letak framebuffer. Berkas acuan dipakai untuk membandingkan data perangkat. Build tidak mengambil patch komunitas atau firmware sentuh.
+
 [Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.
 
 ## Userspace dan alat uji

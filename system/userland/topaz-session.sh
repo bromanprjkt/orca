@@ -21,6 +21,16 @@ dt=/sys/firmware/devicetree/base
 [ "$(od -An -tx1 -v "$dt/qcom,msm-id" | tr -d ' \n')" = 0000020600010000 ]
 [ "$(od -An -tx1 -v "$dt/qcom,board-id" | tr -d ' \n')" = 0003002200000000 ]
 tr '\000' '\n' <"$dt/compatible" | grep -qx 'qcom,khaje'
+# ST21 is a board discriminator. It does not need an NFC driver in this session.
+stage='Topaz NFC wiring'
+nfc=0
+for node in "$dt"/soc/*/i2c@4a90000/*@8 "$dt"/soc/*/i2c@4a90000/*@08; do
+    [ -f "$node/compatible" ] && [ -f "$node/reg" ] || continue
+    tr '\000' '\n' <"$node/compatible" | grep -qx 'st,st21nfc' || continue
+    [ "$(od -An -tx1 -v "$node/reg" | tr -d ' \n')" = 00000008 ] || exit 1
+    nfc=$((nfc + 1))
+done
+[ "$nfc" = 1 ]
 stage='RAM profile'
 [ ! -d /sys/class/block ]
 zcat /proc/config.gz | grep -qx '# CONFIG_BLOCK is not set'
@@ -30,28 +40,41 @@ if [ ! -x /opt/orca/bin/orca-shell ]; then
     trap - EXIT
     exit 0
 fi
-stage='Framebuffer and touch'
-for _ in $(seq 1 15); do
-    [ -c /dev/fb0 ] && [ -c /dev/tty1 ] && [ -d /sys/class/input ] && break
-    sleep 1
-done
-[ -c /dev/fb0 ] && [ -c /dev/tty1 ] || exit 1
-log "fb0 $(cat /sys/class/graphics/fb0/virtual_size)"
-# Limit input to the touchscreen's controller and I2C address.
-touch=''
-for bus in /sys/bus/i2c/devices/*-0038; do
-    [ -L "$bus/of_node" ] || continue
-    case $(readlink -f "$bus/of_node") in
-        */i2c@4a88000/*@38) ;;
-        *) continue ;;
-    esac
-    for event in "$bus"/input/input*/event*; do
-        device=/dev/input/$(basename "$event")
-        [ -c "$device" ] || continue
-        [ -z "$touch" ] || exit 1
-        touch=$device
+find_touch() {
+    touch=''
+    for bus in /sys/bus/i2c/devices/*-0038; do
+        [ -L "$bus/of_node" ] && [ -L "$bus/driver" ] || continue
+        case $(readlink -f "$bus/of_node") in
+            "$dt"/soc/*/i2c@4a88000/*@38) ;;
+            *) continue ;;
+        esac
+        case $(readlink -f "$bus/driver") in
+            /sys/bus/i2c/drivers/topaz-fts|/sys/bus/i2c/drivers/edt_ft5x06) ;;
+            *) continue ;;
+        esac
+        for event in "$bus"/input/input*/event*; do
+            device=/dev/input/$(basename "$event")
+            [ -c "$device" ] || continue
+            [ -z "$touch" ] || exit 1
+            touch=$device
+        done
     done
+}
+stage='Framebuffer and touch'
+# An input class can exist before the touchscreen finishes probing.
+for second in $(seq 0 15); do
+    find_touch
+    if [ -c /dev/fb0 ] && [ -c /dev/tty1 ] && [ -n "$touch" ]; then break; fi
+    [ "$second" = 15 ] || sleep 1
 done
+stage='Framebuffer fb0 and tty1'
+[ -c /dev/fb0 ] && [ -c /dev/tty1 ] || exit 1
+size=$(cat /sys/class/graphics/fb0/virtual_size)
+log "fb0 $size"
+[ "$size" = 1080,2400 ] || exit 1
+# Map the native panel to 360 x 800 logical pixels.
+export QT_SCALE_FACTOR=3
+stage='Touch permissions'
 if [ -n "$touch" ]; then
     chmod 600 "$touch"
     chown nobody "$touch"
@@ -67,6 +90,7 @@ chown nobody /dev/tty1 /dev/fb0
 mkdir -m 700 /run/orca/session /run/orca/session/Berkas
 chown nobody:nobody /run/orca/session /run/orca/session/Berkas
 export HOME=/run/orca/session XDG_RUNTIME_DIR=/run/orca/session
+export LANG=C.UTF-8
 export XDG_CONFIG_HOME="$HOME" XDG_CACHE_HOME="$HOME"
 export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0:tty=/dev/tty1 QT_QPA_FB_NO_LIBINPUT=1 QT_QPA_FB_HIDECURSOR=1
 export QT_QUICK_BACKEND=software QML_DISABLE_DISK_CACHE=1 QV4_FORCE_INTERPRETER=1

@@ -8,8 +8,8 @@ Cabang `userland` menyiapkan sesi Linux mandiri di Redmi Note 12 4G NFC. Sasaran
 
 1. Bootloader perlu menerima boot sementara dan meneruskan device tree yang cocok. [Format Topaz](BOOT.md#format-boot-topaz) memakai header v4 dengan halaman 4096 byte.
 2. Linux `7.3.11-orca` menggunakan halaman ARM64 4 KiB. [Konfigurasi sesi](../build/kernel/topaz-userland.config) menetapkan `rdinit=/init` dan `console=tty0`. `CONFIG_CMDLINE_FORCE` menetapkan argumen kernel. `CONFIG_INITRAMFS_FORCE` membatasi pembongkaran rootfs ke arsip internal. Lapisan blok, MMC, MTD, modul, pstore dan akses `/dev/mem` dinonaktifkan.
-3. BusyBox menjalankan PID 1. [OpenRC](../system/init/inittab) menyiapkan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userland/topaz-session.sh) memeriksa rilis kernel, layanan, ID SoC, ID board dan konfigurasi penyimpanan. Hasil awal masuk ke konsol dan `/run/orca/boot.log`. Ketidakcocokan menghentikan skrip sesi. Kernel dan PID 1 sudah berjalan sebelum pemeriksaan ini.
-4. Profil konsol berhenti setelah diagnostik tanpa menyediakan shell interaktif. Profil Qt memakai `/dev/fb0`, `/dev/tty1` dan satu perangkat input pada pengendali I²C SE2 di alamat `0x38` jika tersedia. Proses Qt berjalan sebagai `nobody` dengan `no-new-privs` dan rendering perangkat lunak. Data sesi berada di `/run/orca/session`.
+3. BusyBox menjalankan PID 1. [OpenRC](../system/init/inittab) menyiapkan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userland/topaz-session.sh) memeriksa rilis kernel, layanan, Khaje 518, ID board `0x30022 0`, satu ST21 pada SE4 di `0x08` dan konfigurasi penyimpanan. Log masuk ke konsol dan `/run/orca/boot.log`. Pemeriksaan hanya membatasi sesi setelah Linux dan PID 1 berjalan.
+4. Profil konsol mencatat diagnostik tanpa membuka shell interaktif. Profil Qt menunggu hingga 15 detik untuk `/dev/fb0`, `/dev/tty1` dan satu input pada I²C SE2 di `0x38`. Sesi memerlukan framebuffer 1080 × 2400, memakai skala 3 dan menjalankan Qt sebagai `nobody` dengan `no-new-privs`. Hanya driver `topaz-fts` dan `edt_ft5x06` yang dapat memasok input. Tanpa perangkat sentuh yang cocok, sesi menonaktifkan input. Dua perangkat yang cocok menghentikan sesi. Data sesi berada di `/run/orca/session`.
 
 [Referensi komunitas](https://api.github.com/repositories/1432508741/contents/README.md?ref=8a54c9a06534babd1dd412140feada41af6400f5) pada revisi `8a54c9a06534` melaporkan bahwa ABL mengabaikan ramdisk generik v4 saat boot sementara. [Pemuat referensi](https://api.github.com/repositories/1432508741/contents/shim/loader.c?ref=8a54c9a06534babd1dd412140feada41af6400f5) mencari muatan di dalam Image. Prosedur instalasi referensi memakai HFS+ pada `userdata` dan menghapus data Android. Kondisi ABL unit uji ORCA masih perlu diperiksa. ORCA memakai mekanisme [initramfs bawaan Linux](https://github.com/gregkh/linux/blob/5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f/usr/Kconfig) dan [pembongkaran saat boot](https://github.com/gregkh/linux/blob/5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f/init/initramfs.c#L724-L729). Profil ini tidak memerlukan penulisan `userdata` atau pergantian slot.
 
@@ -22,36 +22,48 @@ python3 -B scripts/build/topaz_userland.py out/rootfs out/topaz-userland
 python3 -B scripts/build/topaz_userland.py out/rootfs out/topaz-userland --verify
 ```
 
-Untuk Qt, gunakan [profil aplikasi ARM64](SHELL.md#profil-aplikasi-arm64) yang sudah diuji dengan rootfs yang sama. Sesuaikan lokasi `--shell` dengan direktori hasil build. Perakit hanya memilih dependensi shell, plugin linuxfb, evdev, SVG, font dan impor QML. Sesi ini belum menyediakan peramban, kamera, runtime Android atau layanan radio.
+[Perakit Qt](../scripts/build/topaz_qt.py) mengompilasi klien lewat Clang dan LLD, memakai `moc` dan `rcc` dari paket Alpine ARM64 yang dikunci serta menguji empat skenario menggunakan QEMU user. Contoh berikut memakai profil toolchain lokal yang tercatat dalam [manifes](../build/toolchain/arm64-musl.json). Runner memakai profil bawaan `ubuntu-24.04`.
 
 ```sh
-TMPDIR=/var/tmp python3 -B scripts/build/topaz_userland.py out/rootfs out/topaz-userland-qt --shell out/phone-next
-python3 -B scripts/build/topaz_userland.py out/rootfs out/topaz-userland-qt --shell out/phone-next --verify
+TMPDIR=/var/tmp python3 -B scripts/build/topaz_qt.py out/rootfs out/topaz-qt/userland out/topaz-qt/qt --profile arch
+python3 -B scripts/build/topaz_qt.py out/rootfs out/topaz-qt/userland out/topaz-qt/qt --verify
 ```
 
-Setiap direktori berisi `orca-topaz.cpio.xz`, `topaz-userland.config`, `manifest.json` dan `SHA256SUMS`. Kbuild membaca arsip dari akar direktori keluaran `O=`. Gunakan `--kernel-config PATH` untuk memeriksa konfigurasi efektif setelah `alldefconfig`. Konfigurasi pengujian driver Topaz mengaktifkan UFS dan MMC sehingga ditolak.
+Tambahkan `--base-inputs DIR --packages DIR` untuk memakai cache luring. Opsi `--shell DIR` pada perakit userland tetap tersedia untuk [profil aplikasi ARM64](SHELL.md#profil-aplikasi-arm64) yang telah diuji terhadap rootfs yang sama. Sesi grafis memilih dependensi shell, plugin linuxfb, evdev, SVG, font dan impor QML. Peramban, kamera, runtime Android dan layanan radio berada di luar arsip ini.
+
+Direktori initramfs berisi `orca-topaz.cpio.xz`, `topaz-userland.config`, `manifest.json` dan `SHA256SUMS`. Kbuild membaca arsip dari akar direktori keluaran `O=`. Gunakan `--kernel-config PATH` untuk memeriksa konfigurasi efektif setelah `alldefconfig`. Konfigurasi pengujian driver Topaz mengaktifkan UFS dan MMC sehingga ditolak.
 
 ## Build di GitHub Actions
 
-Setelah sumber tersedia di GitHub, pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada cabang `userland` dengan `target=topaz` dan `image=true`. Opsi `image=false` tetap menjalankan uji kompilasi driver. Profil grafis lokal memerlukan runtime Qt yang belum dirakit pada runner.
+Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada cabang `userland` dengan `target=topaz` dan `image=true`. Gunakan `qt=true` untuk antarmuka atau `qt=false` untuk konsol. Opsi `image=false` hanya menguji kompilasi port.
 
-Job `topaz-userland` menghasilkan rootfs serta initramfs konsol. Job `topaz-kernel` mengambil hasil dari run dan percobaan yang sama, memeriksa ulang masukan dan mengompilasi Image. [Pemeriksa kernel](../scripts/build/topaz_kernel.py) mencari tepat satu salinan initramfs dan mencocokkan konfigurasi tertanam. Tahap ini juga memeriksa tata letak [header v4 AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/include/bootimg/bootimg.h) dengan ramdisk generik kosong. Batas 128 MiB berasal dari konfigurasi referensi. Kontainer tanpa tanda tangan hanya dipakai sementara di runner.
+| Job | Hasil dan pemeriksaan |
+|---|---|
+| `topaz-rootfs` | Merakit Alpine dua kali dan membandingkan hasil. |
+| `topaz-userland` | Merakit initramfs. Pada profil grafis, simpan log pengujian Qt ARM64 offscreen. |
+| `topaz-kernel` | Menguji kompilasi DTB, FTS, GENI dan simpledrm, membuat Image, lalu memeriksa konfigurasi tertanam dan satu salinan arsip terpilih. |
+| `topaz-boot` | Memeriksa ulang artefak dari revisi, run dan percobaan yang sama, lalu mengemas `boot.img` v4 tanpa tanda tangan, manifes dan checksum. |
 
-Artefak `topaz-console-<run>-<attempt>` dan `topaz-kernel-<run>-<attempt>` disimpan satu hari. Periksa keberhasilan kedua job. Setelah mengekstrak artefak pertama ke `out/ci` dan artefak kedua ke `out/ci/kernel` pada revisi yang sama, jalankan pemeriksaan berikut.
+[Kontainer v4](../scripts/build/topaz_kernel.py) memakai [header AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/include/bootimg/bootimg.h) dan ramdisk generik berisi penutup CPIO saja. Batas 128 MiB berasal dari konfigurasi referensi. DTB disediakan terpisah oleh rantai boot. DTB uji tetap di lingkungan kompilasi. Artefak ini hanya untuk inspeksi luring.
+
+Retensi satu hari. Ekstrak `topaz-qt-<run>-<attempt>` ke `out/ci`, `topaz-kernel-<run>-<attempt>` ke `out/ci/kernel` dan `topaz-boot-qt-unsigned-<run>-<attempt>` ke `out/ci/boot`. Jalankan pemeriksaan pada revisi pembuatnya. Untuk konsol, ganti `qt` dengan `console` pada nama artefak dan hilangkan `--qt-evidence out/ci/qt`.
 
 ```sh
-python3 -B scripts/build/topaz_kernel.py out/ci/rootfs out/ci/userland out/ci/kernel --verify
+python3 -B scripts/build/topaz_kernel.py out/ci/rootfs out/ci/userland out/ci/kernel --verify --qt-evidence out/ci/qt --check-bundle out/ci/boot
 ```
+
+Alur empat job belum diuji di Actions. [Run konsol sebelumnya](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) hanya menghasilkan dua artefak. Manifesnya mengikuti skema pada revisi `d597d57`.
 
 ## Hasil pengujian lokal
 
 | Profil | Ukuran XZ | SHA-256 initramfs |
 |---|---:|---|
-| Konsol, 22 paket Alpine | 3.662.832 byte | `1718c90f25430bea80b77a2ebaa56260b887bebd06848135482a48f389619e31` |
-| Qt 6.12.1, `qt-arm64-4cedde106598` | 85.725.176 byte | `c5a0b1171763e53eece4bc0e29259e54cfef502fda6aa510c86b9c51fea440f5` |
+| Konsol, 22 paket Alpine | 3.663.148 byte | `fec4bc4d683c1949a2f90677501952ad0db08018b5ce51986ba085ad5d456089` |
+| Qt 6.12.1, `qt-arm64-9ffa4471df18` | 85.725.488 byte | `46b131851c3cc841e6e85ecccd2dc4a4efde03914ba90b3a872d676b87d0c5a3` |
 
-- Kbuild dan LLVM 23.1.7 menghasilkan `usr/initramfs_data.o` ARM64 untuk setiap arsip. Section `.init.ramfs` cocok byte demi byte dengan masukan. Objek init kernel, pembongkar initramfs, GCC Khaje, pinctrl, GENI I²C, simpledrm dan EDT FT5x06 juga terkompilasi.
+- Kbuild dan LLVM 23.1.7 menghasilkan `usr/initramfs_data.o` ARM64 untuk setiap arsip. Section `.init.ramfs` cocok byte demi byte dengan masukan. Objek `topaz-fts`, GENI I²C dan simpledrm lulus verifikasi ARM64 pada konfigurasi RAM. Pemeriksaan checksum pertama pada profil Qt dimulai sebelum penyalinan selesai dan gagal. Setelah proses perakitan berakhir, pemeriksaan ulang SHA-256, integritas XZ dan perbandingan byte lulus.
+- Qt Test melalui QEMU user mencatat enam hasil lulus, termasuk inisialisasi dan pembersihan. Empat skenario mencakup Beranda tanpa terminal, informasi perangkat, gestur dan panel sistem. Plugin linuxfb dan evdev lulus pemeriksaan dependensi. Rendering memakai CPU.
 - Pada QEMU `virt` dengan kernel pembanding ORCA, arsip konsol eksternal mencapai OpenRC `default`. Pengujian pertama terhenti saat pembaca log memotong pesan. Uji ulang membaca pesan utuh dan mengonfirmasi penolakan device tree virtual sebelum pemberian akses grafis.
-- QEMU user menjalankan loader musl untuk memeriksa dependensi klien Qt, plugin linuxfb dan evdev. Pembaca `unpack_bootimg.py` AOSP dari revisi `808ecd09666f` berhasil membaca header v4 dan memulihkan data uji yang identik.
+- Pembaca `unpack_bootimg.py` AOSP revisi `808ecd09666f` memulihkan Image konsol dari kontainer v4 yang dirakit lokal menggunakan [hasil CI sebelumnya](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026).
 
-Pengujian lokal belum mencakup link Image penuh atau boot melalui ABL. [Inventaris 28 Desember 2026](BOOT.md#batas-pengujian-fisik) mencatat status terkunci dari properti Android. Verifikasi langsung bootloader, DT aktif, peta memori, framebuffer, sentuhan, daya, suhu dan [pemulihan](RELEASE.md#prasyarat-uji-fisik) masih diperlukan. DTB probe tidak memuat peta memori fisik yang tervalidasi. Keberhasilan integrasi CPIO tidak membuktikan keamanan boot di ponsel.
+[Image konsol dari GitHub Actions](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026) lulus verifikasi lokal. Boot melalui ABL belum diuji. [Inventaris 28 Desember 2026](BOOT.md#batas-pengujian-fisik) mencatat status terkunci dari properti Android. Verifikasi langsung bootloader, DT aktif, peta memori, framebuffer, sentuhan, daya, suhu dan [pemulihan](RELEASE.md#prasyarat-uji-fisik) masih diperlukan. DTB probe tidak memuat peta memori fisik yang tervalidasi. Keberhasilan integrasi CPIO tidak membuktikan keamanan boot di ponsel.

@@ -47,9 +47,21 @@
       "drivers/misc/Makefile": "592ae2febe71f00775de4b27d47a8582e86444f5156bfd848c6ad6af284720b7"
     }
   },
+  "topaz_fts": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/display/display/touchscreen_m7.dtsi",
+    "protocol_reference": "https://api.github.com/repositories/1432508741/contents/xnu/patches/0951-topaz-touch-ft3519t-protocol.patch?ref=8a54c9a06534babd1dd412140feada41af6400f5",
+    "protocol_sha256": "767f52e1372ed9397d58ed751adefb883c73bf6279b04ea823ff188320a71b12",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/input/touchscreen/Kconfig": "5a43e8328a6597f9ce1d76631c7c9694e337201ec8797b17b78de0227f547846",
+      "drivers/input/touchscreen/Makefile": "51d00ce2a7e9ad6e7c5f63ad28ba0c1c69dde9d7489f08ab6ca41c6897a30c43"
+    }
+  },
   "board_probe": {
     "source": "topaz.dts",
-    "dtb_sha256": "3ea09049b9191ddf871458fa3116b2ee125635941f5b9e91483a918e1863e736",
+    "dtb_sha256": "ec5a87c1f77d1270c3d0348ce5861a059e98632bb545ba660748cabec42f6ddc",
+    "splash_reference": "https://api.github.com/repositories/1432508741/contents/shim/console.h?ref=8a54c9a06534babd1dd412140feada41af6400f5",
+    "splash_sha256": "8cbd9e8f719b747dadd15e95ef368a3a868ccb3fc3c46940bc424100de733e26",
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
     "reference_sha256": {
       "topaz-sm5602-khaje-idp-nopmi-overlay.dts": "c6983305607a3d3a940677dd6d97852818c0831b3584156f5f9b57993c4f6d5d",
@@ -83,6 +95,7 @@
       "ANDROID_BINDERFS": "drivers/android/binderfs.o"
     },
     "topaz": {
+      "TOUCHSCREEN_TOPAZ_FTS": "drivers/input/touchscreen/topaz-fts.o",
       "NFC_ST_NCI": "drivers/nfc/st-nci/core.o",
       "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o",
       "XIAOMI_TOPAZ_FINGERPRINT_IRQ": "drivers/misc/topaz-fingerprint-irq.o"

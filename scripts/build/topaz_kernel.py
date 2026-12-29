@@ -10,11 +10,13 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import zlib
 
 from alpine_sysroot import require
 from arm64_probe import ROOT, digest_files
 import kernel
 import topaz_userland as session
+import topaz_qt
 from virt_boot import newc
 
 SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(),
@@ -42,11 +44,68 @@ def package(image, target):
         out.write(head)
         shutil.copyfileobj(raw, out)
         out.write(tail)
+    verify_boot(image, target)
+
+
+def verify_boot(image, target):
+    # Read the on-disk header independently. gzip output may differ across Python versions.
+    size = image.stat().st_size
+    padding = -size % PAGE
+    require(0 < size and target.stat().st_size == PAGE * 2 + size + padding <= BOOT_LIMIT,
+            "invalid boot image length")
     with target.open("rb") as boot, image.open("rb") as raw:
-        require(boot.read(PAGE) == head, "invalid boot header")
+        header = boot.read(PAGE)
+        require(header[:8] == b"ANDROID!" and struct.unpack_from("<I", header, 8)[0] == size
+                and struct.unpack_from("<7I", header, 16) == (0, 1584, 0, 0, 0, 0, 4)
+                and not any(header[44:]), "invalid boot v4 header, command line or signature")
+        length = struct.unpack_from("<I", header, 12)[0]
+        require(0 < length <= PAGE, "invalid generic ramdisk length")
         while chunk := raw.read(1024 * 1024):
             require(boot.read(len(chunk)) == chunk, "boot kernel mismatch")
-        require(boot.read(len(tail) + 1) == tail, "invalid boot ramdisk or padding")
+        require(boot.read(padding) == bytes(padding), "invalid kernel padding")
+        ramdisk = boot.read(length)
+        require(boot.read() == bytes(PAGE - length), "invalid boot padding")
+    trailer = newc(0, "TRAILER!!!", 0)
+    inflater = zlib.decompressobj(31)
+    try:
+        content = inflater.decompress(ramdisk, len(trailer) + 1)
+    except zlib.error as exc:
+        raise ValueError("bad boot ramdisk") from exc
+    require(content == trailer and inflater.eof and not inflater.unused_data, "unexpected generic ramdisk content")
+
+
+def boot_report(image, target, info, userland):
+    verify_boot(image, target)
+    with image.open("rb") as src:
+        header = src.read(64)
+    offset, memory, flags = struct.unpack_from("<3Q", header, 8)
+    require(header[56:60] == b"ARMd" and flags & 7 == 2 and memory >= image.stat().st_size,
+            "expected a 4 KiB little-endian ARM64 Image with an effective size")
+    require(info["image"] == {"sha256": kernel.digest(image), "size": image.stat().st_size}
+            and info["archive_sha256"] == userland["sha256"], "different build inputs")
+    return dict(project="ORCA", profile="topaz-userland", release=info["release"], revision=info["revision"],
+                build_id=info["build_id"], session="qt" if userland["shell"] else "console",
+                archive_sha256=info["archive_sha256"], image=info["image"], header_version=4, page_size=PAGE,
+                text_offset=offset, kernel_memory_bytes=memory, bytes=target.stat().st_size,
+                sha256=kernel.digest(target), signed=False, dtb="EXTERNAL", boot="NOT_TESTED",
+                device="NOT_TESTED", physical_test="BLOCKED", verification="INTEGRATION_TESTED")
+
+
+def bundle(folder, userland, dest, *, check=False):
+    image, target = folder / "Image", dest / "boot.img"
+    if not check:
+        dest.mkdir(parents=True)
+        package(image, target)
+    require(all(p.is_file() and not p.is_symlink() for p in dest.iterdir()), "unsafe boot bundle")
+    result = boot_report(image, target, json.loads((folder / "manifest.json").read_text()),
+                         json.loads((userland / "manifest.json").read_text()))
+    if not check:
+        (dest / "manifest.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        (dest / "SHA256SUMS").write_text(kernel.checksums(dest))
+    require({p.name for p in dest.iterdir()} == {"boot.img", "manifest.json", "SHA256SUMS"}
+            and (dest / "SHA256SUMS").read_text() == kernel.checksums(dest)
+            and json.loads((dest / "manifest.json").read_text()) == result, "invalid boot bundle")
+    return result
 
 
 def check_image(image, config, archive):
@@ -73,9 +132,15 @@ def build(folder, archive):
         shutil.copyfile(archive, out / session.ARCHIVE)
         make = ["make", "-j2", f"O={out}", "ARCH=arm64", "LLVM=1", "LLVM_IAS=1", "HOSTCC=gcc"]
         with (folder / "build.log").open("x") as log:
-            for target in ([f"KCONFIG_ALLCONFIG={session.CONFIG}", "alldefconfig"], ["Image"]):
+            for target in ([f"KCONFIG_ALLCONFIG={session.CONFIG}", "alldefconfig"], ["scripts_dtc"], ["Image"]):
                 subprocess.run([*make, *target], cwd=src, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
                 session.check_config(out / ".config")
+                if target == ["scripts_dtc"]:
+                    # Compile the reference wiring only. The lab container takes its DTB from ABL.
+                    kernel.check_board(src, out, env, log, "topaz")
+            for key in ("TOUCHSCREEN_TOPAZ_FTS", "I2C_QCOM_GENI", "DRM_SIMPLEDRM"):
+                obj = kernel.objects_for("topaz")[key]
+                print("Checked", obj, kernel.check_object(out / obj, env), file=log)
         image = kernel.check_image(out)
         shutil.copyfile(out / ".config", folder / "kernel.config")
         shutil.copyfile(out / "arch/arm64/boot/Image", folder / "Image")
@@ -114,20 +179,47 @@ def verify(folder, archive):
     return info["build_id"]
 
 
+def check_origin(rootfs, folder, qt):
+    base = json.loads((rootfs / "manifest.json").read_text())
+    info = json.loads((folder / "manifest.json").read_text())
+    _, short, run, attempt = info["build_id"].split("-")
+    require(base["revision"] == info["revision"] and base["build_id"] == run and base.get("attempt") == attempt
+            and info["revision"].startswith(short), "different rootfs and kernel runs or attempts")
+    if qt is not None:
+        require(qt["run"] == dict(GITHUB_SHA=info["revision"], GITHUB_RUN_ID=run, GITHUB_RUN_ATTEMPT=attempt),
+                "different Qt and kernel runs")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rootfs", type=Path)
     parser.add_argument("userland", type=Path)
     parser.add_argument("kernel", type=Path)
     parser.add_argument("--verify", action="store_true", help="inspect an existing build")
-    parser.add_argument("--lab-v4", type=Path, help="wrap a verified kernel for offline format testing")
-    parser.add_argument("--shell", type=Path, help="matching phone runtime for a graphical userland")
+    package_args = parser.add_mutually_exclusive_group()
+    package_args.add_argument("--lab-v4", type=Path, help="wrap a verified kernel for offline format testing")
+    package_args.add_argument("--boot-bundle", type=Path, help="create an unsigned boot v4 lab bundle")
+    package_args.add_argument("--check-bundle", type=Path, help="verify a lab bundle against this kernel")
+    clients = parser.add_mutually_exclusive_group()
+    clients.add_argument("--shell", type=Path, help="matching phone runtime for a graphical userland")
+    clients.add_argument("--qt-evidence", type=Path, help="matching offscreen test results from topaz_qt.py")
     args = parser.parse_args()
-    session.verify(args.userland, session.inputs(args.rootfs, args.shell))
+    if args.check_bundle and not args.verify:
+        parser.error("--check-bundle requires --verify")
+    qt = None
+    if args.qt_evidence:
+        qt = topaz_qt.verify(args.rootfs, args.userland, args.qt_evidence)
+    else:
+        session.verify(args.userland, session.inputs(args.rootfs, args.shell))
     archive = args.userland / session.ARCHIVE
     if not args.verify:
         build(args.kernel, archive)
-    print(verify(args.kernel, archive), "checks passed")
+    build_id = verify(args.kernel, archive)
+    check_origin(args.rootfs, args.kernel, qt)
+    print(build_id, "checks passed")
     if args.lab_v4:
         package(args.kernel / "Image", args.lab_v4)
         print(kernel.digest(args.lab_v4), args.lab_v4, "unsigned lab image, device NOT_TESTED")
+    if args.boot_bundle or args.check_bundle:
+        report = bundle(args.kernel, args.userland, args.boot_bundle or args.check_bundle, check=bool(args.check_bundle))
+        print(report["sha256"], report["session"], "unsigned lab image, device NOT_TESTED")

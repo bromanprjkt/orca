@@ -32,9 +32,10 @@ GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_
 CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
 UFS_PHY = [DEVICE / "drivers/phy/qualcomm/phy-qcom-qmp-ufs-khaje.h"]
 FINGERPRINT_IRQ = [DEVICE / "drivers/misc/topaz-fingerprint-irq.c"]
+TOUCH = [DEVICE / "drivers/input/touchscreen" / name for name in ("topaz-fts.c", "topaz-fts-report.h")]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
          "ufs_phy": (UFS_PHY, "ufs-khaje.patch"), "rpm": ((), "rpm-khaje.patch"),
-         "fingerprint_irq": (FINGERPRINT_IRQ, "fingerprint.patch")}
+         "fingerprint_irq": (FINGERPRINT_IRQ, "fingerprint.patch"), "topaz_fts": (TOUCH, "topaz-fts.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
            PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch",

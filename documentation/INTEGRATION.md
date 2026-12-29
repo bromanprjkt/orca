@@ -4,17 +4,37 @@ Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot ker
 
 ## Pengujian lokal 29 Desember 2026
 
-Pemeriksa Kbuild menerima 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff80fa2c49-4212afa14223`) dan 59 untuk Tapas (`local-objects-tapas-c9ff80fa2c49-f70984b14bfe`). Kedua DTB uji lulus tanpa diagnostik dtc. [Topaz](TOPAZ.md#sidik-jari) menambahkan probe interupsi sidik jari yang tetap nonaktif. Yama, Binder dan binderfs terkompilasi pada kedua varian. Pemeriksaan `SHA256SUMS` lulus. Link Image, boot fisik, kamera, modem, sensor sidik jari dan GPU pada ponsel berstatus `NOT_TESTED`.
+Pada pemeriksaan awal, Kbuild menghasilkan 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff80fa2c49-4212afa14223`) dan 59 untuk Tapas (`local-objects-tapas-c9ff80fa2c49-f70984b14bfe`). Kedua DTB uji lulus tanpa diagnostik dtc. [Topaz](TOPAZ.md#sidik-jari) menambahkan probe interupsi sidik jari yang tetap nonaktif. Yama, Binder dan binderfs terkompilasi pada kedua varian. Pemeriksaan `SHA256SUMS` lulus. Link Image, boot fisik, kamera, modem, sensor sidik jari dan GPU pada ponsel berstatus `NOT_TESTED`.
 
-Sebanyak 48 uji unit lulus. Klien `qt-arm64-4cedde106598` lulus 13 skenario Qt melalui QEMU user dan Weston 16.0.93 pada host, termasuk penguncian PIN, operasi berkas dan gestur. Qt Test mencatat 15 hasil lulus termasuk inisialisasi dan pembersihan. Status klien `EMULATOR_TESTED`. Dengan renderer Pixman, seluruh 50 interval bingkai yang diukur melebihi 16,67 ms. Kinerja 60 Hz pada perangkat fisik belum diukur.
+Setelah penambahan FTS, [pemeriksa objek](../scripts/validation/kernel_objects.py) menerima 63 objek Topaz (`local-objects-topaz-bdc143e323de-0329ee19e669`). DTB Topaz dan Tapas lulus pemeriksaan hash. Konfigurasi RAM menghasilkan objek AArch64 `topaz-fts`, `i2c-qcom-geni` dan `simpledrm`. Pengujian dekoder memakai data sintetis. Fungsi fisik sentuhan dan tampilan berstatus `NOT_TESTED`.
+
+Pada revisi sebelumnya, 48 uji unit lulus. Klien `qt-arm64-4cedde106598` lulus 13 skenario Qt melalui QEMU user dan Weston 16.0.93 pada host, termasuk penguncian PIN, operasi berkas dan gestur. Qt Test mencatat 15 hasil lulus termasuk inisialisasi dan pembersihan. Status klien `EMULATOR_TESTED`. Dengan renderer Pixman, seluruh 50 interval bingkai yang diukur melebihi 16,67 ms. Kinerja 60 Hz pada perangkat fisik belum diukur.
+
+Setelah integrasi profil grafis Topaz, 76 uji unit lulus. Klien `qt-arm64-9ffa4471df18` mencatat 6 hasil lulus pada platform offscreen dan 15 pada Wayland, termasuk inisialisasi dan pembersihan setiap sesi. Sampel Wayland melalui QEMU user menghasilkan median 64,625 ms dan persentil ke-95 308,794 ms untuk 50 interval. Semua interval melebihi 16,67 ms. Sampel ini memakai Pixman pada host.
 
 ### Userland native Topaz
 
 [Hasil perakitan](USERLAND.md#hasil-pengujian-lokal) mencakup dua initramfs, pemeriksaan objek ARM64 dan pembacaan header boot v4. Konfigurasi efektif mematikan lapisan blok. Kernel pembanding pada `virt` mencapai OpenRC `default` lalu skrip sesi menolak device tree virtual. Status boot Topaz tetap `NOT_TESTED`.
 
-Uji penguncian versi action menolak pemanggilan workflow lokal. Kedua job kini berada di workflow kernel dengan revisi action yang dikunci. Keluaran pratinjau grafis `preview-400e0d4a3e2d` memakai sumber shell lama dan gagal pada pemeriksaan kesesuaian sumber. Uji penolakan board memakai Image pembanding yang diperiksa terpisah.
+Workflow kernel memisahkan rootfs, userland, kernel dan pengemasan. Jalur Qt lulus pengujian lokal melalui QEMU user. Pengujian lintas job di Actions masih menunggu eksekusi pada revisi baru. Tujuh perubahan rootfs yang tidak sah ditolak. Uji apk dalam salinan sementara mengembalikan inventaris 22 paket.
 
 ## GitHub Actions
+
+### Kernel konsol Topaz, 29 Desember 2026
+
+[Run 52423877930](https://github.com/bromanprjkt/orca/actions/runs/52423877930) pada cabang `userland`, commit `d597d5729d6884d873ee1bd59a12c32c99e8db80`, lulus pada percobaan pertama (08:17:24–08:24:15 WIB). Job `topaz-userland` merakit Alpine dan OpenRC. Job `topaz-kernel` memakai Clang dan LLD 18.1.3 untuk menghasilkan Image ARM64 `7.3.11-orca` dan memeriksa tata letak boot v4 di runner. Profil konsol tidak menyertakan Qt atau `boot.img`. Status kernel `COMPILED`. Boot fisik `NOT_TESTED`.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-console-52423877930-1.zip` | 8.313.386 | `403663cf9df34743ef2b56be815e363c2e74fa713cb1723ef1902b8ed85f654d` |
+| `topaz-kernel-52423877930-1.zip` | 8.346.710 | `a96121ccd1b79430bfd7aec3823d6ca403684536d12e305c62294552eab06b4c` |
+| `Image` | 17.958.920 | `74b3d1a844eafce98feabe63274ac7a7f2709b80fd3b9cec3f09357c23574fa6` |
+
+Ukuran dan SHA-256 kedua ZIP cocok dengan [metadata GitHub](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52423877930/artifacts). Setelah ekstraksi, seluruh `SHA256SUMS` dan [pemeriksaan kernel](../scripts/build/topaz_kernel.py) lulus untuk revisi, run dan percobaan yang sama. Image memuat tepat satu salinan [initramfs konsol](USERLAND.md#hasil-pengujian-lokal) pada revisi tersebut, SHA-256 `1718c90f25430bea80b77a2ebaa56260b887bebd06848135482a48f389619e31`. Konfigurasi tertanam menonaktifkan lapisan blok, MMC dan MTD.
+
+Pengemasan luring dari Image konsol menghasilkan `boot.img` v4 sepanjang 17.969.152 byte, SHA-256 `85a375f708b65315953109e5c3eb52efb2a75f9ab811e99954cc36e40b17798c`. [Pembaca AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/unpack_bootimg.py) mengekstrak kembali Image yang identik. Kontainer tersebut belum ditandatangani dan tidak memuat Qt atau driver FTS baru.
+
+### Pengujian 28 Desember 2026
 
 Kelima eksekusi [workflow](https://github.com/bromanprjkt/orca/actions) lulus pada percobaan pertama. Waktu menggunakan WIB.
 
@@ -80,4 +100,4 @@ Uji negatif pada paket ORCA menggunakan media Qt kosong. Layar konsol dan log se
 
 ## Profil Redmi Note 12 4G
 
-Pada 28 Desember 2026, konfigurasi Kbuild dari direktori bersih lulus untuk kedua varian. Pemeriksaan lokal mencatat 58 objek ARM64 untuk Topaz dan 56 untuk Tapas. Kedua [DTB uji](TOPAZ.md#device-tree) lulus kompilasi tanpa peringatan dtc dan cocok dengan checksum yang dikunci. Status port kernel `IN_PROGRESS` dengan verifikasi `COMPILED`. Build Image lengkap di GitHub Actions belum dijalankan untuk kedua varian. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, radio, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.
+Pada 28 Desember 2026, konfigurasi Kbuild dari direktori bersih lulus untuk kedua varian. Pemeriksaan lokal mencatat 58 objek ARM64 untuk Topaz dan 56 untuk Tapas. Kedua [DTB uji](TOPAZ.md#device-tree) lulus kompilasi tanpa peringatan dtc dan cocok dengan checksum yang dikunci. Status port kernel `IN_PROGRESS` dengan verifikasi `COMPILED`. Build Image lengkap pada 29 Desember hanya mencakup profil `topaz-userland`. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, radio, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.

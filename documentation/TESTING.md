@@ -23,7 +23,8 @@ Untuk riset perangkat, tandai sumber tertulis sebagai `VERIFIED_SOURCE`, pembaca
 ```sh
 python3 -B -m unittest discover -v -s tests/unit
 actionlint .github/workflows/*.yml
-shellcheck tests/boot/*.sh system/hardware/inventory.sh
+shellcheck tests/boot/*.sh system/hardware/inventory.sh system/userland/*.sh
+shellcheck -s sh scripts/validation/topaz_boot.sh
 git diff --check
 ```
 
@@ -52,6 +53,15 @@ python3 -B scripts/validation/topaz_unit.py --adb
 ```
 
 Tambahkan `--comparison out/topaz-variants/comparison.json` jika tersedia [hasil pembandingan](TOPAZ.md), atau `--reference DIR` untuk sumber [Zepharo R10](../device/xiaomi/redmi-note-12-4g/kernel/zepharo-r10.json) yang sesuai. Kode 0 berarti profil cocok. Kode 1 menunjukkan galat baca. Kode 2 berarti data tidak lengkap atau profil berbeda. Pertahankan `UNKNOWN` untuk data yang tidak dapat diakses.
+
+Opsi `--boot` menjalankan [inventaris tambahan](../scripts/validation/topaz_boot.sh) dengan koneksi yang sama. Periksa status kunci dan verifikasi dari properti Android, indeks DTB dan DTBO, geometri `fb0` serta ringkasan RAM, reservasi dan framebuffer dari properti DT terpilih. Nilai `UNKNOWN` menunjukkan properti yang tidak dapat disimpulkan. Pemeriksa tidak mengambil `bootargs`, nomor seri, isi partisi atau data event. Alamat mentah tidak masuk ke laporan. Keadaan framebuffer Android tidak membuktikan tampilan saat boot ORCA.
+
+```sh
+python3 -B scripts/validation/topaz_unit.py --adb --boot --comparison out/topaz-variants/comparison.json
+python3 -B scripts/validation/topaz_dtb.py "$DTB"
+```
+
+[Pemeriksa luring](../scripts/validation/topaz_dtb.py) menerima satu DTB hingga 2 MiB setelah overlay. Gunakan binding Python `libfdt` dari dtc, diuji dengan 1.8.1. Pemeriksaan meliputi ID, ST21, PSCI, GIC, RAM 64-bit tanpa tumpang tindih, area cadangan, framebuffer `reg` atau `memory-region`, GENI dan driver sentuh. Kode 0 menandakan pemeriksaan statis lulus, kode 1 menandakan input rusak atau dependensi hilang, dan kode 2 menandakan prasyarat belum lengkap. Skrip tidak mengubah DTB atau menyetujui boot fisik.
 
 Cocokkan model, SKU, properti boot, jalur pengendali dan ikatan ST21. Nama pada partisi vendor saja tidak cukup untuk menentukan varian. Laporkan hasil Android dalam [matriks perangkat](HARDWARE.md). Prosedur ini tidak memerlukan pembacaan isi partisi, pergantian slot atau reboot.
 

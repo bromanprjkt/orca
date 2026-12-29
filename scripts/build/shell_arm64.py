@@ -1,4 +1,4 @@
-"""Compile the ORCA client and Qt tests against signed Alpine ARM64 packages on Arch x86_64."""
+"""Compile the ORCA client and Qt tests against signed Alpine ARM64 packages on x86_64."""
 
 import argparse
 import hashlib
@@ -84,12 +84,10 @@ def acquire(work, base_inputs, packages, extra=()):
     return qemu
 
 
-def compile_shell(work, stage, build_id):
+def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=False):
     spec = json.loads(SPEC.read_text())
     tc = json.loads(LOCK.read_text())
-    clang, linker, versions = tools(tc["profiles"]["arch"], work)
-    for name, pin in spec["host"].items():
-        require(sha256((HOST_QT / name).read_bytes()) == pin, f"unexpected Qt host tool {name}")
+    clang, linker, versions = tools(tc["profiles"][profile_name], work)
     qt = shell_host.PROJECT.parent
     inc = work / "sdk/usr/include"
     cxx = inc / "c++" / spec["packages"]["libstdc++-dev"]["version"].split("-r")[0]
@@ -102,10 +100,19 @@ def compile_shell(work, stage, build_id):
     def run(*args):
         return subprocess.check_output(args, cwd=work, env=env, timeout=240)
 
+    def generate(name, *args):
+        if alpine_tools:
+            # Use moc and rcc from the same signed qt6-qtbase APK as the target.
+            return run(work / "qemu-aarch64", "-L", runtime, "-E", "LD_LIBRARY_PATH=/usr/lib:/lib",
+                       lib / "qt6/libexec" / name, *args)
+        tool = HOST_QT / name
+        require(sha256(tool.read_bytes()) == spec["host"][name], f"unexpected Qt host tool {name}")
+        return run(tool, *args)
+
     headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h", "ScreenLock.h", "AppServices.h")
-    code = b"".join(run(HOST_QT / "moc", "-i", qt / name) for name in headers)
-    code += run(HOST_QT / "rcc", "-name", "shell", shell_host.RESOURCES)
-    (work / "shell_test.moc").write_bytes(run(HOST_QT / "moc", "-i", shell_host.TEST))
+    code = b"".join(generate("moc", "-i", qt / name) for name in headers)
+    code += generate("rcc", "-name", "shell", shell_host.RESOURCES)
+    (work / "shell_test.moc").write_bytes(generate("moc", "-i", shell_host.TEST))
     resource = Path(run(clang, "--print-resource-dir").decode().strip())
     include = [cxx, cxx / "aarch64-alpine-linux-musl", cxx / "backward", resource / "include", inc, inc / "qt6"]
     include.extend(inc / "qt6" / ("Qt" + mod) for mod in MODULES)

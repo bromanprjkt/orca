@@ -17,6 +17,23 @@ import topaz_unit
 
 
 class TopazTest(unittest.TestCase):
+    def test_fts_decoding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "touch"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", kernel.TOUCH[0].parent,
+                            Path(__file__).with_name("topaz_fts_test.c"), "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=5)
+
+    def test_topaz_only_inactive_touch_and_framebuffer(self):
+        self.assertIn("TOUCHSCREEN_TOPAZ_FTS", kernel.objects_for("topaz"))
+        self.assertNotIn("TOUCHSCREEN_TOPAZ_FTS", kernel.objects_for("tapas"))
+        tree = (kernel.TREE / "topaz.dts").read_text()
+        self.assertIn('compatible = "xiaomi,topaz-fts";', tree)
+        self.assertIn('compatible = "simple-framebuffer";', tree)
+        self.assertEqual(tree.count("framebuffer@5c000000 {"), 2)
+        for node in re.findall(r"(?:framebuffer@5c000000|touchscreen@38) [{]([^}]+)", tree):
+            self.assertIn('status = "disabled";', node)
+
     def test_gauge_decoding(self):
         with tempfile.TemporaryDirectory() as temp:
             binary = Path(temp) / "gauge"
@@ -40,7 +57,7 @@ class TopazTest(unittest.TestCase):
         for name in ("xiaomi", "codelinaro", "zepharo", "google", "tnf_dts", "dts"):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
-            source = "tnf_dts" if name == "fingerprint_irq" else "xiaomi"
+            source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts") else "xiaomi"
             self.assertIn(pins[source]["commit"], kernel.SPEC[name]["reference"])
 
     def test_fingerprint_irq_never_enables_biometric_access(self):

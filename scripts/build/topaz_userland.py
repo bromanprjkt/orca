@@ -99,11 +99,14 @@ def write_archive(tar, output, build_id, client=None):
     add("TRAILER!!!", 0)
 
 
-def inputs(base, shell):
+def inputs(base, shell, *, qt=None):
     rootfs.verify(base)
     root_hash = kernel.digest(base / rootfs.TAR)
     sources = list(SOURCES)
-    app = None
+    require(not (shell and qt), "select a single Qt client")
+    app = qt
+    if qt:
+        sources.extend([Path(userland.__file__), ROOT / "scripts/build/topaz_qt.py"])
     if shell:
         info = userland.verified_inputs(shell)
         require(info["verification"] == "EMULATOR_TESTED" and info["tests"]["rootfs_sha256"] == root_hash,
@@ -133,18 +136,20 @@ def verify(folder, info):
             "different userland inputs or archive")
 
 
-def build(output, base, shell, info):
+def build(output, base, shell, info, *, prepared_client=None):
     require(os.geteuid() != 0 and not output.exists(), "use a new directory as a regular user")
     with tempfile.TemporaryDirectory(prefix="orca-topaz-") as tmp:
         stage = Path(tmp) / "stage"
         stage.mkdir()
-        client = Path(tmp) / "client" if shell else None
+        client = Path(tmp) / "client" if shell else prepared_client
+        require(bool(client) == bool(info["shell"]), "missing or unexpected Qt client")
         if shell:
             prepare_client(shell, client)
         with tarfile.open(base / rootfs.TAR, "r:") as tar, lzma.open(
                 stage / ARCHIVE, "xb", check=lzma.CHECK_CRC32, preset=2) as stream:
             write_archive(tar, stream, info["build_id"], client)
-        require(inputs(base, shell) == info, "userland inputs changed during assembly")
+        app = info["shell"] if prepared_client else None
+        require(inputs(base, shell, qt=app) == info, "userland inputs changed during assembly")
         shutil.copyfile(CONFIG, stage / CONFIG.name)
         (stage / "manifest.json").write_text(json.dumps(manifest(stage, info), indent=2, sort_keys=True) + "\n")
         (stage / "SHA256SUMS").write_text(kernel.checksums(stage))

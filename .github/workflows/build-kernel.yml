@@ -13,8 +13,12 @@ on:
           - topaz
           - tapas
       image:
-        description: Compile Image. Topaz on userland embeds the RAM console. Only virt runs a boot test.
+        description: Compile Image. Only virt runs a boot test.
         required: true
+        type: boolean
+        default: false
+      qt:
+        description: Include the Qt shell in the Topaz RAM session (userland branch, image enabled).
         type: boolean
         default: false
 
@@ -26,26 +30,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  topaz-userland:
+  topaz-rootfs:
     if: github.ref == 'refs/heads/userland' && inputs.target == 'topaz' && inputs.image
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate and assemble the console userland
+      - name: Test and assemble Alpine ARM64
         run: |
           python3 -B -m unittest discover -s tests/unit
           python3 -B scripts/build/rootfs.py build out/rootfs
-          python3 -B scripts/build/topaz_userland.py out/rootfs out/userland
-          (cd out/userland && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: topaz-console-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            out/rootfs/
-            out/userland/
+          name: topaz-rootfs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/rootfs/
+          retention-days: 1
+          if-no-files-found: error
+
+  topaz-userland:
+    needs: topaz-rootfs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: topaz-rootfs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/rootfs
+      - name: Assemble console initramfs
+        if: inputs.qt != true
+        run: python3 -B scripts/build/topaz_userland.py out/rootfs out/userland
+      - name: Cross-compile Qt shell, test on ARM64 and assemble graphical initramfs
+        if: inputs.qt
+        run: |
+          df -h .
+          python3 -B scripts/build/topaz_qt.py out/rootfs out/userland out/qt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: topaz-${{ inputs.qt && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/
           retention-days: 1
           if-no-files-found: error
 
@@ -59,21 +86,53 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: topaz-console-${{ github.run_id }}-${{ github.run_attempt }}
+          name: topaz-${{ inputs.qt && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: out
       - name: Compile Linux with the verified internal initramfs
+        env:
+          INCLUDE_QT: ${{ inputs.qt }}
         run: |
           df -h .
-          python3 -B scripts/build/topaz_kernel.py out/rootfs out/userland out/kernel
-      - name: Verify kernel and check unsigned boot v4 layout offline
-        run: |
-          python3 -B scripts/build/topaz_kernel.py out/rootfs out/userland out/kernel --verify --lab-v4 "$RUNNER_TEMP/topaz-v4.lab"
+          args=()
+          if [[ "$INCLUDE_QT" == true ]]; then args+=(--qt-evidence out/qt); fi
+          python3 -B scripts/build/topaz_kernel.py out/rootfs out/userland out/kernel "${args[@]}"
           (cd out/kernel && sha256sum --check SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && hashFiles('out/kernel/build.log') != ''
         with:
           name: topaz-kernel-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/kernel/
+          retention-days: 1
+          if-no-files-found: error
+
+  topaz-boot:
+    needs: topaz-kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: topaz-${{ inputs.qt && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: topaz-kernel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/kernel
+      - name: Verify transferred kernel and package unsigned boot v4 for offline inspection
+        env:
+          INCLUDE_QT: ${{ inputs.qt }}
+        run: |
+          args=()
+          if [[ "$INCLUDE_QT" == true ]]; then args+=(--qt-evidence out/qt); fi
+          python3 -B scripts/build/topaz_kernel.py out/rootfs out/userland out/kernel --verify "${args[@]}" --boot-bundle out/boot
+          (cd out/boot && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: topaz-boot-${{ inputs.qt && 'qt' || 'console' }}-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/boot/
           retention-days: 1
           if-no-files-found: error
 

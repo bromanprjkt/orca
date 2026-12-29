@@ -5,10 +5,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 
 from kernel_config import parse_config
+import topaz_dtb
 
 ROOT = Path(__file__).resolve().parents[2]
 DEVICE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel"
@@ -26,7 +28,14 @@ IDENTITY = {"ro.product.model": "23021RAA2Y", "ro.product.device": "topaz", "ro.
 FLAGS = "PID_NS USER_NS SYSVIPC DEVTMPFS ANDROID_BINDER_IPC ANDROID_BINDERFS CGROUPS MEMCG PSI ZRAM SWAP DRM_MSM SCSI_UFS_QCOM".split()
 
 
-def read_usb():
+BOOT_INVENTORY = Path(__file__).with_name("topaz_boot.sh")
+BOOT_VALUES = {"flash.locked": r"[01]", "vbmeta.device_state": r"locked|unlocked",
+               "verifiedbootstate": r"green|orange|yellow|red", "dtb_idx": r"[0-9]{1,5}",
+               "dtbo_idx": r"[0-9]{1,5}(?:,[0-9]{1,5}){0,7}", "virtual_size": r"[0-9]{1,5},[0-9]{1,5}",
+               "stride": r"[0-9]{1,6}", "bits_per_pixel": r"16|24|32"}
+
+
+def read_usb(boot=False):
     # No device enumeration, bulk property list, block devices, register reads or event streams.
     command = """
 for k in %s ro.product.vendor.device; do
@@ -47,13 +56,69 @@ done
 if [ -r /proc/config.gz ]; then
     zcat /proc/config.gz | grep -E '^(# )?CONFIG_(%s)(=| )'
 fi
-echo ORCA_READ_COMPLETE
 """ % (" ".join(k for k in IDENTITY if k.startswith("ro.")),
        " ".join(k for k in IDENTITY if not k.startswith("ro.")), "|".join(FLAGS))
+    if boot:
+        command += BOOT_INVENTORY.read_text()
+    command += "\necho ORCA_READ_COMPLETE\n"
     result = subprocess.run(["adb", "-d", "shell", command], capture_output=True, text=True, timeout=30)
-    if result.returncode or not result.stdout.rstrip().endswith("\nORCA_READ_COMPLETE"):
+    end = ("\nORCA_BOOT_READ_COMPLETE" if boot else "") + "\nORCA_READ_COMPLETE"
+    if result.returncode or not result.stdout.rstrip().endswith(end):
         raise ValueError("cannot read Topaz evidence from one authorized USB device")
     return result.stdout
+
+
+def boot_evidence(text):
+    """Keep only typed properties and aggregate checks, never raw device-tree bytes."""
+    props = {key: "UNKNOWN" for key in BOOT_VALUES}
+    nodes = {}
+    complete = True
+    seen = set()
+    for line in text.splitlines():
+        if not line.startswith("BOOT_"):
+            continue
+        fields = line.split()
+        if fields[0] == "BOOT_PROP":
+            if len(fields) >= 2 and fields[1] in props:
+                key = fields[1]
+                valid = len(fields) == 3 and key not in seen and re.fullmatch(BOOT_VALUES[key], fields[2])
+                props[key] = fields[2] if valid else "UNKNOWN"
+                seen.add(key)
+            continue
+        if fields[0] == "BOOT_NODE" and len(fields) == 2 and fields[1] not in nodes:
+            nodes[fields[1]] = {}
+            continue
+        if len(fields) != 4 or fields[0] != "BOOT_DT" or fields[1] not in nodes:
+            complete = False
+            continue
+        _, path, key, raw = fields
+        if key in nodes[path] or not re.fullmatch(r"(?:[0-9a-f]{2}){1,4096}", raw):
+            complete = False
+            continue
+        data = bytes.fromhex(raw)
+        if key in ("compatible", "device_type", "format", "status"):
+            if not data.endswith(b"\0") or not data.isascii():
+                complete = False
+                continue
+            names = data[:-1].decode("ascii").split("\0")
+            if key != "compatible" and len(names) != 1:
+                complete = False
+                continue
+            nodes[path][key] = names if key == "compatible" else names[0]
+        elif len(data) % 4 == 0:
+            nodes[path][key] = [cell for cell, in struct.iter_unpack(">I", data)]
+        else:
+            complete = False
+    result = dict(android=props, device_tree="UNKNOWN", orca_boot="NOT_TESTED", physical_test="BLOCKED")
+    if complete and nodes.get("/", {}).get("compatible"):
+        summary = topaz_dtb.inspect(nodes)
+        checks = {key: summary["checks"][key] for key in ("khaje", "msm_id", "board_id", "memory",
+                                                         "reserved_memory", "simple_framebuffer")}
+        result["device_tree"] = dict(checks=checks, ram_ranges=summary["ram_ranges"],
+                                     ram_bytes=summary["ram_bytes"] if checks["memory"] else "UNKNOWN",
+                                     reserved_ranges=summary["reserved_ranges"],
+                                     reference_splash_reserved=summary["reference_splash_reserved"])
+    return result
 
 
 def inspect(text):
@@ -114,11 +179,15 @@ def check_overlay(comparison):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", required=True, action="store_true", help="read the connected USB device")
+    parser.add_argument("--boot", action="store_true", help="also inspect selected Android boot, DT and fb0 metadata")
     parser.add_argument("--comparison", type=Path, help="comparison.json from topaz.py --resolve")
     parser.add_argument("--reference", type=Path, help="local Zepharo R10 reference checkout")
     args = parser.parse_args()
     try:
-        result = inspect(read_usb())
+        evidence = read_usb(args.boot)
+        result = inspect(evidence)
+        if args.boot:
+            result["boot_inventory"] = boot_evidence(evidence)
         if args.reference:
             result["zepharo_defaults"] = check_reference(result, args.reference)
         if args.comparison:
@@ -126,6 +195,10 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         sys.exit(str(exc))
     print(json.dumps(result, sort_keys=True, indent=2))
+    if args.boot:
+        tree = result["boot_inventory"]["device_tree"]
+        if tree == "UNKNOWN" or not all(tree["checks"].values()):
+            sys.exit(2)
     if (result["variant"] != "topaz" or not result["zepharo_r10_release"]
             or not all(result["i2c_matches"].values()) or result.get("reference_overlay") is False
             or "UNKNOWN" in result["running_config"].values()):
