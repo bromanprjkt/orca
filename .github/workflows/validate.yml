@@ -3,7 +3,7 @@ name: Validate ORCA
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, userland]
   workflow_dispatch:
 
 permissions:
