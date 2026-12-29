@@ -162,6 +162,30 @@ Seluruh 95 uji unit lulus, termasuk penolakan kelebihan memori 4 KiB dan 8 KiB s
 
 Pengemasan produksi lokal dengan dictionary 64 MiB menghasilkan 68.215.928 byte, berkurang 400.164 byte dari paket lokal 32 MiB. SHA-256 arsip `c1be114d24a8322953279168e063f8ec8d4622296e78eca270da6bc9fe570967`. Decoder native dari sumber Linux juga membaca seluruh paket tersebut dan menghasilkan 313.962.804 byte CPIO yang identik dengan masukan perakit, SHA-256 `96beae2fdae50e80ee5cb44309fbb19e61ef32a29a1675b37db59e94037ed653`. Seluruh 205 berkas klien dipertahankan. Lingkup pengemasan berstatus `INTEGRATION_TESTED`. Kebutuhan memori Image lengkap tetap harus diperiksa setelah build CI.
 
+### Kernel Qt Topaz dengan dictionary 64 MiB, 29 Desember 2026
+
+[Run 52551457727](https://github.com/bromanprjkt/orca/actions/runs/52551457727), revisi `b3cc28399644ec2ffaa7e38f81aa961b4c92ef38` pada `userland`, lulus pada percobaan pertama, 22:22:24–22:34:45 WIB. Keempat job Topaz merakit rootfs, menguji Qt ARM64, mengompilasi Image dan memverifikasi paket boot v4. [Validasi revisi yang sama](https://github.com/bromanprjkt/orca/actions/runs/52551457733) juga lulus dengan 95 uji unit.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-rootfs-52551457727-1.zip` | 4.648.154 | `cd5b37178d706fd5b19a00a70e7d41d26283be76806ba2118c384b3f691efd95` |
+| `topaz-qt-52551457727-1.zip` | 72.899.279 | `ac09d5ff1e6d1082644a1bb6119dcbf08c54c95f334e4a6301c56d2fef4634ac` |
+| `topaz-kernel-52551457727-1.zip` | 72.945.697 | `ab0e5c64b0e9f46644ccaa277d71f0537cf4ee5c40dfb77ed7cd54b6f71a4846` |
+| `topaz-boot-qt-unsigned-52551457727-1.zip` | 72.911.773 | `a5ab4359b5abc28361b1cbaeacdb1b2eaf2c99944df543d6b83521f36c90309b` |
+| `orca-topaz.cpio.xz` | 68.227.852 | `53818e4835e1734ccd6b0fb16625829891a1d1f48a7303ffa1e514f1acbcb963` |
+| `Image` | 85.725.192 | `2ecd45dddf1b7f0d8a4b8296704f409ae9a8a5bd3f5dbae70e90339f3f2b870c` |
+| `boot.img` | 85.737.472 | `6a43ee96bb51494e7f7d4c3e5b4c0fa074f67feb01aa1c447a6114d9c0162f3c` |
+
+Seluruh ZIP telah diunduh dan cocok dengan ukuran serta SHA-256 metadata GitHub. Checksum internal, identitas run dan percobaan, sumber, rootfs, enam hasil Qt Test ARM64, konfigurasi kernel tertanam dan satu salinan initramfs yang sesuai lulus verifikasi lokal. Pembaca AOSP revisi `808ecd09666ffe0ff5800f02af693abce56eb395` memulihkan Image identik dari kontainer v4. Pengujian native decoder dari sumber Linux yang dikunci menghasilkan 313.960.188 byte CPIO yang cocok, SHA-256 `51c0e3e0d780a3cb9506742a242b0f493d59f927119cb6318db5f8d90b74c8ef`. Log Kbuild tidak memuat error, warning, section mismatch atau simbol yang belum terselesaikan.
+
+Header Image meminta 87.162.880 byte memori, dengan sisa 385.024 byte terhadap batas konservatif 87.547.904 byte. Pemeriksaan yang menolak run sebelumnya tetap aktif. Tata letak ABL unit dan ukuran ramdisk vendor tetap `UNKNOWN`. Kelulusan batas acuan ini belum membuktikan kecocokan pemuatan pada firmware unit. Kernel berstatus `COMPILED` dan paket boot `INTEGRATION_TESTED`. Paket memakai DTB eksternal dan belum ditandatangani.
+
+Perbandingan dengan initramfs run `52545082537` menemukan 967 nama entri yang sama. Semua pustaka, QML dan aset identik. Perbedaan terbatas pada identitas rilis dan 114 byte waktu modifikasi pada 38 entri resource di biner shell. Byte ELF lain identik. Normalisasi waktu resource Qt belum diterapkan, sehingga dua build bersumber sama belum dijamin identik byte demi byte. Hasil per run tetap diverifikasi dengan checksum masing-masing.
+
+Bukti lokal berada di `out/ci-52551457727-1/`, di luar pelacakan Git. Pemeriksaan Android baca saja mengonfirmasi varian Topaz NFC, seluruh pencocokan identitas dan I²C, kernel Zepharo R10 serta driver fingerprint Android `goodix_fp`. Hasil ini tidak membuktikan fungsi driver ORCA. Boot fisik Image baru masih `NOT_TESTED` pada akhir verifikasi luring.
+
+Persiapan pengujian fisik berikutnya mengonfirmasi Android selesai boot di slot `_b`, lalu meminta reboot ke bootloader. Fastboot belum terdeteksi di USB setelah 60 detik. Tidak ada flashing, perubahan slot, penghapusan userdata atau perintah boot Image ORCA. Pengujian Image fisik tetap `NOT_TESTED` sampai koneksi bootloader tersedia.
+
 ### Kernel diagnosis Topaz, 29 Desember 2026
 
 [Run 52511802437](https://github.com/bromanprjkt/orca/actions/runs/52511802437), revisi `d22004332e353d51cb4f3aa371a91a96344bf493` pada `userland`, lulus pada percobaan pertama, 18:34:01–18:40:39 WIB. Keempat job Topaz berhasil merakit rootfs, initramfs konsol, Image dan paket boot v4. [Validasi revisi yang sama](https://github.com/bromanprjkt/orca/actions/runs/52511802726) juga lulus. Profil `compile` dan `boot` untuk jalur manual dilewati sesuai konfigurasi.
