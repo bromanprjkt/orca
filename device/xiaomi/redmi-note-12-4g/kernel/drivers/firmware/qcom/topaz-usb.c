@@ -8,6 +8,7 @@
 #include <linux/string.h>
 
 #include "topaz-usb-fdt.h"
+#include "topaz-fdt-log.h"
 
 static struct of_changeset usb_changes;
 static int usb_change_error;
@@ -59,7 +60,10 @@ static int __init topaz_usb_init(void)
 	int i, ret = -ENODEV;
 
 	if (!topaz_usb_fdt_check(fdt, &wiring)) {
-		pr_err("ORCA Topaz USB binding rejected; preserving firmware DT\n");
+		pr_err("ORCA Topaz USB binding rejected (%s); preserving firmware DT\n", wiring.error);
+		topaz_fdt_log_node(fdt, "USB", "qcom,dwc-usb3-msm");
+		topaz_fdt_log_node(fdt, "USB", "snps,dwc3");
+		topaz_fdt_log_node(fdt, "USB", "qcom,usb-hsphy-snps-femto");
 		return -ENODEV;
 	}
 	for (i = 0; i < TOPAZ_USB_NODES; i++) {
@@ -101,8 +105,8 @@ static int __init topaz_usb_init(void)
 	topaz_usb_set(core, "snps,dis_u2_susphy_quirk", NULL, 0);
 	topaz_usb_set(core, "snps,dis_enblslpm_quirk", NULL, 0);
 	/* Matching register layout in both pinned upstream and Xiaomi Femto code. */
-	topaz_usb_set(phy, "compatible", "qcom,usb-snps-femto-v2-phy",
-		      sizeof("qcom,usb-snps-femto-v2-phy"));
+	topaz_usb_set(phy, "compatible", "qcom,sm6225-usb-hs-phy",
+		      sizeof("qcom,sm6225-usb-hs-phy"));
 	cells[0] = cpu_to_be32(0x1613000);
 	cells[1] = cpu_to_be32(0x110);
 	topaz_usb_set(phy, "reg", cells, 2 * sizeof(*cells));

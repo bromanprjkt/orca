@@ -100,7 +100,11 @@ usb_device_status() {
             pm8941_pwrkey|pm8941_resin|gpio-keys|gpio_keys) cat "$device/name" ;;
         esac
     done
-    if [ -r "$state/kernel-debug.log" ]; then tail -n 8 "$state/kernel-debug.log"; fi
+    if [ -r "$state/kernel-debug.log" ]; then
+        grep -E 'binding rejected' "$state/kernel-debug.log" || :
+        grep -E 'ORCA Topaz DT (keys|USB)' "$state/kernel-debug.log" | tail -n 20 || :
+        grep -vE 'binding rejected|ORCA Topaz DT ' "$state/kernel-debug.log" | tail -n 8 || :
+    fi
     grep -E 'linuxfb|DRM|Keys' "$state/boot.log" 2>/dev/null | tail -n 4 || :
 }
 

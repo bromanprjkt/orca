@@ -42,6 +42,20 @@ static inline int topaz_input_cells(const void *fdt, int node, const char *name,
 	return 1;
 }
 
+static inline unsigned int topaz_input_irq_parent(const void *fdt, int node)
+{
+	const fdt32_t *value;
+	int length;
+
+	while (node >= 0) {
+		value = fdt_getprop(fdt, node, "interrupt-parent", &length);
+		if (value)
+			return length == 4 ? fdt32_to_cpu(*value) : 0;
+		node = fdt_parent_offset(fdt, node);
+	}
+	return 0;
+}
+
 static inline int topaz_input_find(const void *fdt, const char *compatible,
 				   unsigned int address, unsigned int size)
 {

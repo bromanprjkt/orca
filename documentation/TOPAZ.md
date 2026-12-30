@@ -153,3 +153,21 @@ python3 -B scripts/validation/topaz_panels.py "$CACHE" out/topaz-panels.json
 ```
 
 Periksa `comparison.json` dan catat setiap perbedaan sebelum menilai [rantai boot](BOOT.md). Konfigurasi efektif, simbol, ABI modul dan [hak distribusi](NOTICE.md) harus dinilai terpisah.
+
+## Port Adreno 610v2 dan RPM
+
+Katalog [DRM MSM](../build/kernel/adreno-khaje.patch) membedakan chip Khaje 0x06010001 dari Bengal 0x06010000. Tiga speedbin 0, 235 dan 216 mengikuti overlay GPU SM6225 yang dikunci. Objek katalog diperiksa bersama driver DRM MSM pada profil Topaz dan Tapas.
+
+[Domain RPM](../build/kernel/rpmpd-khaje.patch) menyediakan vote level CX dan MX pada resource PM6125 rwcx/0 dan rwmx/0. [Device tree GPU](../device/xiaomi/redmi-note-12-4g/device-tree/khaje-gpu.dtsi) menghubungkan GPUCC, GMU wrapper, SMMU dan speedbin baca saja. OPP kompilasi dibatasi pada 320 MHz, yang terdapat pada semua bin referensi, dengan level LOW_SVS. Angka tersebut adalah level RPM dan tidak menyatakan tegangan mikrovolt.
+
+Node GPU beserta dependensinya tetap nonaktif pada DTB kompilasi. Sesi RAM masih mempertahankan DTB firmware dan framebuffer ABL. Pengaktifan runtime memerlukan validasi handoff RPM, vote rail MX/CX, interconnect, SMMU dan firmware bertanda tangan yang cocok. Cadangan memori ZAP pada DTB uji berasal dari referensi dan belum menjadi peta memori sesi fisik. Jangan memakai DTB probe sebagai pengganti DTB firmware.
+
+SQE dan ZAP belum dibundel. Path firmware pada node ZAP merupakan kontrak masukan yang masih harus dipenuhi. Tidak ada penggantian dengan firmware perangkat OEM lain atau perubahan autentikasi SCM. Objek A6xx, RPM dan SMMU yang terkompilasi belum membuktikan akselerasi GPU atau 60 Hz.
+
+## Diagnosis USB dan tombol dari layar
+
+Pada run 52742104726, foto perangkat mengonfirmasi penolakan binding USB serta tombol, UDC yang belum tersedia dan nol perangkat evdev tombol. Backend DRM dumb buffer aktif dengan CPU 0-7 online. Kelancaran serta tombol masih gagal.
+
+Validator lanjutan mengikuti pewarisan interrupt-parent dan menerima satu referensi USB2. Kegagalan mencatat tahap pemeriksaan dan resource MMIO, clock serta IRQ terpilih, tanpa menyalin DTB penuh atau identitas unit. Informasi ini tersedia dalam log boot pada Tentang ponsel dan protokol debug ORCA.
+
+PHY khusus Khaje mempertahankan qcom,param-override-seq dari DT firmware. Setiap tuple memuat nilai satu byte dan offset 0x6c, 0x70, 0x74 atau 0x78. Offset ganda, nilai di luar byte dan panjang yang tidak sesuai ditolak. Urutan mask REFCLK diperbaiki. Perubahan ini tidak mengatur ulang tegangan supply. Status fisik revisi lanjutan tetap NOT_TESTED sampai image baru diuji.

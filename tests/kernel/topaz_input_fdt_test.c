@@ -231,6 +231,46 @@ static void usb_tests(void)
 	prepare_usb();
 	assert(!fdt_setprop_u32(tree, 0, "qcom,board-id", 0x20022));
 	assert(!topaz_usb_fdt_check(tree, &usb));
+	assert(!strcmp(usb.error, "board identity"));
+	/* interrupt-parent follows the DT inheritance rules. */
+	prepare_usb();
+	assert(!fdt_delprop(tree, path(core), "interrupt-parent"));
+	assert(!fdt_setprop_u32(tree, 0, "interrupt-parent", 5));
+	assert(topaz_usb_fdt_check(tree, &usb));
+	assert(usb.gic == 5 && !usb.error);
+	assert(!fdt_setprop_u32(tree, path(core), "interrupt-parent", 99));
+	assert(!topaz_usb_fdt_check(tree, &usb));
+	assert(!strcmp(usb.error, "GIC interrupt parent"));
+	prepare_usb();
+	assert(!fdt_setprop_u32(tree, path(core), "usb-phy", 6));
+	assert(topaz_usb_fdt_check(tree, &usb));
+	/* Resource identity is independent of clock order and node spelling. */
+	{
+		unsigned int clocks[] = { 2, 135, 2, 138, 2, 56, 2, 116, 2, 133 };
+		unsigned int core_reg[] = { 0x4e00000, 0xcd00 };
+		unsigned int phy_reg[] = { 0x1613000, 0x110 };
+
+		prepare_usb();
+		cells(path(wrapper), "clocks", clocks, 10);
+		cells(path(core), "reg", core_reg, 2);
+		cells(path("/soc/phy@1613000"), "reg", phy_reg, 2);
+		assert(!fdt_set_name(tree, path(core), "usb-controller@4e00000"));
+		assert(topaz_usb_fdt_check(tree, &usb));
+		clocks[1] = clocks[3];
+		cells(path(wrapper), "clocks", clocks, 10);
+		assert(!topaz_usb_fdt_check(tree, &usb));
+		assert(!strcmp(usb.error, "wrapper clocks"));
+	}
+	prepare_usb();
+	node = fdt_add_subnode(tree, path(wrapper), "duplicate@4e00000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "snps,dwc3"));
+	{
+		unsigned int reg[] = { 0x4e00000, 0xe000 };
+
+		cells(node, "reg", reg, 2);
+	}
+	assert(!topaz_usb_fdt_check(tree, &usb));
 	puts("Topaz USB FDT binding tests passed");
 }
 
@@ -324,6 +364,41 @@ static void key_tests(void)
 		assert(!fdt_delprop(tree, node, properties[i]));
 		assert(!topaz_keys_fdt_check(tree, &keys));
 	}
+	prepare_keys();
+	assert(!fdt_delprop(tree, path("/soc/mpm"), "interrupt-parent"));
+	assert(!fdt_setprop_u32(tree, 0, "interrupt-parent", 5));
+	assert(topaz_keys_fdt_check(tree, &keys));
+	assert(keys.gic == 5 && !keys.error);
+	assert(!fdt_setprop_u32(tree, path("/soc/mpm"), "interrupt-parent", 99));
+	assert(!topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.error, "MPM GIC parent"));
+	/* Standard direct IRQ routing and renamed children retain their identity. */
+	prepare_keys();
+	{
+		unsigned int irq[] = { 5, 0, 183, 4 };
+		unsigned int pon_irqs[] = { 0, 8, 1, 3, 0, 8, 0, 3 };
+
+		cells(path("/soc/spmi@1c40000"), "interrupts-extended", irq, 4);
+		cells(path(targets[3]), "interrupts", pon_irqs, 8);
+		assert(!fdt_setprop_u32(tree, path(targets[2]), "reg", 0));
+		assert(!fdt_set_name(tree, path(targets[4]), "power-key"));
+		assert(!fdt_set_name(tree, path(targets[5]), "reset-key"));
+		assert(!fdt_set_name(tree, path(targets[3]), "pon@800"));
+		assert(!fdt_set_name(tree, path(targets[2]), "pmic@0"));
+		assert(!fdt_set_name(tree, path(targets[6]), "volume-up"));
+		assert(topaz_keys_fdt_check(tree, &keys));
+		assert(keys.gic == 5 && keys.spmi == 9 && keys.gpio == 10);
+		irq[2] = 182;
+		cells(path("/soc/spmi@1c40000"), "interrupts-extended", irq, 4);
+		assert(!topaz_keys_fdt_check(tree, &keys));
+		assert(!strcmp(keys.error, "SPMI interrupt route"));
+	}
+	prepare_keys();
+	node = fdt_add_subnode(tree, path(targets[3]), "duplicate-key");
+	assert(node >= 0);
+	assert(!fdt_setprop_u32(tree, node, "linux,code", 116));
+	assert(!topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.error, "power/resin key codes"));
 	puts("Topaz key FDT binding tests passed");
 }
 

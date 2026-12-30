@@ -2,6 +2,30 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Uji fisik build 52742104726
+
+Run 30 Desember 2026 pada revisi 72c79ebe6b7d1ce4ca1407dd14120f67e376bc7c menyelesaikan empat job Topaz dan workflow validasi dengan hasil success. Ketiga ZIP Qt, kernel dan boot cocok dengan metadata Actions. Verifikasi lokal menggunakan arsip sumber revisi tersebut, mencakup manifes, checksum, konfigurasi efektif dan kontainer boot. SHA-256 boot.img adalah df2a8d5d9250b55c7cc5372107ad7a8581143777aee3fd72f4def1ea5c1bba68, dengan ukuran 84.635.648 byte.
+
+Percobaan pengiriman pertama gagal karena error protokol USB. Setelah koneksi Fastboot dipulihkan, pengiriman dan penulisan boot_a, penghapusan userdata dan permintaan reboot berhasil pada pukul 19.01.08–19.01.11 WIB. Slot tidak diganti dan partisi lain tidak ditulis. Beranda serta sentuhan dasar terkonfirmasi melalui observasi perangkat. Kelancaran gerakan dan tombol masih **GAGAL**.
+
+Foto diagnosis mengonfirmasi linuxfb dengan DRM dumb buffer, CPU online 0-7, framebuffer 1080 × 2400 dan simpledrm. Adaptasi binding USB serta tombol ditolak sebelum driver terkait dapat digunakan. UDC belum tersedia dan sesi menemukan nol perangkat evdev tombol. Driver SPMI membaca arbiter versi v5, tetapi belum mengikat jalur tombol. DRM dumb buffer sudah terpilih pada target. Pemilihan backend tersebut belum menyelesaikan kelambatan.
+
+Klien debug menunggu 180 detik tanpa menemukan antarmuka ORCA. Pengambilan status, snapshot, log kernel, statistik frame dan input tidak berhasil. Log host menunjukkan kegagalan pembacaan descriptor USB -71. Dukungan CDC ACM host juga perlu sesuai dengan kernel yang sedang berjalan. Hasil ini belum membuktikan keberhasilan driver PHY, DWC3 atau protokol pada perangkat.
+
+## Port GPU Khaje dan diagnosis binding lanjutan
+
+Katalog DRM MSM menambahkan chip ID Adreno 610v2 0x06010001 dan speedbin Khaje 0, 235 serta 216. Entri Bengal dipertahankan. Pengujian objek memeriksa katalog bersama driver DRM MSM. Port RPM menambahkan domain CX dan MX berdasarkan resource PM6125 rwcx/0 dan rwmx/0. Sumber dan hash disimpan dalam manifes kernel.
+
+Device tree kompilasi mendeskripsikan GPU, GMU wrapper, GPUCC, SMMU, speedbin baca saja dan satu OPP 320 MHz dengan vote LOW_SVS. Seluruh jalur tetap nonaktif pada DTB uji. DTB ini tidak menggantikan DTB firmware pada sesi RAM. Integrasi runtime masih memerlukan handoff RPM, vote MX untuk PLL, interconnect, validasi SMMU dan firmware ZAP yang cocok dengan perangkat. SQE dan ZAP belum dibundel. Profil RAM masih memakai renderer CPU.
+
+Sebanyak lima objek GPU dan daya lulus kompilasi ARM64, mencakup katalog A6xx, GMU, GPU, RPM power domain dan SMMU Qualcomm. DTB Topaz dan Tapas terkompilasi tanpa diagnostik dtc. Hasil ini berstatus COMPILED. Belum ada eksekusi pekerjaan GPU atau pengukuran 60 Hz pada target.
+
+Perubahan diagnosis menerima pewarisan interrupt-parent, referensi USB2 tunggal, urutan clock yang setara dan nama node yang berbeda dengan resource tetap sama. Jalur tombol menerima rute GIC langsung, SID PMIC satu sel dan urutan IRQ PON yang terbalik. Fixture positif dan negatif memeriksa setiap variasi, duplikasi serta penolakan resource yang berubah. Penolakan binding kini mencatat tahap pemeriksaan serta resource terpilih yang tidak memuat identitas unit. Field yang ditolak pada perangkat belum diketahui. Driver PHY mempertahankan tuning board yang dibatasi ke empat register override byte dan memperbaiki urutan argumen mask REFCLK. Supply rail tetap pada pengaturan firmware. Perubahan ini belum diuji secara fisik.
+
+Transport host USBFS memakai protokol ORCA yang sama tanpa memerlukan modul CDC ACM. Descriptor, konfigurasi aktif, alternate setting, pasangan endpoint dan HELLO diperiksa sebelum pengambilan diagnosis. Tidak ada reset atau pelepasan driver host. Error enumerasi perangkat tetap menghalangi transport ini.
+
+Validasi lokal meluluskan 149 uji unit, termasuk 22 uji USBFS dan dekoder tuning PHY. Uji libfdt input, USB dan tombol lulus AddressSanitizer serta UndefinedBehaviorSanitizer. Tiga objek adaptor input, adaptor USB dan PHY juga terkompilasi ARM64. Kompilasi lokal memakai Clang 23.1.7 dan LLD 22.1.8. Toolchain CI tetap terkunci pada 18.1.3. Build Image dan uji fisik revisi lanjutan masih diperlukan.
+
 ## Perbaikan presentasi dan protokol USB ORCA, 30 Desember 2026
 
 Pengamatan build `52729709615` mengonfirmasi Beranda dan sentuhan tetap berfungsi. Gerakan layar masih tersendat menyerupai pembaruan baris yang lambat, sedangkan tombol power dan volume belum merespons. Bukti berasal dari observasi layar. Log target dan interval scanout belum tersedia. Enumerasi CDC ACM pada build tersebut gagal di host.

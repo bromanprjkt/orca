@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 30 Desember 2026. Uji manual Topaz pada run 52729709615 mengonfirmasi Beranda dan sentuhan dasar setelah perbaikan pemindaian GPIO. Respons antarmuka masih lambat. Enumerasi CDC ACM gagal pada pemantauan host. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#build-gpio-dan-konsol-usb) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 30 Desember 2026. Uji fisik run 52742104726 mengonfirmasi Beranda, sentuhan dasar, DRM dumb buffer dan delapan CPU online. Respons antarmuka masih lambat. Binding USB dan tombol ditolak, sehingga UDC serta evdev tombol belum tersedia. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#uji-fisik-build-52742104726) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -30,12 +30,12 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
-| GPUCC Khaje dan gate GPU GCC | `IN_PROGRESS` | `COMPILED` | Objek AArch64 lulus. OPP, rail, speedbin, SMMU, firmware dan runtime belum terintegrasi. |
+| GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
 | Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | Profil RAM masih memakai CPU. DRM MSM belum diaktifkan. |
 | Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `INTEGRATION_TESTED` | Statistik dan fixture kapasitas diuji lokal. Perbaikan respons fisik belum diukur. |
-| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `COMPILED` | Jalur kernel terkompilasi, alur Qt diuji. Tombol fisik, backlight dan suspend belum terverifikasi. |
+| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Binding ditolak pada run 52742104726 dan tombol tidak berfungsi. Alur penguncian Qt diuji terpisah. Backlight dan suspend belum terverifikasi. |
 | PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `INTEGRATION_TESTED` | Daemon dan klien lulus uji terminal virtual. Enumerasi fisik belum berhasil. |
-| Presentasi DRM dumb buffer | `IN_PROGRESS` | `INTEGRATION_TESTED` | Pemilihan simpledrm serta fallback fbdev lulus fixture. Rasterisasi tetap CPU, scanout fisik belum diukur. |
+| Presentasi DRM dumb buffer | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Backend aktif pada run 52742104726. Kelancaran masih gagal. Rasterisasi tetap CPU, scanout fisik belum diukur. |
 
 ## Prioritas berikutnya
 

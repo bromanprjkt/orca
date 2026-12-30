@@ -32,26 +32,31 @@ GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_
 CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
 GPU_CLOCKS = [DEVICE / "drivers/clk/qcom/gpucc-khaje.c",
               DEVICE / "include/dt-bindings/clock/qcom,gpucc-khaje.h"]
+RPM_POWER = [DEVICE / "include/dt-bindings/power/qcom,sm6225-rpmpd.h"]
+USB_PHY = [DEVICE / "drivers/phy/qualcomm/phy-qcom-snps-femto-v2-tuning.h"]
 UFS_PHY = [DEVICE / "drivers/phy/qualcomm/phy-qcom-qmp-ufs-khaje.h"]
 FINGERPRINT_IRQ = [DEVICE / "drivers/misc/topaz-fingerprint-irq.c"]
 TOUCH = [DEVICE / "drivers/input/touchscreen" / name for name in ("topaz-fts.c", "topaz-fts-report.h")]
 BOOTFB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-bootfb.c", "topaz-bootfb-fdt.h")]
 TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name
-               for name in ("topaz-input.c", "topaz-input-fdt.h", "topaz-keys-fdt.h")]
+               for name in ("topaz-input.c", "topaz-input-fdt.h", "topaz-keys-fdt.h", "topaz-fdt-log.h")]
 TOPAZ_USB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-usb.c", "topaz-usb-fdt.h")]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
          "gpu_clocks": (GPU_CLOCKS, "gpucc-khaje.patch"),
+         "adreno_khaje": ((), "adreno-khaje.patch"),
          "ufs_phy": (UFS_PHY, "ufs-khaje.patch"), "rpm": ((), "rpm-khaje.patch"),
+         "rpm_power": (RPM_POWER, "rpmpd-khaje.patch"),
          "fingerprint_irq": (FINGERPRINT_IRQ, "fingerprint.patch"), "topaz_fts": (TOUCH, "topaz-fts.patch"),
          "boot_display": (BOOTFB, "topaz-bootfb.patch"),
          "topaz_input": (TOPAZ_INPUT, "topaz-input.patch"),
-         "topaz_usb": (TOPAZ_USB, "topaz-usb.patch")}
+         "topaz_usb": (TOPAZ_USB, "topaz-usb.patch"),
+         "usb_phy": (USB_PHY, "usb-phy-khaje.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
            PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch",
            *(file for files, _ in PORTS.values() for file in files),
            *(KERNEL / patch for _, patch in PORTS.values()),
-           KERNEL / "common.config", KERNEL / "khaje.config", TREE / "khaje.dtsi",
+           KERNEL / "common.config", KERNEL / "khaje.config", TREE / "khaje.dtsi", TREE / "khaje-gpu.dtsi",
            TREE / "redmi-note-12-4g.dtsi", *(TREE / board["source"] for board in BOARDS.values()),
            *(KERNEL / (profile + ".config") for profile in PROFILES)]
 
@@ -66,6 +71,17 @@ def objects_for(profile):
     if profile in BOARDS:
         return {**SPEC["objects"]["khaje"], **SPEC["objects"].get(profile, {})}
     return SPEC["objects"][profile]
+
+
+def object_targets(profile):
+    targets = {path: option for option, path in objects_for(profile).items()}
+    if profile in BOARDS:
+        for option, paths in SPEC.get("additional_objects", {}).get("khaje", {}).items():
+            require(option in objects_for(profile), "additional object has no built-in driver")
+            for path in paths:
+                require(path not in targets, "duplicate driver object")
+                targets[path] = option
+    return targets
 
 
 def inputs(profile):
@@ -110,7 +126,9 @@ def apply_pinctrl(src, source):
 def apply_ports(src):
     for name, (files, patch) in PORTS.items():
         for file in files:
-            with (src / file.relative_to(DEVICE)).open("xb") as target:
+            path = src / file.relative_to(DEVICE)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as target:
                 target.write(file.read_bytes())
         subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i", KERNEL / patch],
                        cwd=src, timeout=30, check=True)
@@ -282,7 +300,7 @@ def _verify(directory, profile, image, source_digest):
             "incorrect compile status")
     config = directory / "kernel.config"
     require(info["config"] == check_config(config, profile), "kernel configuration mismatch")
-    require(set(info["objects"]) == set(objects_for(profile).values()) and
+    require(set(info["objects"]) == set(object_targets(profile)) and
             all(re.fullmatch("[0-9a-f]{64}", v) for v in info["objects"].values()), "missing driver evidence")
     pins = json.loads(LOCK.read_text())["profiles"]["ubuntu-24.04"]
     for name in ("clang", "lld"):
@@ -294,7 +312,7 @@ def _verify(directory, profile, image, source_digest):
 
 def build(output, image, profile):
     requested = inputs(profile)
-    targets = list(objects_for(profile).values())
+    targets = list(object_targets(profile))
     revision = os.environ.get("GITHUB_SHA", "")
     require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and re.fullmatch("[0-9a-f]{40}", revision),
             "run this job manually in GitHub Actions")

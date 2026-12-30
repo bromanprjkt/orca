@@ -27,3 +27,11 @@ Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kec
 [Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [aplikasi ponsel](../build/qt/phone.json), [alat Waydroid](../build/qt/waydroid.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
 
 Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.
+
+## Port GPU dan PHY Khaje
+
+Patch katalog A6xx mempertahankan lisensi GPL-2.0-only Linux. ID chip dan speedbin memakai referensi GPU SM6225 dari repositori devicetree dan modul yang dikunci pada manifes kernel. Port RPM menggunakan resource PM6125 yang dicatat dalam sumber tersebut. Header indeks power domain tersedia dengan pilihan GPL-2.0-only atau BSD-2-Clause.
+
+Port PHY memakai alur driver Femto upstream dan referensi Xiaomi berlisensi GPL-2.0-only. Dekoder tuning hanya menerima tuple register yang dibatasi dan tidak menyertakan firmware atau data kalibrasi unit.
+
+Firmware SQE dan ZAP belum menjadi bagian artefak ORCA. Lisensi kode driver tidak memberikan hak distribusi firmware. Integrasi firmware memerlukan asal, revisi, checksum dan ketentuan distribusi setiap berkas. ZAP harus sesuai dengan autentikasi perangkat. Firmware untuk OEM atau board lain tidak dianggap saling menggantikan.

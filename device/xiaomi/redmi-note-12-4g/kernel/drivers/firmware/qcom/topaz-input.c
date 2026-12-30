@@ -9,6 +9,7 @@
 
 #include "topaz-input-fdt.h"
 #include "topaz-keys-fdt.h"
+#include "topaz-fdt-log.h"
 
 /* Applied properties live as long as the built-in devices. */
 static struct of_changeset changes;
@@ -59,7 +60,10 @@ static void __init topaz_keys_prepare(const void *fdt)
 	int i;
 
 	if (!topaz_keys_fdt_check(fdt, &wiring)) {
-		pr_warn("ORCA Topaz key binding rejected; preserving key DT\n");
+		pr_warn("ORCA Topaz key binding rejected (%s); preserving key DT\n", wiring.error);
+		topaz_fdt_log_node(fdt, "keys", "qcom,spmi-pmic-arb");
+		topaz_fdt_log_node(fdt, "keys", "qcom,mpm-khaje");
+		topaz_fdt_log_node(fdt, "keys", "qcom,spmi-pmic");
 		return;
 	}
 	for (i = 0; i < TOPAZ_KEY_NODES; i++) {
@@ -81,6 +85,9 @@ static void __init topaz_keys_prepare(const void *fdt)
 	topaz_input_set(nodes[TOPAZ_KEY_SPMI], "#size-cells", &value, sizeof(value));
 	value = cpu_to_be32(wiring.spmi);
 	topaz_input_set(nodes[TOPAZ_KEY_PMIC], "interrupt-parent", &value, sizeof(value));
+	cells[0] = 0;
+	cells[1] = 0;
+	topaz_input_set(nodes[TOPAZ_KEY_PMIC], "reg", cells, 2 * sizeof(*cells));
 	/* Reuse the PON address while the upstream drivers bind to its two keys. */
 	topaz_input_set(nodes[TOPAZ_KEY_PON], "compatible", "simple-mfd", sizeof("simple-mfd"));
 	topaz_input_remove(nodes[TOPAZ_KEY_PON], "interrupts");

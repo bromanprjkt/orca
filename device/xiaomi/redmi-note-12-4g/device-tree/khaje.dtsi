@@ -352,3 +352,5 @@
 		};
 	};
 };
+
+#include "khaje-gpu.dtsi"

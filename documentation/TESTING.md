@@ -58,7 +58,7 @@ Penerimaan 60 Hz memerlukan pengukuran fisik yang berulang pada Topaz, termasuk 
 
 ## Log USB sesi RAM Topaz
 
-Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Host membuka terminal dua arah untuk mengirim permintaan diagnostik yang dibatasi. Target tidak menjalankan shell atau layanan ADB. Uji unit menjalankan daemon C dan klien Python melalui terminal virtual, termasuk framing, timeout, batas ukuran, symlink, FIFO serta penyaringan data sensitif. Uji tersebut tidak membuktikan enumerasi ponsel.
+Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Klien host mengutamakan terminal CDC ACM. Jika terminal belum tersedia, mode `auto` mencoba USBFS Linux melalui pustaka standar Python dan ioctl USBDEVFS. Transport USBFS tidak memerlukan modul `cdc_acm` pada host. Target tidak menjalankan shell atau layanan ADB.
 
 ```sh
 ./orca-debug devices
@@ -67,9 +67,15 @@ Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Host membuka term
 ./orca-debug logs --follow 60 --output /var/tmp/orca-kernel.log
 ./orca-debug frames
 ./orca-debug input
+./orca-debug status --transport usbfs --wait 120
+./orca-debug status --transport tty --port /dev/ttyACM0
 ```
 
-Klien memerlukan satu antarmuka `0525:a4a7` dan izin akses terminal host. Untuk beberapa antarmuka, tentukan `--port /dev/ttyACM0`. Berkas keluaran harus baru dan dibuat dengan mode `0600`. Jangan menyimpan dump mentah atau identitas unit. Layanan belum diautentikasi dan hanya ditujukan untuk image pengembangan.
+Klien memerlukan antarmuka `0525:a4a7` dan izin akses terminal atau node USB host. `--port` memilih transport terminal dan menonaktifkan fallback USBFS. USBFS memerlukan tepat satu kandidat perangkat karena klien tidak menampilkan nomor bus, alamat perangkat atau nomor seri untuk memilih unit. Penolakan izin baca/tulis dilaporkan tanpa memuat modul atau mengubah izin secara otomatis. Berkas keluaran harus baru dan dibuat dengan mode `0600`. Jangan menyimpan dump mentah atau identitas unit. Layanan belum diautentikasi dan hanya ditujukan untuk image pengembangan.
+
+USBFS memeriksa konfigurasi aktif, descriptor CDC ACM, union control/data, endpoint notifikasi dan pasangan bulk. Descriptor serta alternate setting dibaca ulang saat koneksi dibuka. Klien mengklaim interface yang bebas, menaikkan DTR untuk koneksi diagnostik dan melepaskannya saat selesai. Klien tidak melepas driver kernel, mengganti konfigurasi atau alternate setting, mereset USB, maupun meminta reboot perangkat. Handshake `HELLO` wajib cocok sebelum perintah diagnosis dikirim melalui kedua transport. ID USB saja belum membuktikan identitas layanan ORCA.
+
+Uji unit menjalankan daemon C dan klien Python melalui terminal virtual. Fixture descriptor dan mock ioctl memeriksa framing, batas waktu, transfer parsial, perangkat terputus, driver yang sudah menguasai interface, izin serta ketidakcocokan descriptor dan `HELLO`. Struktur ctypes dan nomor ioctl dibandingkan dengan header Linux host. Uji ini tidak membuktikan enumerasi atau komunikasi USBFS pada ponsel. Error `device descriptor read/64, error -71` terjadi sebelum pemilihan transport dan tetap memerlukan pemeriksaan koneksi serta jalur USB target.
 
 Keberhasilan memerlukan enumerasi fisik, handshake `HELLO` yang cocok, serta balasan `STATUS` dan `SNAPSHOT` tanpa error transfer. `ORCA_USB_LOG_BEGIN` dan `ORCA_USB_LOG_END` membatasi isi snapshot. Untuk layar, cocokkan `presentation drm-dumb`, ikatan simpledrm dan statistik render. Untuk input, cocokkan perangkat PMIC, IRQ dan penghitung FTS dengan gerakan serta penekanan fisik. Kenaikan penghitung atau nilai refresh Qt belum membuktikan 60 Hz maupun scanout tanpa tearing.
 

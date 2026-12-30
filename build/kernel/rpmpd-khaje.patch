@@ -1,0 +1,51 @@
+--- a/drivers/pmdomain/qcom/rpmpd.c
++++ b/drivers/pmdomain/qcom/rpmpd.c
+@@ -14,6 +14,7 @@
+ #include <linux/soc/qcom/smd-rpm.h>
+ 
+ #include <dt-bindings/power/qcom-rpmpd.h>
++#include <dt-bindings/power/qcom,sm6225-rpmpd.h>
+ 
+ #define domain_to_rpmpd(domain) container_of(domain, struct rpmpd, pd)
+ 
+@@ -893,6 +894,22 @@
+ 	.rpmpds = sm6125_rpmpds,
+ 	.num_pds = ARRAY_SIZE(sm6125_rpmpds),
+ 	.max_state = RPM_SMD_LEVEL_BINNING,
++};
++
++/* Khaje PM6125 uses RPM level votes on rwcx/0 and rwmx/0. */
++static struct rpmpd *sm6225_rpmpds[] = {
++	[SM6225_VDDCX] = &cx_rwcx0_lvl,
++	[SM6225_VDDCX_AO] = &cx_rwcx0_lvl_ao,
++	[SM6225_VDDCX_VFL] = &cx_rwcx0_vfl,
++	[SM6225_VDDMX] = &mx_rwmx0_lvl,
++	[SM6225_VDDMX_AO] = &mx_rwmx0_lvl_ao,
++	[SM6225_VDDMX_VFL] = &mx_rwmx0_vfl,
++};
++
++static const struct rpmpd_desc sm6225_desc = {
++	.rpmpds = sm6225_rpmpds,
++	.num_pds = ARRAY_SIZE(sm6225_rpmpds),
++	.max_state = RPM_SMD_LEVEL_TURBO_NO_CPR,
+ };
+ 
+ static const struct rpmpd_desc shikra_desc = {
+@@ -958,6 +975,7 @@
+ 	{ .compatible = "qcom,shikra-rpmpd", .data = &shikra_desc },
+ 	{ .compatible = "qcom,sm6115-rpmpd", .data = &sm6115_desc },
+ 	{ .compatible = "qcom,sm6125-rpmpd", .data = &sm6125_desc },
++	{ .compatible = "qcom,sm6225-rpmpd", .data = &sm6225_desc },
+ 	{ .compatible = "qcom,sm6375-rpmpd", .data = &sm6375_desc },
+ 	{ }
+ };
+--- a/Documentation/devicetree/bindings/power/qcom,rpmpd.yaml
++++ b/Documentation/devicetree/bindings/power/qcom,rpmpd.yaml
+@@ -60,6 +60,7 @@
+           - qcom,sm4450-rpmhpd
+           - qcom,sm6115-rpmpd
+           - qcom,sm6125-rpmpd
++          - qcom,sm6225-rpmpd
+           - qcom,sm6350-rpmhpd
+           - qcom,sm6375-rpmpd
+           - qcom,sm7150-rpmhpd
