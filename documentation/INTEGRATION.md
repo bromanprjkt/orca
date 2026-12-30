@@ -2,6 +2,24 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Build Topaz dan pemeriksaan artefak, 30 Desember 2026
+
+[Run 52729709615](https://github.com/bromanprjkt/orca/actions/runs/52729709615), revisi `978d6cfd903f7877740899f4122f41ecd3cb1b29`, menyelesaikan keempat job Topaz pada percobaan pertama dengan hasil `success`. Workflow validasi `52729709656` juga lulus. Ketiga ZIP Qt, kernel dan boot cocok dengan ukuran serta SHA-256 metadata Actions. Pemeriksa lokal menerima manifes, sidik sumber, checksum, konfigurasi, satu salinan initramfs tertanam dan kontainer boot dari revisi, run serta percobaan yang sama.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Uji unit pada CI | 109 lulus |
+| Qt ARM64 offscreen | Tujuh skenario, sembilan hasil lulus termasuk inisialisasi dan pembersihan |
+| Klien shell | `qt-arm64-abe5aafc9932`, renderer software |
+| `boot.img` | 84.639.744 byte, header v4 tanpa tanda tangan, DTB eksternal |
+| SHA-256 `boot.img` | `92802a53ce0f443c413b241be9ef29f7e3985f2fec85a58e5b01f3c20f5e4c4a` |
+| Memori kernel | 85.917.696 byte, tersisa 1.630.208 byte terhadap batas konservatif 87.547.904 byte |
+| Lingkup perubahan | Pengukuran frame dan CPU, pemilihan inti, tombol PMIC, penguncian layar dan PHY USB |
+
+Pemeriksaan Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pengiriman pertama gagal pada tahap `Sending` dengan `reap_urb(1)` dan `Protocol error`. Tahap penulisan partisi, penghapusan userdata serta reboot tidak dijalankan. Fastboot kemudian tidak terdeteksi pada host. Log kegagalan dipertahankan terpisah dari artefak terverifikasi.
+
+Profil RAM tetap memakai linuxfb dengan rasterisasi CPU. GPUCC Khaje dikompilasi terpisah dan belum diaktifkan dalam sesi. Boot fisik revisi ini, fungsi tombol, enumerasi USB dan kelancaran panel IPS masih memerlukan pengujian perangkat.
+
 ## Verifikasi dan uji input Topaz, 30 Desember 2026
 
 [Run 52565120486](https://github.com/bromanprjkt/orca/actions/runs/52565120486), revisi `6477a563a52c015b375fff4eddf03fc49ab8ae1e`, menyelesaikan `topaz-rootfs`, `topaz-userland`, `topaz-kernel` dan `topaz-boot` dengan hasil `success` pada percobaan pertama. Keempat ZIP hasil transfer cocok dengan ukuran dan SHA-256 metadata Actions. Salinan rootfs dalam artefak Qt identik dengan artefak rootfs terpisah. Pemeriksa lokal menerima manifes, checksum, sidik sumber, revisi, run dan nomor percobaan yang sama.
