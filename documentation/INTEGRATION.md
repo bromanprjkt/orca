@@ -18,6 +18,10 @@ Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot ker
 
 Pemeriksaan Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pengiriman pertama gagal pada tahap `Sending` dengan `reap_urb(1)` dan `Protocol error`. Tahap penulisan partisi, penghapusan userdata serta reboot tidak dijalankan. Fastboot kemudian tidak terdeteksi pada host. Log kegagalan dipertahankan terpisah dari artefak terverifikasi.
 
+Percobaan kedua pada 30 Desember 2026 pukul 17:51:38–17:51:41 WIB memakai image yang sama setelah checksum diperiksa ulang. Pengiriman memerlukan 1,735 detik dan penulisan `boot_a` memerlukan 0,274 detik. Tahap `Sending`, `Writing`, penghapusan `userdata` dan permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Log kedua percobaan disimpan terpisah. Keberhasilan operasi Fastboot belum mengonfirmasi startup kernel, fungsi periferal atau kelancaran antarmuka revisi ini.
+
+Pemantauan host selama 180 detik setelah percobaan kedua tidak menemukan port CDC ACM ORCA `0525:a4a7`. Tidak ada log target yang berhasil dibaca. Hasil ini belum menentukan apakah kernel mencapai sesi Qt atau lokasi kegagalan enumerasi USB.
+
 Profil RAM tetap memakai linuxfb dengan rasterisasi CPU. GPUCC Khaje dikompilasi terpisah dan belum diaktifkan dalam sesi. Boot fisik revisi ini, fungsi tombol, enumerasi USB dan kelancaran panel IPS masih memerlukan pengujian perangkat.
 
 ## Verifikasi dan uji input Topaz, 30 Desember 2026
