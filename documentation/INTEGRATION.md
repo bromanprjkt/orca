@@ -59,9 +59,23 @@ Run `52667701699`, revisi `25408546671198e43c64c6d7252c3a292be6b8a2`, menyelesai
 | Konfigurasi USB | DWC3 peripheral, CDC ACM dan konsol serial aktif, USB host nonaktif |
 | Batas profil | Perangkat blok dan suspend nonaktif, hanya pinctrl Khaje aktif |
 
-Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pada 30 Desember 2026 pukul 10:26:20–10:26:22 WIB, pengiriman dan penulisan `boot_a`, penghapusan `userdata` serta permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Keberhasilan operasi Fastboot belum membuktikan boot Linux atau fungsi input. Observasi layar dan log USB untuk image ini belum tersedia pada tahap pencatatan. Bukti transfer, verifikasi serta operasi perangkat tersimpan di `out/ci-52667701699-1/` di luar pelacakan Git.
+Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pada 30 Desember 2026 pukul 10:26:20–10:26:22 WIB, pengiriman dan penulisan `boot_a`, penghapusan `userdata` serta permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Observasi perangkat setelah reboot mengonfirmasi antarmuka interaktif dan sentuhan dasar berfungsi. Respons antarmuka masih lambat. Boot, layar dan sentuhan dasar berstatus `PHYSICAL_DEVICE_TESTED`. Multitouch dan interval frame fisik belum diukur. Bukti transfer, verifikasi serta operasi perangkat tersimpan di `out/ci-52667701699-1/` di luar pelacakan Git.
 
-Pemantauan host selama 300 detik setelah operasi perangkat tidak menemukan antarmuka CDC ACM `0525:a4a7`. Tidak ada log USB yang berhasil diambil. Hasil enumerasi adalah **GAGAL**. Hasil ini belum menentukan apakah kernel mencapai sesi Qt, sehingga status boot dan sentuhan image baru tetap `NOT_TESTED` sampai tersedia observasi layar atau log perangkat.
+Pemantauan host selama 300 detik setelah operasi perangkat tidak menemukan antarmuka CDC ACM `0525:a4a7`. Tidak ada log USB yang berhasil diambil. Hasil enumerasi adalah **GAGAL**. Bukti sentuhan berasal dari observasi perangkat, tanpa dmesg, penghitung IRQ atau rekaman evdev.
+
+### Pengurangan beban rendering Topaz
+
+Audit profil sesi RAM menemukan pembatasan boot `maxcpus=1` meskipun DT referensi mendeskripsikan delapan CPU dengan PSCI. Profil berikutnya menetapkan `NR_CPUS=8` dan `maxcpus=8`. Jumlah CPU online dibaca dari sysfs pada log boot dan Tentang ponsel. Perubahan tidak mengaktifkan cpufreq, overclock atau pengaturan tegangan. Keberhasilan CPU sekunder memerlukan pemeriksaan pada image fisik berikutnya.
+
+Ukuran sumber wallpaper kini memakai koordinat logis. Qt 6.12.1 mengalikan ukuran tersebut dengan device pixel ratio pada `QQuickImageBase::loadPixmap()`. Perkalian kedua di QML memperbesar alokasi raster pada layar ber-DPI tinggi. Uji regresi memeriksa ukuran logis wallpaper. Pemaksaan interpreter QML dihapus agar Qt dapat memilih eksekusi JavaScript bawaan. Backend tetap software dan render loop `basic`.
+
+Eksperimen render loop `threaded` berhenti pada penutupan jendela dalam uji gestur native setelah batas 300 detik. Stack trace menunjukkan thread utama menunggu thread renderer pada destructor `QQuickWindow`. Konfigurasi tersebut dikeluarkan dari sesi serta pengujian ARM64. Log kegagalan dipertahankan di `out/topaz-smoothness/native-tests-fixture.log`.
+
+Uji native offscreen dengan software renderer dan skala 3 meluluskan delapan hasil, mencakup gestur, panel sistem, informasi perangkat, statistik frame dan sepuluh siklus navigasi. Sampel navigasi mencatat RSS 113 MiB sebelum dan sesudah siklus, median interval 20,328 ms dan P95 45,758 ms. Angka ini berasal dari proses uji native dan tidak mengukur Topaz, scanout panel atau akselerasi GPU.
+
+Tentang ponsel menampilkan API rendering serta median, P95 dan jumlah interval di atas 16,67 ms. Pengumpulan dibatasi pada 240 interval terakhir selama transisi navigasi dan pembaruan statistik dilakukan setelah gerakan selesai. Hasil tersebut membantu uji perangkat berikutnya. Stabilitas 60 Hz dan akselerasi GPU tetap `NOT_TESTED`.
+
+Pemeriksaan konfigurasi efektif Kbuild menerima `SMP=y`, `NR_CPUS=8`, PSCI dan runtime PM, dengan perangkat blok serta suspend tetap nonaktif. Sebanyak 106 uji unit, delapan hasil Qt native skala 3, kompilasi aplikasi utama, qmllint pada QML yang diubah, actionlint, pemeriksaan sintaks shell dan diff lulus. Pengujian frame native berstatus `INTEGRATION_TESTED`. Kompilasi Image ARM64 dan pengujian kelancaran fisik revisi ini masih diperlukan.
 
 ## Beranda fisik Topaz, 29 Desember 2026
 

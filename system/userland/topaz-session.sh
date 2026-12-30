@@ -42,6 +42,7 @@ stage='RAM profile'
 [ ! -d /sys/class/block ]
 zcat /proc/config.gz | grep -qx '# CONFIG_BLOCK is not set'
 log 'Topaz | RAM'
+log "CPU online $(cat /sys/devices/system/cpu/online)"
 if [ ! -x /opt/orca/bin/orca-shell ]; then
     log 'Console session ready'
     /bin/sh /sbin/orca-usb-log &
@@ -125,7 +126,7 @@ export HOME=/run/orca/session XDG_RUNTIME_DIR=/run/orca/session
 export LANG=C.UTF-8
 export XDG_CONFIG_HOME="$HOME" XDG_CACHE_HOME="$HOME"
 export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0:tty=/dev/tty1 QT_QPA_FB_NO_LIBINPUT=1 QT_QPA_FB_HIDECURSOR=1
-export QT_QUICK_BACKEND=software QML_DISABLE_DISK_CACHE=1 QV4_FORCE_INTERPRETER=1
+export QT_QUICK_BACKEND=software QSG_RENDER_LOOP=basic QML_DISABLE_DISK_CACHE=1
 export QT_PLUGIN_PATH=/opt/orca/lib/qt6/plugins QML_IMPORT_PATH=/opt/orca/lib/qt6/qml
 export QT_QUICK_CONTROLS_STYLE=Basic FONTCONFIG_FILE=/opt/orca/fonts.conf ICU_DATA=/opt/orca/icu
 log 'Qt Quick | linuxfb'

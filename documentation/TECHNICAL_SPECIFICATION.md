@@ -7,7 +7,7 @@
 | CPU dan ABI | ARM64 little-endian. Program userspace dinamis memakai `aarch64-linux-musl` dan loader `/lib/ld-musl-aarch64.so.1`. |
 | Kernel | Linux dengan akhiran `-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` menguji driver dan DTB. Profil [topaz-userland](USERLAND.md) memakai initramfs internal dan menonaktifkan lapisan blok. |
 | Sistem dasar | Alpine ARM64. BusyBox menjalankan PID 1, OpenRC mengatur runlevel, apk mengelola paket. |
-| Tampilan | Qt 6/QML memakai linuxfb di QEMU dan Wayland untuk pengujian dengan Weston. Sesi RAM Topaz memilih linuxfb, evdev dan rendering CPU. Uji manual mencapai Beranda di Topaz. Sentuhan fisik gagal pada image sebelumnya dan sedang diperbaiki. |
+| Tampilan | Qt 6/QML memakai linuxfb di QEMU dan Wayland untuk pengujian dengan Weston. Sesi RAM Topaz memilih linuxfb, evdev dan rendering CPU. Run 52667701699 mencapai antarmuka interaktif dengan sentuhan dasar berfungsi pada uji manual. Respons masih lambat dan frame pacing fisik belum diukur. |
 | Aplikasi | Shell membaca basis data apk, direktori yang dipilih dan antarmuka Linux. Fitur eksperimental memerlukan opsi peluncuran khusus. |
 
 ## Struktur sumber

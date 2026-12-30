@@ -1,6 +1,7 @@
 #include "../../ui/shell/Battery.h"
 #include "../../ui/shell/AppServices.h"
 #include "../../ui/shell/Connectivity.h"
+#include "../../ui/shell/FrameTiming.h"
 #include "../../ui/shell/Inventory.h"
 #include "../../ui/shell/Memory.h"
 #include "../../ui/shell/SystemInfo.h"
@@ -46,6 +47,8 @@ class ShellTest : public QObject
         if (engine.rootObjects().size() != 1)
             return false;
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (window)
+            window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
         return window && QTest::qWaitForWindowExposed(window);
     }
 
@@ -414,6 +417,9 @@ private slots:
         QTRY_VERIFY(item("Berkas"));
         QTRY_VERIFY(item("wallpaper"));
         QTRY_COMPARE(item("wallpaper")->property("status").toInt(), 1); // Image.Ready
+        const auto imageSize = item("wallpaper")->property("sourceSize").toSize();
+        QCOMPARE(imageSize.width(), qCeil(item("wallpaper")->width()));
+        QCOMPARE(imageSize.height(), qCeil(item("wallpaper")->height()));
         QVERIFY(!item("Terminal"));
         QVERIFY(!item("Paket Alpine"));
         capture("preview");
@@ -770,6 +776,38 @@ private slots:
         QTRY_VERIFY(item("settingsSearch"));
     }
 
+    void frameTiming()
+    {
+        QCOMPARE(FrameTiming::statistics({})["samples"].toInt(), 0);
+        QCOMPARE(FrameTiming::statistics({0, -1})["samples"].toInt(), 0);
+        const auto stats = FrameTiming::statistics({50000000, 16000000, 33000000, 16667000});
+        QCOMPARE(stats["samples"].toInt(), 4);
+        QCOMPARE(stats["medianMs"].toDouble(), 24.8335);
+        QCOMPARE(stats["p95Ms"].toDouble(), 50.0);
+        QCOMPARE(stats["overBudget"].toInt(), 3);
+        QCOMPARE(FrameTiming::statistics({17000000})["p95Ms"].toDouble(), 17.0);
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        auto *timing = qobject_cast<FrameTiming *>(window->property("frameTiming").value<QObject *>());
+        QVERIFY(timing);
+        QSignalSpy published(timing, &FrameTiming::changed);
+        QSignalSpy presented(window, &QQuickWindow::frameSwapped);
+        timing->track(true);
+        window->contentItem()->setOpacity(0.99);
+        QTRY_VERIFY(presented.size() > 0);
+        const auto first = presented.size();
+        window->contentItem()->setOpacity(0.98);
+        QTRY_VERIFY(presented.size() > first);
+        timing->track(false);
+        QCOMPARE(published.size(), 1);
+        QVERIFY(timing->summary()["samples"].toInt() > 0);
+        const auto count = timing->summary()["samples"].toInt();
+        window->contentItem()->setOpacity(1.0);
+        QTest::qWait(30);
+        QCOMPARE(timing->summary()["samples"].toInt(), count);
+    }
+
     void deviceDetails()
     {
         QTemporaryDir root;
@@ -796,6 +834,10 @@ private slots:
         QCOMPARE(info["soc"].toString(), "SM6225");
         QCOMPARE(info["os"].toString(), "Alpine Linux");
         QCOMPARE(info["version"].toString(), "preview-fixture");
+        write("sys/devices/system/cpu/online", "0-3\n");
+        write("sys/devices/system/cpu/possible", "0-7\n");
+        QCOMPARE(SystemInfo::collect(root.path())["cpuOnline"].toString(), "0-3");
+        QCOMPARE(SystemInfo::collect(root.path())["cpuPossible"].toString(), "0-7");
         write("run/orca/input-status", "Touchscreen belum tersedia\nI2C SE2 belum terikat\n");
         QCOMPARE(SystemInfo::collect(root.path())["inputStatus"].toString(),
                  "Touchscreen belum tersedia\nI2C SE2 belum terikat");

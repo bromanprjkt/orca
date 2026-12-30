@@ -18,7 +18,7 @@ import shell_arm64 as shell
 import topaz_userland as session
 import userland
 
-CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels")
+CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", "frameTiming")
 
 
 def identity():
@@ -53,7 +53,7 @@ def test_client(work, stage, client, base):
     (lib / userland.LOADER).chmod(0o755)
     (client / "bin/orca-shell").chmod(0o755)
     env = dict(HOME=str(extra), XDG_RUNTIME_DIR=str(extra), TMPDIR=str(extra), LC_ALL="C.UTF-8",
-               QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QV4_FORCE_INTERPRETER="1",
+               QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QSG_RENDER_LOOP="basic",
                QML_DISABLE_DISK_CACHE="1", QT_QUICK_CONTROLS_STYLE="Basic", ICU_DATA=str(client / "icu"),
                FONTCONFIG_FILE=str(extra / "fonts.conf"), ORCA_DATABASE=str(extra / "installed"),
                QT_PLUGIN_PATH=f"{lib}/qt6/plugins:{extra}", QML_IMPORT_PATH=str(lib / "qt6/qml"))

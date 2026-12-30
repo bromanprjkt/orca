@@ -50,7 +50,7 @@ Profil RAM memakai `earlycon=topazfb` dan adaptor [framebuffer ABL](../device/xi
 
 Konsol awal menggambar teks 1080 × 2400 dengan stride 4320 pada buffer yang sudah disiapkan firmware. Baris berputar tanpa menyalin seluruh layar. Adaptor kemudian mendaftarkan perangkat `simple-framebuffer` untuk simpledrm dan konsol VT. Tidak ada inisialisasi panel, GPU atau pengendali sentuh pada adaptor ini. Reservasi yang cocok belum membuktikan bahwa panel fisik sedang memindai buffer tersebut.
 
-Konfigurasi bring-up memilih VA 48 bit, satu CPU aktif melalui `maxcpus=1`, buffer log 1 MiB, `panic=0`, serta mempertahankan clock dan domain daya yang ditinggalkan firmware. Parameter tersebut digunakan untuk diagnosis boot awal. Pengoperasian delapan inti, daya dan kinerja memerlukan pengujian lanjutan.
+Konfigurasi awal yang mencapai antarmuka interaktif memilih VA 48 bit dan satu CPU aktif melalui `maxcpus=1`. Profil pengembangan berikutnya memilih `SMP=y`, `NR_CPUS=8` dan `maxcpus=8` untuk menguji delapan node CPU dengan enable-method PSCI pada DT referensi. Buffer log 1 MiB, `panic=0` serta clock dan domain daya firmware tetap dipertahankan. Frekuensi dan tegangan tidak dinaikkan. Jumlah CPU online dibaca kembali dari sysfs dan ditampilkan pada Tentang ponsel. Pengoperasian delapan inti, suhu, daya dan kinerja masih memerlukan pengujian fisik.
 
 ### Ruang pemuatan kernel
 

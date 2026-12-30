@@ -13,6 +13,7 @@ ApplicationWindow {
     property bool pinPage: false
     property var screenLock: null
     property var appServices: null
+    property var frameTiming: null
     readonly property bool locked: !!screenLock && screenLock.locked
     readonly property bool settingDetail: about || networkPage || pinPage
     required property var inventory
@@ -35,6 +36,9 @@ ApplicationWindow {
     readonly property bool reduced: prefs.reduceMotion || memory.low
     readonly property bool opaque: prefs.reduceTransparency || memory.low
     readonly property bool animating: appMotion.running || panelMotion.running || edges.returning
+    readonly property bool motionActive: animating || edges.pulling
+    onMotionActiveChanged: if (frameTiming) frameTiming.track(motionActive)
+    onFrameTimingChanged: if (frameTiming) frameTiming.track(motionActive)
     readonly property string clock: Qt.formatTime(now, prefs.twentyFour ? "HH:mm" : "h:mm AP")
     readonly property int gutter: width < 360 ? 16 : 22
     readonly property color ink: dark ? "#f3f7ff" : "#0a1e3b"
@@ -347,8 +351,8 @@ ApplicationWindow {
             visible: !appFrame.visible || shell.reveal < 1 || shell.lift > 0 || edges.slide !== 0
                      || shell.cover > 0
             source: shell.foreground && (visible || !shell.memory.low) ? "art/tide.svg" : ""
-            sourceSize.width: Math.min(900, Math.ceil(width * Screen.devicePixelRatio))
-            sourceSize.height: Math.min(1800, Math.ceil(height * Screen.devicePixelRatio))
+            sourceSize.width: Math.ceil(width)
+            sourceSize.height: Math.ceil(height)
             cache: false
             Rectangle { anchors.fill: parent; color: "#49041638"; visible: shell.dark }
         }

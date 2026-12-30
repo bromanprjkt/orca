@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 30 Desember 2026. Uji manual pada Topaz mencapai Beranda dan mengonfirmasi ikatan TLMM, GCC, QUP serta I²C SE2. Touchscreen berhenti pada pengambilan GPIO IRQ. Perbaikan pemindaian GPIO dan diagnostik CDC ACM sedang diuji. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#runtime-pm-dan-probe-gpio-fts) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 30 Desember 2026. Uji manual Topaz pada run 52667701699 mengonfirmasi Beranda dan sentuhan dasar setelah perbaikan pemindaian GPIO. Respons antarmuka masih lambat. Enumerasi CDC ACM gagal pada pemantauan host. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#build-gpio-dan-konsol-usb) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@ Pembaruan 30 Desember 2026. Uji manual pada Topaz mencapai Beranda dan mengonfir
 | 2 | [Rootfs](BUILD.md#rootfs-alpine) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua rakitan 22 paket identik. Uji arsip dan siklus apk lulus. |
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
-| 3 | [Userland native Topaz](USERLAND.md) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | [Run 52551457727](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) mencapai Beranda berdasarkan observasi layar saat uji manual. Input fisik gagal dan periferal lain belum terverifikasi. |
+| 3 | [Userland native Topaz](USERLAND.md) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | [Run 52667701699](INTEGRATION.md#build-gpio-dan-konsol-usb) mencapai Beranda dengan sentuhan dasar berfungsi. Respons lambat, multitouch dan periferal lain belum terverifikasi. |
 | 3 | [Boot fisik](BOOT.md) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai setelah userdata dihapus dan image ditulis ke slot aktif `a`. Dua salinan boot kini berisi ORCA. Belum ada cadangan Android atau log kernel fisik. |
 | 3 | [Diagnostik framebuffer ABL](BOOT.md#diagnostik-boot-topaz) | `IMPLEMENTED` | `PHYSICAL_DEVICE_TESTED` | Beranda tampil melalui handoff ABL dan simpledrm pada uji manual. Log awal pada layar belum direkam. |
 | 3 | [Dual boot Android dan ORCA](BOOT.md#kelayakan-dual-boot) | `BLOCKED` | `NOT_TESTED` | Belum ada jalur yang terverifikasi untuk mempertahankan instalasi Android dan menambahkan menu boot. |

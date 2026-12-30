@@ -44,6 +44,14 @@ python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 
 [Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta delapan tangkapan layar. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut. Kode keluar yang teramati pada kedua paket adalah 255.
 
+## Interval frame antarmuka
+
+Halaman Tentang ponsel membaca CPU online dari sysfs dan API rendering dari Qt. Setelah membuka atau menutup aplikasi dan panel, periksa jumlah sampel, median, P95 serta jumlah interval melebihi 16,67 ms. Pengumpul menyimpan maksimal 240 interval `frameSwapped` saat transisi navigasi. Jeda antargerakan tidak masuk ke sampel. Data hilang ketika shell berakhir.
+
+`frameTiming` pada Qt Test memeriksa statistik, penerimaan sinyal frame dan penghentian pengumpulan. `previewWithoutTerminal` memeriksa ukuran sumber wallpaper dalam koordinat logis, termasuk ketika pengujian memakai skala 3. `navigationSample` menjalankan sepuluh siklus buka-tutup dan melaporkan RSS serta interval. Hasil offscreen berlaku pada target dan backend pengujian.
+
+Penerimaan 60 Hz memerlukan pengukuran fisik yang berulang pada Topaz, termasuk animasi, scrolling, latensi sentuhan, kondisi suhu dan beban aplikasi. `frameSwapped` tidak mengukur waktu scanout, latensi sentuhan hingga piksel atau tearing. Nilai refresh yang dilaporkan Qt saja tidak cukup untuk menyatakan 60 Hz stabil.
+
 ## Log USB sesi RAM Topaz
 
 Profil pengembangan menyediakan CDC ACM untuk konsol kernel dan snapshot boot. Sebelum uji fisik, pemeriksaan host memakai pseudo-terminal dan fixture sysfs. Pemeriksaan tersebut tidak membuktikan enumerasi USB di ponsel.

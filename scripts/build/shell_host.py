@@ -24,7 +24,8 @@ SOURCES = [PROJECT, TEST, Path(__file__).resolve(), RESOURCES, PROJECT.with_name
            PROJECT.with_name("Inventory.h"), PROJECT.with_name("Memory.h"),
            PROJECT.with_name("PackageOps.h"), PROJECT.with_name("Terminal.h"),
            PROJECT.with_name("Battery.h"), PROJECT.with_name("Connectivity.h"),
-           PROJECT.with_name("SystemInfo.h"), PROJECT.with_name("ScreenLock.h"), PROJECT.with_name("AppServices.h"), *ASSETS]
+           PROJECT.with_name("SystemInfo.h"), PROJECT.with_name("ScreenLock.h"), PROJECT.with_name("AppServices.h"),
+           PROJECT.with_name("FrameTiming.h"), *ASSETS]
 
 
 def run(*args, cwd=None, env=None):

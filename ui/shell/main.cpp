@@ -1,6 +1,7 @@
 #include "AppServices.h"
 #include "Battery.h"
 #include "Connectivity.h"
+#include "FrameTiming.h"
 #include "SystemInfo.h"
 #include "Inventory.h"
 #include "ScreenLock.h"
@@ -76,6 +77,7 @@ int main(int argc, char **argv)
     if (engine.rootObjects().isEmpty())
         return 1;
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+        window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
         QObject::connect(window, &QQuickWindow::sceneGraphInitialized, window, [window] {
             const auto api = window->rendererInterface()->graphicsApi();
             const char *renderer = api == QSGRendererInterface::OpenGL ? "OpenGL"

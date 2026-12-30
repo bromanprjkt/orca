@@ -69,15 +69,18 @@ class TopazUserlandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 session.check_config(self.config)
 
-    def test_require_visible_boot_diagnostics_and_single_cpu_bringup(self):
+    def test_require_visible_boot_diagnostics_and_bounded_smp(self):
         values = kernel.parse_config(self.options)
         self.assertEqual(values["QCOM_TOPAZ_BOOTFB"], "y")
         self.assertEqual(values["ARM64_VA_BITS_48"], "y")
-        for argument in ("earlycon=topazfb", "console=tty0", "panic=0", "maxcpus=1",
+        self.assertEqual(values["SMP"], "y")
+        self.assertEqual(values["NR_CPUS"], "8")
+        for argument in ("earlycon=topazfb", "console=tty0", "panic=0", "maxcpus=8",
                          "clk_ignore_unused", "pd_ignore_unused"):
             self.assertIn(argument, values["CMDLINE"].strip('"').split())
         for key, value in (("QCOM_TOPAZ_BOOTFB", "n"), ("ARM64_VA_BITS_48", "n"), ("LOG_BUF_SHIFT", "17"),
-                           ("SERIAL_CORE", "n"), ("SERIAL_CORE_CONSOLE", "n"), ("SERIAL_EARLYCON", "n")):
+                           ("SERIAL_CORE", "n"), ("SERIAL_CORE_CONSOLE", "n"), ("SERIAL_EARLYCON", "n"),
+                           ("SMP", "n"), ("NR_CPUS", "512")):
             self.config.write_text(self.options + f"CONFIG_{key}={value}\n")
             with self.assertRaises(ValueError):
                 session.check_config(self.config)

@@ -6,6 +6,7 @@ Flickable {
     id: about
     required property var host
     readonly property var info: host.systemInfo
+    readonly property var timing: host.frameTiming ? host.frameTiming.summary : ({samples: 0})
     objectName: "aboutPage"
     contentWidth: width
     contentHeight: content.height + 14
@@ -74,7 +75,29 @@ Flickable {
                 Detail { label: "Sistem dasar"; field: "os" }
                 Detail { label: "Build shell"; field: "build" }
                 Detail { label: "Versi Qt"; field: "qt" }
+                Detail { label: "CPU aktif (indeks)"; field: "cpuOnline" }
+                Detail { label: "CPU tersedia (indeks)"; field: "cpuPossible" }
             }
+        }
+        Label {
+            text: "Rendering antarmuka"; color: about.host.ink
+            font.pixelSize: about.host.font.pixelSize; font.bold: true
+        }
+        Label {
+            objectName: "renderingDetails"
+            width: parent.width; padding: 14
+            text: (GraphicsInfo.api === GraphicsInfo.Software ? "Software (CPU)"
+                  : GraphicsInfo.api === GraphicsInfo.OpenGL ? "OpenGL"
+                  : GraphicsInfo.api === GraphicsInfo.Vulkan ? "Vulkan" : "API " + GraphicsInfo.api)
+                  + (about.timing.samples > 0
+                     ? "\nInterval frame Qt, " + about.timing.samples + " sampel"
+                       + "\nMedian " + about.timing.medianMs.toFixed(1) + " ms"
+                       + " · P95 " + about.timing.p95Ms.toFixed(1) + " ms"
+                       + "\nDi atas 16,67 ms · " + about.timing.overBudget + " interval"
+                     : "\nBelum ada sampel transisi.")
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            color: about.host.ink; font.pixelSize: 14
+            background: Rectangle { radius: 16; color: about.host.surface }
         }
         Label {
             visible: !!about.info.bootLog

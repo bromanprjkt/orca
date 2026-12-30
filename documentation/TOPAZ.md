@@ -8,7 +8,7 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
 | [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 63 objek ARM64 dan satu DTB uji. |
-| [topaz-userland](../build/kernel/topaz-userland.config) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tampil. TLMM, GCC, QUP dan SE2 terikat pada run 52574261880. Probe FTS gagal memperoleh GPIO IRQ. |
+| [topaz-userland](../build/kernel/topaz-userland.config) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52667701699 mencapai antarmuka interaktif dengan sentuhan dasar berfungsi. Respons lambat. Multitouch, kelancaran dan pengelolaan daya belum terverifikasi. |
 | [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 59 objek ARM64 dan satu DTB uji. |
 | Boot Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai melalui slot aktif `a`. Pemulihan, periferal dan pengelolaan daya masih memerlukan bukti. |
 
