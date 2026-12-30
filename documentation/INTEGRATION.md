@@ -2,6 +2,16 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Build USB, tombol dan port GPU Khaje 52754572086
+
+Run 52754572086 pada 30 Desember 2026 merakit revisi dfe6b3ec4f294caa821885bd4530dd44afac846b di cabang userland. Keempat job Topaz selesai dengan hasil success. Rootfs meluluskan 149 uji unit, sedangkan Qt ARM64 offscreen meluluskan sembilan hasil pengujian tanpa kegagalan. Validator libfdt input, USB, tombol dan framebuffer juga lulus pada runner kernel.
+
+Ketiga ZIP Qt, kernel dan boot cocok dengan ukuran serta SHA-256 metadata Actions. Verifikasi lokal memakai arsip sumber commit yang sama dan menerima manifes, sidik sumber, konfigurasi efektif, initramfs tunggal serta kontainer v4. Ukuran boot.img adalah 84.635.648 byte dengan SHA-256 99916c777b7b47cea82d238ff0b8dbf257a33acd56e52adb9dd6f2cfd6c4ad94. Memori kernel 85.917.696 byte berada 1.630.208 byte di bawah batas konservatif yang tetap 87.547.904 byte.
+
+Percobaan flash pertama mengonfirmasi target Topaz, slot aktif a, bootloader terbuka dan partisi boot_a 128 MiB. Pengiriman gagal pada tahap Sending karena Protocol error USB. Tahap Writing, penghapusan userdata dan reboot tidak dijalankan. Catatan kegagalan dipertahankan terpisah dari artefak. Penulisan image baru dan uji fisiknya masih menunggu pemulihan koneksi Fastboot.
+
+Perubahan runtime pada build ini mencakup validasi binding USB dan tombol, tuning PHY serta diagnosis penolakan binding. Port GPU dan RPM sudah diuji pada lingkup kompilasi terpisah. Profil RAM tetap memakai renderer CPU. Eksekusi GPU, kelancaran 60 Hz dan fungsi periferal belum dapat dinyatakan berhasil dari build CI.
+
 ## Uji fisik build 52742104726
 
 Run 30 Desember 2026 pada revisi 72c79ebe6b7d1ce4ca1407dd14120f67e376bc7c menyelesaikan empat job Topaz dan workflow validasi dengan hasil success. Ketiga ZIP Qt, kernel dan boot cocok dengan metadata Actions. Verifikasi lokal menggunakan arsip sumber revisi tersebut, mencakup manifes, checksum, konfigurasi efektif dan kontainer boot. SHA-256 boot.img adalah df2a8d5d9250b55c7cc5372107ad7a8581143777aee3fd72f4def1ea5c1bba68, dengan ukuran 84.635.648 byte.
