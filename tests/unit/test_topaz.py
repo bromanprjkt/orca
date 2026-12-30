@@ -17,6 +17,18 @@ import topaz_unit
 
 
 class TopazTest(unittest.TestCase):
+    def test_input_adapter_precedes_shared_gpio_scan_and_removes_old_aliases(self):
+        source = kernel.TOPAZ_INPUT[0].read_text()
+        self.assertIn("core_initcall_sync(topaz_input_init);", source)
+        self.assertNotIn("postcore_initcall", source)
+        for name in ("irq", "reset", "avdd"):
+            self.assertIn(f'topaz_input_remove(touch, "focaltech,{name}-gpio");', source)
+            self.assertIn(f'topaz_input_set(touch, "{name}-gpios", pins, sizeof(pins));', source)
+        self.assertIn('topaz_input_set(alternate, "status", "disabled", sizeof("disabled"));', source)
+        validator = kernel.TOPAZ_INPUT[1].read_text()
+        self.assertIn('fdt_node_check_compatible(fdt, node, "goodix,gt9896")', validator)
+        self.assertIn('topaz_fdt_u32(fdt, node, "reg", 0x5d)', validator)
+
     def test_fts_decoding(self):
         with tempfile.TemporaryDirectory() as temp:
             binary = Path(temp) / "touch"
@@ -57,7 +69,7 @@ class TopazTest(unittest.TestCase):
         for name in ("xiaomi", "codelinaro", "zepharo", "google", "tnf_dts", "dts"):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
-            source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts", "boot_display", "topaz_input") else "xiaomi"
+            source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts", "boot_display", "topaz_input", "topaz_usb") else "xiaomi"
             self.assertIn(pins[source]["commit"], kernel.SPEC[name]["reference"])
 
     def test_fingerprint_irq_never_enables_biometric_access(self):
@@ -78,7 +90,7 @@ class TopazTest(unittest.TestCase):
         clocks, header = (file.read_text() for file in kernel.CLOCKS)
         clock_definitions = header.split("/* GCC block reset", 1)[0]
         ids = dict(re.findall(r"^#define (\w+)\s+(\d+)$", clock_definitions, re.M))
-        self.assertEqual(len(ids), 37)
+        self.assertEqual(len(ids), 46)
         self.assertEqual(len(ids), len(set(ids.values())))
         for idx in range(6):
             gate = f"GCC_QUPV3_WRAP0_S{idx}_CLK"
@@ -123,7 +135,12 @@ class TopazTest(unittest.TestCase):
         self.assertEqual(ids, {"GPLL0", "GPLL0_OUT_EVEN", "GPLL6", "GPLL6_OUT_EVEN",
                               "GCC_QUPV3_WRAP_0_M_AHB_CLK", "GCC_QUPV3_WRAP_0_S_AHB_CLK",
                               "GCC_QUPV3_WRAP0_CORE_CLK", "GCC_QUPV3_WRAP0_CORE_2X_CLK",
-                              "GCC_QUPV3_WRAP0_S2_CLK", "GCC_QUPV3_WRAP0_S2_CLK_SRC"})
+                              "GCC_QUPV3_WRAP0_S2_CLK", "GCC_QUPV3_WRAP0_S2_CLK_SRC",
+                              "GCC_CFG_NOC_USB3_PRIM_AXI_CLK", "GCC_SYS_NOC_USB3_PRIM_AXI_CLK",
+                              "GCC_USB30_PRIM_MASTER_CLK", "GCC_USB30_PRIM_MASTER_CLK_SRC",
+                              "GCC_USB30_PRIM_MOCK_UTMI_CLK", "GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC",
+                              "GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC",
+                              "GCC_USB30_PRIM_SLEEP_CLK", "GCC_USB3_PRIM_CLKREF_CLK"})
         descriptor = source.split("gcc_khaje_ram_desc = {", 1)[1].split("};", 1)[0]
         self.assertIn(".clks = gcc_khaje_ram_clocks", descriptor)
         self.assertIn(".driver_data = &gcc_khaje_ram_data", descriptor)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2022, Qualcomm Innovation Center, Inc. All rights reserved.
- * QUPv3 and UFS subsets adapted from MiCode topaz-t-oss gcc-khaje.c.
+ * QUPv3, USB and UFS subsets adapted from MiCode topaz-t-oss gcc-khaje.c.
  * The RAM input adapter uses XO and holds the QUP wrapper's core gates.
  * Other consumers require verified RPM and voltage votes.
  */
@@ -18,6 +18,7 @@
 #include "clk-branch.h"
 #include "clk-rcg.h"
 #include "clk-regmap.h"
+#include "clk-regmap-divider.h"
 #include "clk-regmap-mux.h"
 #include "common.h"
 #include "gdsc.h"
@@ -200,6 +201,89 @@ static const struct clk_parent_data ufs_parents[] = {
 	{ .hw = &gpll0.clkr.hw },
 	{ .hw = &gpll0_out_even.clkr.hw },
 };
+
+/* USB rates and PHY power are inherited from ABL. No PLL or RPM votes. */
+static const struct freq_tbl usb_master_rates[] = {
+	F(66666667, P_GPLL0_OUT_EVEN, 4.5, 0, 0),
+	F(133333333, P_GPLL0_OUT_MAIN, 4.5, 0, 0),
+	F(200000000, P_GPLL0_OUT_MAIN, 3, 0, 0),
+	F(240000000, P_GPLL0_OUT_MAIN, 2.5, 0, 0),
+	{ }
+};
+
+static struct clk_rcg2 gcc_usb30_prim_master_clk_src = {
+	.cmd_rcgr = 0x1a01c,
+	.mnd_width = 8,
+	.hid_width = 5,
+	.parent_map = ufs_map,
+	.freq_tbl = usb_master_rates,
+	.clkr.hw.init = &(const struct clk_init_data){
+		.name = "gcc_usb30_prim_master_clk_src",
+		.parent_data = ufs_parents,
+		.num_parents = ARRAY_SIZE(ufs_parents),
+		.ops = &clk_rcg2_ops,
+	},
+};
+
+static const struct freq_tbl usb_utmi_rates[] = {
+	F(19200000, P_BI_TCXO, 1, 0, 0),
+	{ }
+};
+
+static struct clk_rcg2 gcc_usb30_prim_mock_utmi_clk_src = {
+	.cmd_rcgr = 0x1a034,
+	.hid_width = 5,
+	.parent_map = ufs_map,
+	.freq_tbl = usb_utmi_rates,
+	.clkr.hw.init = &(const struct clk_init_data){
+		.name = "gcc_usb30_prim_mock_utmi_clk_src",
+		.parent_data = ufs_parents,
+		.num_parents = ARRAY_SIZE(ufs_parents),
+		.ops = &clk_rcg2_ops,
+	},
+};
+
+static struct clk_regmap_div gcc_usb30_prim_mock_utmi_postdiv_clk_src = {
+	.reg = 0x1a04c,
+	.width = 4,
+	.clkr.hw.init = &(const struct clk_init_data){
+		.name = "gcc_usb30_prim_mock_utmi_postdiv_clk_src",
+		.parent_hws = (const struct clk_hw *[]){
+			&gcc_usb30_prim_mock_utmi_clk_src.clkr.hw,
+		},
+		.num_parents = 1,
+		.ops = &clk_regmap_div_ro_ops,
+	},
+};
+
+#define USB_BRANCH(id, reg, hwcg, parent) \
+static struct clk_branch id = { \
+	.halt_reg = (reg), \
+	.halt_check = BRANCH_HALT, \
+	.hwcg_reg = (hwcg) ? (reg) : 0, \
+	.hwcg_bit = (hwcg) ? 1 : 0, \
+	.clkr = { \
+		.enable_reg = (reg), \
+		.enable_mask = BIT(0), \
+		.hw.init = &(const struct clk_init_data){ \
+			.name = #id, \
+			.parent_hws = (const struct clk_hw *[]){ (parent) }, \
+			.num_parents = !!(parent), \
+			.ops = &clk_branch2_ops, \
+		}, \
+	}, \
+}
+
+USB_BRANCH(gcc_cfg_noc_usb3_prim_axi_clk, 0x1a084, true,
+	   &gcc_usb30_prim_master_clk_src.clkr.hw);
+USB_BRANCH(gcc_sys_noc_usb3_prim_axi_clk, 0x1a080, true,
+	   &gcc_usb30_prim_master_clk_src.clkr.hw);
+USB_BRANCH(gcc_usb30_prim_master_clk, 0x1a010, false,
+	   &gcc_usb30_prim_master_clk_src.clkr.hw);
+USB_BRANCH(gcc_usb30_prim_mock_utmi_clk, 0x1a018, false,
+	   &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr.hw);
+USB_BRANCH(gcc_usb30_prim_sleep_clk, 0x1a014, false, NULL);
+USB_BRANCH(gcc_usb3_prim_clkref_clk, 0x9f000, false, NULL);
 
 static const struct freq_tbl ftbl_gcc_ufs_phy_axi_clk_src[] = {
 	F(25000000, P_GPLL0_OUT_EVEN, 12, 0, 0),
@@ -538,6 +622,15 @@ static const struct clk_rcg_dfs_data qup_dfs[] = {
 };
 
 static struct clk_regmap *gcc_khaje_clocks[] = {
+	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
+	[GCC_SYS_NOC_USB3_PRIM_AXI_CLK] = &gcc_sys_noc_usb3_prim_axi_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK] = &gcc_usb30_prim_master_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK_SRC] = &gcc_usb30_prim_master_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK] = &gcc_usb30_prim_mock_utmi_clk.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC] = &gcc_usb30_prim_mock_utmi_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC] = &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr,
+	[GCC_USB30_PRIM_SLEEP_CLK] = &gcc_usb30_prim_sleep_clk.clkr,
+	[GCC_USB3_PRIM_CLKREF_CLK] = &gcc_usb3_prim_clkref_clk.clkr,
 	[GPLL0] = &gpll0.clkr,
 	[GPLL0_OUT_EVEN] = &gpll0_out_even.clkr,
 	[GPLL6] = &gpll6.clkr,
@@ -581,7 +674,7 @@ static const struct regmap_config gcc_khaje_regmap_config = {
 	.reg_bits = 32,
 	.reg_stride = 4,
 	.val_bits = 32,
-	.max_register = 0x8c000,
+	.max_register = 0x9f000,
 	.fast_io = true,
 };
 
@@ -601,8 +694,17 @@ static const struct qcom_cc_desc gcc_khaje_desc = {
 	.driver_data = &gcc_khaje_data,
 };
 
-/* The RAM touch session has no storage consumers or UFS power sequencing. */
+/* The RAM session has no storage consumers or UFS power sequencing. */
 static struct clk_regmap *gcc_khaje_ram_clocks[] = {
+	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
+	[GCC_SYS_NOC_USB3_PRIM_AXI_CLK] = &gcc_sys_noc_usb3_prim_axi_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK] = &gcc_usb30_prim_master_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK_SRC] = &gcc_usb30_prim_master_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK] = &gcc_usb30_prim_mock_utmi_clk.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC] = &gcc_usb30_prim_mock_utmi_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC] = &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr,
+	[GCC_USB30_PRIM_SLEEP_CLK] = &gcc_usb30_prim_sleep_clk.clkr,
+	[GCC_USB3_PRIM_CLKREF_CLK] = &gcc_usb3_prim_clkref_clk.clkr,
 	[GPLL0] = &gpll0.clkr,
 	[GPLL0_OUT_EVEN] = &gpll0_out_even.clkr,
 	[GPLL6] = &gpll6.clkr,
@@ -680,5 +782,5 @@ static struct platform_driver gcc_khaje_driver = {
 };
 builtin_platform_driver(gcc_khaje_driver);
 
-MODULE_DESCRIPTION("Qualcomm Khaje QUPv3 and UFS clocks");
+MODULE_DESCRIPTION("Qualcomm Khaje QUPv3, USB and UFS clocks");
 MODULE_LICENSE("GPL");

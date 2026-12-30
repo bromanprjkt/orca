@@ -91,6 +91,22 @@ class TopazUserlandTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 session.check_config(self.config)
 
+    def test_usb_debug_profile_keeps_host_and_storage_disabled(self):
+        values = kernel.parse_config(self.options)
+        for name in ("QCOM_TOPAZ_USB", "USB_GADGET", "USB_DWC3", "USB_DWC3_GADGET",
+                     "USB_DWC3_QCOM", "USB_G_SERIAL", "U_SERIAL_CONSOLE", "DEBUG_FS"):
+            self.assertEqual(values[name], "y")
+            self.config.write_text(self.options + f"CONFIG_{name}=n\n")
+            with self.assertRaises(ValueError):
+                session.check_config(self.config)
+        self.assertIn("console=ttyGS0", values["CMDLINE"])
+        self.assertEqual(values["USB"], "n")
+        self.assertEqual(values["BLOCK"], "n")
+        self.assertEqual(values["SUSPEND"], "n")
+        self.assertEqual({name for name, value in values.items()
+                          if name.startswith("PINCTRL_") and value == "y"},
+                         {"PINCTRL_MSM", "PINCTRL_KHAJE"})
+
     def archive(self, client=None):
         base = io.BytesIO()
         with tarfile.open(fileobj=base, mode="w") as tar:
@@ -170,7 +186,11 @@ class TopazUserlandTests(unittest.TestCase):
         self.assertNotIn(b"/preview/", raw)
         self.assertFalse(any(n.startswith("opt/orca") for n in entries))
         self.assertEqual(entries["sbin/orca-session"][3], session.SESSION.read_bytes())
+        self.assertEqual(entries["sbin/orca-usb-log"][:2], (stat.S_IFREG | 0o700, 0))
+        self.assertEqual(entries["sbin/orca-usb-log"][3], session.USB_LOG.read_bytes())
+        self.assertIn(session.USB_LOG, session.SOURCES)
         subprocess.run(["sh", "-n", session.SESSION], check=True)
+        subprocess.run(["sh", "-n", session.USB_LOG], check=True)
         self.assertNotEqual(subprocess.run(["sh", session.SESSION]).returncode, 0)
 
     def test_graphical_overlay_modes_and_links(self):

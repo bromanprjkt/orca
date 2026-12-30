@@ -8,9 +8,9 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
 | [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 63 objek ARM64 dan satu DTB uji. |
-| [topaz-userland](../build/kernel/topaz-userland.config) | `IN_PROGRESS` | `COMPILED` | [Image ARM64 dengan initramfs konsol](INTEGRATION.md#kernel-konsol-topaz-29-desember-2026). |
+| [topaz-userland](../build/kernel/topaz-userland.config) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tampil. TLMM, GCC, QUP dan SE2 terikat pada run 52574261880. Probe FTS gagal memperoleh GPIO IRQ. |
 | [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 59 objek ARM64 dan satu DTB uji. |
-| Boot Redmi | `BLOCKED` | `NOT_TESTED` | Peta RAM, urutan daya, integrasi bootloader dan pemulihan masih memerlukan bukti. |
+| Boot Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai melalui slot aktif `a`. Pemulihan, periferal dan pengelolaan daya masih memerlukan bukti. |
 
 Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/validation/kernel_objects.py) memeriksa Kconfig, versi rilis, target, format ELF atau bitcode AArch64, simbol dan SHA-256. Sebagian objek merupakan bagian dari driver gabungan. [Konfigurasi Khaje](../build/kernel/khaje.config) menampung opsi yang dipakai kedua varian. [Workflow kernel](../.github/workflows/build-kernel.yml) dapat membuat Image ARM64 mentah untuk masing-masing varian. Kompilasi Image penuh baru mencakup profil `topaz-userland`. Riwayat sebelum pemisahan profil tercatat di [hasil integrasi](INTEGRATION.md).
 
@@ -20,9 +20,9 @@ Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/v
 
 [Patch TLMM](../build/kernel/khaje.patch) menyesuaikan tabel pinctrl Khaje berlisensi GPL-2.0-only dari Xiaomi ke API pinctrl MSM. Tabel mendeskripsikan 114 GPIO dengan jalur 14 sampai 17 dicadangkan. Pemetaan MPM tetap tersedia. Dukungan register wake per bank belum tersedia.
 
-[Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 37 ID untuk PLL, enam serial engine QUPv3, bus dan UFS. Tabel QUP mencakup frekuensi hingga 75 MHz. GCC juga menyediakan reset dan power domain UFS. Verifikasi DFS firmware, clock display, GPU, USB serta permintaan tegangan CX/MX masih terbuka.
+[Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 46 ID untuk PLL, enam serial engine QUPv3, bus, USB dan UFS. Tabel QUP mencakup frekuensi hingga 75 MHz. GCC juga menyediakan reset dan power domain UFS. Verifikasi DFS firmware, clock display, GPU, USB serta permintaan tegangan CX/MX masih terbuka.
 
-Profil RAM memakai deskriptor terpisah berisi parent PLL, clock wrapper dan SE2. Deskriptor ini tidak mendaftarkan clock, reset atau domain UFS. Pemilihannya memerlukan properti yang dipasang adaptor setelah validasi DT Topaz. Runtime PM aktif untuk callback clock dan IRQ GENI, sedangkan suspend tetap nonaktif. Pada image sebelumnya, `PM=n` membuat pendaftaran domain UFS berhenti di stub `pm_genpd_init()` sebelum penyedia clock tersedia.
+Profil RAM memakai deskriptor terpisah berisi parent PLL, clock wrapper QUP, SE2 dan USB2. Deskriptor ini tidak mendaftarkan clock, reset atau domain UFS. Pemilihannya memerlukan properti yang dipasang adaptor setelah validasi DT Topaz. Runtime PM aktif untuk callback clock dan IRQ GENI, sedangkan suspend tetap nonaktif. Pada image sebelumnya, `PM=n` membuat pendaftaran domain UFS berhenti di stub `pm_genpd_init()` sebelum penyedia clock tersedia.
 
 ### Penyimpanan UFS dan regulator
 
@@ -82,11 +82,19 @@ Ikatan `fts_ts` dan rentang mentah 10800 × 24000 mendukung kandidat M7 0a. [Pil
 
 Binding `xiaomi,topaz-fts` kini memerlukan GPIO IRQ, AVDD dan reset serta firmware aplikasi yang sudah tersimpan pada controller. Driver mengatur IRQ sebagai input, menahan reset aktif-rendah, menyalakan AVDD, melepas reset dan menunggu register ID aplikasi. Hanya pasangan ID `5452` dan `5652` dari sumber FocalTech yang dikunci diterima. Driver tidak mengunggah firmware. Atribut sysfs `stats` memuat jumlah IRQ, laporan sah dan kesalahan tanpa koordinat sentuhan. Perubahan belum membuktikan fungsi fisik.
 
-[Adaptor input](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-input.c) hanya dipilih oleh profil RAM Topaz. Ia memeriksa board, reservasi splash, MMIO, alamat I²C, rentang koordinat, IRQ dan ketiga GPIO pada DTB firmware sebelum membuat changeset OF. Perubahan dilakukan sebelum enumerasi perangkat platform. DTB uji tetap nonaktif dan tidak menggantikan DTB firmware.
+[Adaptor input](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-input.c) hanya dipilih oleh profil RAM Topaz. Ia memeriksa board, reservasi splash, MMIO, alamat I²C, rentang koordinat, IRQ dan ketiga GPIO pada DTB firmware sebelum membuat changeset OF. Perubahan dilakukan pada `core_initcall_sync`, sebelum pemindaian GPIO bersama dan enumerasi perangkat platform. Alias GPIO FocalTech dihapus setelah validasi, kemudian diganti dengan binding standar. Node alternatif Goodix `0x5d` hanya dinonaktifkan bila identitas dan ketiga GPIO-nya cocok dengan referensi. Node saudara aktif yang tidak dikenal menggagalkan adaptasi. DTB uji tetap nonaktif dan tidak menggantikan DTB firmware.
 
 Adaptor menerjemahkan binding SE2 menjadi pengendali GENI FIFO tanpa DMA pada XO 19,2 MHz. Clock GCC memakai sumber XO yang sudah dideklarasikan board. Rujukan RPM tegangan, interconnect dan IOMMU downstream untuk jalur tersebut dilepas. TLMM memakai interupsi aktif melalui GIC SPI 227, sehingga suspend dinonaktifkan sampai port MPM tersedia. Rujukan panel downstream pada FTS dilepas karena sesi memakai framebuffer ABL yang sudah aktif. Perubahan tidak menulis regulator PMIC, firmware atau media penyimpanan.
 
 Pengujian libfdt memakai fixture sintetis untuk menerima wiring yang sesuai dan menolak properti hilang, GPIO, IRQ, clock, SoC, board serta node nonaktif yang berbeda. Uji ini memeriksa validator. IC, polaritas IRQ, evdev, koordinat tepi, multitouch dan waktu respons tetap memerlukan pengujian fisik. Jika input tidak terikat, sesi mencatat driver TLMM, GCC, wrapper QUP dan SE2 serta menampilkan diagnosis di Beranda.
+
+## Diagnostik USB
+
+[Adaptor USB](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-usb.c) menyiapkan DWC3 untuk peripheral USB2 pada profil RAM. Validator memeriksa board Topaz, reservasi splash, resource wrapper dan core, lima clock GCC, IRQ GIC serta referensi PHY HS Synopsys. QSCRATCH memakai jendela `0x04ef8800` sepanjang `0x400` di dalam resource wrapper yang tervalidasi. PHY, reset dan tegangan yang ditinggalkan ABL dipertahankan. Peran host, suspend, DMA melalui binding IOMMU downstream dan perubahan regulator tidak diaktifkan. Keadaan PHY serta jalur DMA firmware masih memerlukan pengujian perangkat.
+
+Driver upstream `g_serial` menyediakan CDC ACM dan konsol kernel `ttyGS0`. Log boot dan snapshot perangkat dikirim melalui [skrip satu kali](../system/userland/usb-log.sh) di latar belakang. Boot tidak menunggu komputer. Tidak ada getty, login atau eksekusi perintah yang diterima dari port ini. Ini merupakan jalur diagnostik untuk image pengembangan. ADB belum disediakan.
+
+[Perekam host](../scripts/validation/topaz_usb_log.py) membuka terminal untuk pembacaan saja, membatasi waktu dan jumlah byte, menolak penimpaan berkas serta menyamarkan pengenal dan rahasia yang dikenali sebelum menyimpan log. Antarmuka target belum terverifikasi secara fisik. Pengujian pseudo-terminal hanya membuktikan perilaku alat host.
 
 ## Pembandingan referensi
 

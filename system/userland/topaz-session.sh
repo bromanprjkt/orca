@@ -12,6 +12,8 @@ mkdir -m 755 /run/orca
 log() {
     printf 'ORCA %s\n' "$1"
     printf '%s\n' "$1" >>/run/orca/boot.log
+    # ttyGS0 receives kernel-console messages in the diagnostic RAM profile.
+    if [ -c /dev/kmsg ]; then printf '<6>ORCA session %s\n' "$1" >/dev/kmsg || :; fi
 }
 log "$(cat /etc/orca-release) | $(uname -r) | OpenRC default"
 stage='Topaz device tree'
@@ -42,6 +44,7 @@ zcat /proc/config.gz | grep -qx '# CONFIG_BLOCK is not set'
 log 'Topaz | RAM'
 if [ ! -x /opt/orca/bin/orca-shell ]; then
     log 'Console session ready'
+    /bin/sh /sbin/orca-usb-log &
     trap - EXIT
     exit 0
 fi
@@ -113,6 +116,7 @@ if [ -f /run/orca/input-status ]; then
         tail -n 2 | cut -c1-128 >>/run/orca/input-status || :
 fi
 stage='Qt Quick'
+/bin/sh /sbin/orca-usb-log &
 chmod 600 /dev/tty1 /dev/fb0
 chown nobody /dev/tty1 /dev/fb0
 mkdir -m 700 /run/orca/session /run/orca/session/Berkas

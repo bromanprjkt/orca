@@ -35,11 +35,13 @@ FINGERPRINT_IRQ = [DEVICE / "drivers/misc/topaz-fingerprint-irq.c"]
 TOUCH = [DEVICE / "drivers/input/touchscreen" / name for name in ("topaz-fts.c", "topaz-fts-report.h")]
 BOOTFB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-bootfb.c", "topaz-bootfb-fdt.h")]
 TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-input.c", "topaz-input-fdt.h")]
+TOPAZ_USB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-usb.c", "topaz-usb-fdt.h")]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
          "ufs_phy": (UFS_PHY, "ufs-khaje.patch"), "rpm": ((), "rpm-khaje.patch"),
          "fingerprint_irq": (FINGERPRINT_IRQ, "fingerprint.patch"), "topaz_fts": (TOUCH, "topaz-fts.patch"),
          "boot_display": (BOOTFB, "topaz-bootfb.patch"),
-         "topaz_input": (TOPAZ_INPUT, "topaz-input.patch")}
+         "topaz_input": (TOPAZ_INPUT, "topaz-input.patch"),
+         "topaz_usb": (TOPAZ_USB, "topaz-usb.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
            PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch",

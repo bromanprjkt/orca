@@ -21,6 +21,7 @@ import userland
 
 CONFIG = ROOT / "build/kernel/topaz-userland.config"
 SESSION = ROOT / "system/userland/topaz-session.sh"
+USB_LOG = ROOT / "system/userland/usb-log.sh"
 ARCHIVE = "orca-topaz.cpio.xz"
 XZ_LOCK = ROOT / "build/toolchain/xz.json"
 XZ_OPTIONS = ("--threads=1", "--check=crc32", "--arm64",
@@ -29,7 +30,7 @@ RAW_LIMIT = 512 * 1024 ** 2
 RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
            "imageformats/libqsvg.so", "iconengines/libqsvgicon.so")
-SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, *rootfs.SOURCES, kernel.KERNEL / "linux.json",
+SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, USB_LOG, *rootfs.SOURCES, kernel.KERNEL / "linux.json",
            XZ_LOCK, Path(kernel.__file__), ROOT / "scripts/validation/kernel_config.py"]
 
 
@@ -155,6 +156,7 @@ def write_archive(tar, output, build_id, client=None):
     add("etc/orca-release", stat.S_IFREG | 0o644, (build_id + "\n").encode())
     add("etc/orca-topaz", stat.S_IFREG | 0o644, (RELEASE + "\n").encode())
     add("sbin/orca-session", stat.S_IFREG | 0o700, SESSION.read_bytes())
+    add("sbin/orca-usb-log", stat.S_IFREG | 0o700, USB_LOG.read_bytes())
     if client:
         for path in [client, *sorted(client.rglob("*"))]:
             name = path.relative_to(client).as_posix()

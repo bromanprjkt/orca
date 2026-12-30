@@ -233,5 +233,15 @@
       "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
       "display/display/touchscreen_m7.dtsi": "b2231c4827952e92807367b29f7cde6bacd512a77e9f39103cecdd46671a4557"
     }
+  },
+  "topaz_usb": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje.dtsi",
+    "license": "GPL-2.0-only",
+    "clock_reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "phy_mode": "ABL firmware handoff, USB2 peripheral only, no voltage or reset writes",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "69bb68e6cca5459e6e0fa5dd087cbdb269e74fcee2824da760a33db4f9aae7bb",
+      "drivers/firmware/qcom/Makefile": "9e4bb2ee2a2d60568e1447eb986a949664af54933d233858d416a55c181fb88b"
+    }
   }
 }

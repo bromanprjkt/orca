@@ -27,6 +27,23 @@ Perbaikan berikutnya mengaktifkan runtime PM dan mempertahankan `SUSPEND=n`. Des
 
 Validasi lokal perbaikan ini meluluskan 99 uji unit dan enam hasil Qt native offscreen, termasuk diagnosis lima baris. LLVM 23.1.7 mengompilasi tujuh objek ARM64 untuk GCC, common clock, GDSC, wrapper GENI, I²C, runtime PM dan adaptor input dengan konfigurasi baru. Pemeriksa konfigurasi menolak konfigurasi image lama karena `PM=n`. Patch diterapkan ulang tanpa fuzz dan checksum Kconfig diperbarui. Pemeriksaan shell, actionlint, tautan dokumen dan diff lulus. Checkpatch mencatat nol kesalahan dan peringatan, dengan tiga catatan informasional pada macro yang hanya dipanggil menggunakan konstanta. Build Image lengkap dan uji fisik perbaikan runtime PM belum selesai pada tahap ini.
 
+### Runtime PM dan probe GPIO FTS
+
+Run `52574261880`, revisi `d9aac6bf7648764427f054a0e171823c6a13eafa`, menyelesaikan keempat job Topaz dengan hasil `success`. Paket Qt lulus uji ARM64 offscreen. Verifikasi lokal menerima checksum ZIP dan seluruh artefak, manifes, arsip tertanam, decoder XZ Linux native dan parser AOSP. Kontainer v4 berukuran 85.692.416 byte dengan SHA-256 `79be1da2629da4920211162bb2ddae2fbd34d3f42de0e2062835d699ba5ec013`. Memori kernel 87.097.344 byte menyisakan 450.560 byte terhadap batas konservatif yang tetap 87.547.904 byte.
+
+Pengiriman otomatis gagal pada tahap `Sending` akibat error USB. Percobaan manual berikutnya mencapai Beranda setelah Fastboot dimasuki ulang. Log sukses operasi manual dan penghapusan userdata belum diarsipkan. Diagnosis layar mengonfirmasi `TLMM khaje-pinctrl`, `GCC gcc-khaje`, `QUP geni_se_qup` dan `I2C SE2 geni_i2c`. Transkripsi pesan kernel menunjukkan kegagalan berikut.
+
+```text
+[0.569385] topaz-fts 1-0038: error -ENOENT: IRQ GPIO unavailable
+[0.569442] topaz-fts 1-0038: probe with driver topaz-fts failed with error -2
+```
+
+Status uji sentuhan tetap **GAGAL** dengan verifikasi `PHYSICAL_DEVICE_TESTED`. Pengujian ini membuktikan kemajuan probe sampai client FTS, tetapi belum membaca identitas controller atau laporan input.
+
+Audit sumber Linux yang dikunci menemukan pemindaian GPIO bersama pada `postcore_initcall`. DT referensi memuat node FTS dan Goodix aktif pada GPIO 80, 86 dan 36. Adaptor sebelumnya mengubah nama consumer pada `postcore_initcall_sync`, setelah hasil pemindaian disimpan. Jalur proxy GPIO mengembalikan `-ENOENT` bila nama consumer baru tidak tercatat. Perbaikan memindahkan adaptasi ke `core_initcall_sync`, menghapus alias GPIO lama dan menonaktifkan alternatif Goodix setelah validasi wiring.
+
+Implementasi berikutnya juga menambahkan CDC ACM untuk konsol kernel dan snapshot log, tanpa shell USB. Pengujian lokal meluluskan 106 uji unit. Validator libfdt mencakup GPIO alternatif dan resource USB, lalu menerima DT referensi setelah simulasi pemilihan board ABL. Sebelas objek ARM64 terkompilasi, meliputi GCC, adaptor input dan USB, core DWC3, gadget, ep0, debugfs, wrapper Qualcomm, u_serial, ACM dan serial gadget. Fungsi fisik perbaikan GPIO serta USB berstatus `NOT_TESTED`. Build Image lengkap berikutnya masih diperlukan.
+
 ## Beranda fisik Topaz, 29 Desember 2026
 
 Uji manual pukul 22:54 WIB mencapai Beranda ORCA tanpa pesan kesalahan yang terlihat. Status layar dan boot sesi Qt adalah `PHYSICAL_DEVICE_TESTED` dengan bukti observasi layar. Foto, log kernel dan hasil evdev belum diarsipkan. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.

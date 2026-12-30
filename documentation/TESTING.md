@@ -44,6 +44,20 @@ python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 
 [Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta delapan tangkapan layar. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut. Kode keluar yang teramati pada kedua paket adalah 255.
 
+## Log USB sesi RAM Topaz
+
+Profil pengembangan menyediakan CDC ACM untuk konsol kernel dan snapshot boot. Sebelum uji fisik, pemeriksaan host memakai pseudo-terminal dan fixture sysfs. Pemeriksaan tersebut tidak membuktikan enumerasi USB di ponsel.
+
+Jalankan perekam sebelum perangkat memulai image diagnostik. Pilih nama berkas keluaran baru. Perintah ini tidak mengirim instruksi ke perangkat, mengubah slot atau menghapus data.
+
+```sh
+python3 -B scripts/validation/topaz_usb_log.py --wait 180 --seconds 60 --output out/topaz-usb-test.log
+```
+
+Perekam memilih satu terminal CDC ACM dengan ID pengembangan `0525:a4a7` milik `g_serial`. Gunakan `--device /dev/ttyACM0` bila terdapat lebih dari satu kandidat. Batas data 8 MiB dan durasi maksimal satu jam. Berkas dibuat dengan mode `0600` tanpa menimpa hasil sebelumnya. Baris disaring untuk escape terminal, MAC serta nilai serial, IMEI, token dan password yang dikenali. Tinjau hasil penyaringan sebelum menerbitkan log.
+
+Keberhasilan memerlukan enumerasi USB fisik, penanda `ORCA_USB_LOG_BEGIN` atau pesan kernel ORCA, lalu keluaran tanpa error transfer. `ORCA_KERNEL_LOG_BEGIN` dan `ORCA_KERNEL_LOG_END` menandai snapshot dmesg. Keberhasilan capture tidak membuktikan driver lain berfungsi. Untuk sentuhan, cocokkan probe FTS, kenaikan penghitung IRQ dan laporan sah, gestur, koordinat tepi serta multitouch pada layar.
+
 ## Identitas perangkat
 
 Pemeriksaan ini opsional untuk pengembangan di QEMU. Gunakan hanya pada satu perangkat USB yang sudah mengizinkan ADB dan memiliki persetujuan pemeriksaan. [Pemeriksa Topaz](../scripts/validation/topaz_unit.py) membaca properti terpilih, fitur NFC, ikatan driver dan konfigurasi yang tersedia dengan `adb -d`.

@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 29 Desember 2026. Uji manual pada Topaz mencapai Beranda. Touchscreen belum merespons. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Build diagnosis konsol terbaru](INTEGRATION.md#kernel-diagnosis-topaz-29-desember-2026) juga lulus pemeriksaan paket boot setelah transfer. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 30 Desember 2026. Uji manual pada Topaz mencapai Beranda dan mengonfirmasi ikatan TLMM, GCC, QUP serta I²C SE2. Touchscreen berhenti pada pengambilan GPIO IRQ. Perbaikan pemindaian GPIO dan diagnostik CDC ACM sedang diuji. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#runtime-pm-dan-probe-gpio-fts) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|

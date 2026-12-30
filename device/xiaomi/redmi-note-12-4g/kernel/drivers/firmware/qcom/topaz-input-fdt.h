@@ -12,6 +12,7 @@ enum topaz_input_node {
 
 struct topaz_input_fdt {
 	int node[TOPAZ_INPUT_NODES];
+	int alternate;
 	unsigned int gpio, gcc, xo, sleep;
 };
 
@@ -83,6 +84,7 @@ static inline int topaz_input_fdt_check(const void *fdt, struct topaz_input_fdt 
 	unsigned int clocks[4];
 	int *n = out->node, node = -1, found = -1, i;
 
+	out->alternate = -1;
 	if (!topaz_bootfb_fdt(fdt))
 		return 0;
 	n[TOPAZ_TLMM] = topaz_input_find(fdt, "qcom,khaje-pinctrl", 0x400000, 0xc00000);
@@ -114,6 +116,9 @@ static inline int topaz_input_fdt_check(const void *fdt, struct topaz_input_fdt 
 	out->sleep = fdt_get_phandle(fdt, n[TOPAZ_SLEEP]);
 	if (!out->gpio || !out->gcc || !out->xo || !out->sleep)
 		return 0;
+	if (!topaz_fdt_u32(fdt, n[TOPAZ_TLMM], "#gpio-cells", 2) ||
+	    !fdt_getprop(fdt, n[TOPAZ_TLMM], "gpio-controller", NULL))
+		return 0;
 	if (!topaz_input_cells(fdt, n[TOPAZ_I2C], "interrupts", irq, 3))
 		return 0;
 	irq[1] = 227;
@@ -134,6 +139,27 @@ static inline int topaz_input_fdt_check(const void *fdt, struct topaz_input_fdt 
 	    !topaz_input_cells(fdt, found, "focaltech,display-coords", coords, 4) ||
 	    !topaz_fdt_u32(fdt, found, "focaltech,max-touch-number", 10))
 		return 0;
+	/* Firmware enables both panel options. Only the observed FTS may own pins. */
+	fdt_for_each_subnode(node, fdt, n[TOPAZ_I2C]) {
+		if (node == found || !topaz_fdt_available(fdt, node))
+			continue;
+		if (out->alternate >= 0 ||
+		    fdt_node_check_compatible(fdt, node, "goodix,gt9896") ||
+		    !topaz_fdt_u32(fdt, node, "reg", 0x5d) ||
+		    !topaz_fdt_u32(fdt, node, "interrupt-parent", out->gpio) ||
+		    !topaz_input_cells(fdt, node, "goodix,avdd-gpio", pins, 3))
+			return 0;
+		pins[1] = 80;
+		pins[2] = 2;
+		if (!topaz_input_cells(fdt, node, "goodix,irq-gpio", pins, 3) ||
+		    !topaz_input_cells(fdt, node, "interrupts", pins + 1, 2))
+			return 0;
+		pins[1] = 86;
+		pins[2] = 1;
+		if (!topaz_input_cells(fdt, node, "goodix,reset-gpio", pins, 3))
+			return 0;
+		out->alternate = node;
+	}
 	clocks[0] = out->gcc;
 	clocks[1] = 96; /* GCC_QUPV3_WRAP0_S2_CLK, downstream and ORCA IDs agree. */
 	if (!topaz_input_cells(fdt, n[TOPAZ_I2C], "clocks", clocks, 2))

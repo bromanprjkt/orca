@@ -54,7 +54,7 @@ static int __init topaz_input_init(void)
 	const void *fdt = initial_boot_params;
 	struct topaz_input_fdt wiring = {};
 	struct device_node *nodes[TOPAZ_INPUT_NODES] = {};
-	struct device_node *gcc, *qup, *bus, *touch;
+	struct device_node *gcc, *qup, *bus, *touch, *alternate = NULL;
 	__be32 clocks[3], pins[3], value;
 	char path[256];
 	int i, ret = -EINVAL;
@@ -68,6 +68,13 @@ static int __init topaz_input_init(void)
 			goto put_nodes;
 		nodes[i] = of_find_node_by_path(path);
 		if (!nodes[i])
+			goto put_nodes;
+	}
+	if (wiring.alternate >= 0) {
+		if (fdt_get_path(fdt, wiring.alternate, path, sizeof(path)))
+			goto put_nodes;
+		alternate = of_find_node_by_path(path);
+		if (!alternate)
 			goto put_nodes;
 	}
 	gcc = nodes[TOPAZ_GCC];
@@ -102,6 +109,12 @@ static int __init topaz_input_init(void)
 	topaz_input_set(bus, "clock-frequency", &value, sizeof(value));
 	/* The ABL display stays active without a downstream panel driver. */
 	topaz_input_remove(touch, "panel");
+	/* Duplicate GPIO aliases and the other panel option look shared to gpiolib. */
+	topaz_input_remove(touch, "focaltech,irq-gpio");
+	topaz_input_remove(touch, "focaltech,reset-gpio");
+	topaz_input_remove(touch, "focaltech,avdd-gpio");
+	if (alternate)
+		topaz_input_set(alternate, "status", "disabled", sizeof("disabled"));
 	topaz_input_set(touch, "compatible", "xiaomi,topaz-fts",
 			sizeof("xiaomi,topaz-fts"));
 	topaz_input_set(touch, "pinctrl-names", "default\0sleep\0release",
@@ -140,9 +153,10 @@ static int __init topaz_input_init(void)
 	}
 	of_changeset_destroy(&changes);
 put_nodes:
+	of_node_put(alternate);
 	for (i = 0; i < TOPAZ_INPUT_NODES; i++)
 		of_node_put(nodes[i]);
 	return ret;
 }
-/* OF is initialized, platform devices and their supplier links do not exist yet. */
-postcore_initcall_sync(topaz_input_init);
+/* Normalize consumers before gpiolib's postcore shared-GPIO scan. */
+core_initcall_sync(topaz_input_init);
