@@ -2,13 +2,460 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Topaz userdebug pada UFS
+
+Pada 30 Desember 2026, [profil userdebug](USERDEBUG.md) memakai sumber Linux, patch dan port perangkat dari revisi `a043f16076121aa2b01f9563ec28094a80a3af32`. Versi kernel tetap `7.3.11-orca`. Perubahan mencakup rootfs ext4 mandiri, konfigurasi kernel dengan UFS bawaan, adaptasi DTB serta [perbaikan tombol dan sentuhan](#perbaikan-tombol-dan-sentuhan-setelah-pengukuran).
+
+| Lingkup lokal | Status | Bukti |
+|---|---|---|
+| Rootfs konsol dan Qt | `INTEGRATION_TESTED` | Dua image ext4 512 MiB lulus pemeriksaan superblok, `e2fsck -fn`, init, izin dan checksum. Input Alpine serta klien ARM64 Qt yang telah diuji berasal dari run 52754572086. Identitas klien dan log offscreen diperiksa ulang. |
+| Konfigurasi dan objek | `COMPILED` | Kconfig efektif dan 22 objek AArch64 lulus pemeriksaan, termasuk UFS, QMP, GPT, ext4, SMMU, PMIC, input, USB dan GCC. Cakupan ini belum mencakup penautan Image lengkap. |
+| Validasi DTB dan sentuhan | `UNIT_TESTED` | Uji libfdt dan dekoder FTS lulus dengan AddressSanitizer serta UndefinedBehaviorSanitizer. Salinan DTB referensi dengan ID board dari overlay diterima untuk PON, input dan UFS. Uji perubahan clock, suplai, SMMU atau jalur DMA menolak data yang tidak sesuai. |
+| Boot ext4 di Topaz | `NOT_TESTED` | [Binding vendor](TOPAZ.md#penyimpanan-ufs-dan-regulator) masih memerlukan adaptasi. Belum ada bukti pengikatan UFS pada DTB aktif, pemasangan root, OpenRC maupun persistensi setelah reboot. |
+
+Catatan pengujian fisik berikut berasal dari build dengan rootfs di RAM. Hasil tersebut menjadi acuan untuk perbandingan input, tampilan dan USB.
+
+## Build USB, tombol dan port GPU Khaje 52754572086
+
+Run 52754572086 pada 30 Desember 2026 merakit revisi dfe6b3ec4f294caa821885bd4530dd44afac846b. Keempat job Topaz selesai dengan hasil success. Rootfs meluluskan 149 uji unit, sedangkan Qt ARM64 offscreen meluluskan sembilan hasil pengujian tanpa kegagalan. Validator libfdt input, USB, tombol dan framebuffer juga lulus pada runner kernel.
+
+Ketiga ZIP Qt, kernel dan boot cocok dengan ukuran serta SHA-256 metadata Actions. Verifikasi lokal memakai arsip sumber commit yang sama dan menerima manifes, sidik sumber, konfigurasi efektif, initramfs tunggal serta kontainer v4. Ukuran boot.img adalah 84.635.648 byte dengan SHA-256 99916c777b7b47cea82d238ff0b8dbf257a33acd56e52adb9dd6f2cfd6c4ad94. Memori kernel 85.917.696 byte berada 1.630.208 byte di bawah batas konservatif yang tetap 87.547.904 byte.
+
+Percobaan flash pertama mengonfirmasi target Topaz, slot aktif `a`, bootloader terbuka dan partisi `boot_a` 128 MiB. Pengiriman gagal pada tahap `Sending` karena kesalahan protokol USB. Percobaan otomatis tersebut berhenti sebelum `Writing`, penghapusan userdata dan reboot. Pemasangan manual berikutnya mencapai Beranda. Log operasi Fastboot manual tidak tersedia.
+
+Perubahan runtime pada build ini mencakup validasi binding USB dan tombol, tuning PHY serta diagnosis penolakan binding. Port GPU dan RPM sudah diuji pada lingkup kompilasi terpisah. Profil RAM tetap memakai renderer CPU. Eksekusi GPU, kelancaran 60 Hz dan fungsi periferal belum dapat dinyatakan berhasil dari build CI.
+
+### Diagnostik USB fisik Topaz
+
+Pada 30 Desember 2026 pukul 21.04.30 WIB, klien USBFS menyelesaikan `HELLO` pada `ORCA_DEBUG/1` dan menerima `STATUS`, `SNAPSHOT`, `KERNEL`, `FRAMES` serta `INPUT` dalam satu koneksi. Snapshot memuat kedua penanda batas, Linux `7.3.11-orca` dan OpenRC `default`. ID `topaz-9b6e5f167aeb-qt-arm64-349b9c61a077` sesuai dengan manifes initramfs run `52754572086`. Protokol tidak membaca ulang hash partisi boot.
+
+| Subsistem | Observasi pada profil RAM |
+|---|---|
+| USB | Host mendeteksi CDC ACM `0525:a4a7` pada 480 Mbit/s. Driver `dwc3-qcom-legacy`, `dwc3` dan `qcom-snps-hs-femto-v2-phy` terikat. Pembacaan ulang mendapati UDC `configured`. |
+| Tombol | Kernel mencatat `key binding rejected (PM6125 PON resources)`. Probe SPMI tertunda dan `gpio_keys` menunggu pinctrl Volume Atas. Shell menemukan nol perangkat evdev tombol. Log ini belum membedakan kegagalan pencarian node PON dari ketidakcocokan IRQ. |
+| Sentuhan | FTS `5452` terdaftar di `/dev/input/event0` dengan IRQ 16. Penghitung pertama mencatat 9.744 IRQ, 9.150 laporan sah dan 594 kesalahan. Pada pukul 21.10.39 WIB, penghitung kumulatif mencapai 14.096 IRQ, 13.250 laporan sah dan 846 kesalahan (6,0%). Log memuat `invalid touch report`. Penghitung menggabungkan kegagalan baca I²C dan dekode. |
+| Grafis | Delapan CPU online, tanpa kebijakan CPUFreq terlapor. Qt memakai linuxfb dan DRM dumb buffer pada simpledrm, 1080 × 2400, 32 bit per piksel. GPU, GPUCC dan SMMU GPU belum terikat. Node render DRM tidak terdeteksi. |
+
+Jendela 240 sampel terakhir pada pembacaan pertama menunjukkan median interval Qt 102,44 ms, P95 120,84 ms dan median render 42,03 ms. Pada pukul 21.10.39 WIB, [perintah report](TESTING.md#log-usb-topaz) menerima lima bagian lengkap. Jendela terakhir saat itu mencatat median 11,29 ms, P95 150,81 ms dan median render 0,59 ms. Beban interaksi tidak dikontrol. Kedua pengamatan menunjukkan interval panjang dan belum memenuhi sasaran 16,67 ms per frame. Statistik Qt tidak mengukur scanout panel IPS.
+
+Verifikasi `PHYSICAL_DEVICE_TESTED` mencakup pembacaan diagnostik. Koneksi USB belum stabil. Host mencatat `EPROTO` (`-71`) saat enumerasi dan transfer. Satu percobaan selama 45 detik gagal saat transfer. Dua percobaan berikutnya selama 180 dan 240 detik tidak menemukan antarmuka ORCA. Antara pukul 21.29.30 dan 21.31.59 WIB, host mendeteksi 20 koneksi CDC ACM, 20 pemutusan pada port yang sama dan 10 kesalahan `-71`. Percobaan selama 90 detik melaporkan penolakan akses USBFS sebelum antarmuka kembali hilang. Pesan target `remote wakeup not configured` belum cukup untuk menentukan penyebab koneksi terputus.
+
+### Perbaikan tombol dan sentuhan setelah pengukuran
+
+Konfigurasi build 52754572086 tidak mengaktifkan `POWER_RESET_QCOM_PON`. Profil yang diperbaiki memakai driver induk `qcom-pon` untuk mendaftarkan Power dan Volume Bawah. Validator memeriksa IRQ dan kode tombol pada binding gabungan maupun terpisah. Jika binding lama PON gagal validasi, jalur Volume Atas pada GPIO 5 tetap dapat disiapkan setelah pemeriksaan sumber daya bersama lulus. Binding native yang tidak cocok tetap ditolak.
+
+Uji dekoder FTS dengan satu jari terangkat dan satu jari aktif gagal pada versi awal. Setelah perbaikan, jumlah kontak boleh mencakup rekaman pelepasan eksplisit. Slot ganda, koordinat di luar rentang dan jumlah yang tidak konsisten tetap ditolak. Penghitung `i2c`, `format`, `count`, `slot` dan `range` memisahkan jenis kesalahan pada laporan berikutnya. Data lama tidak cukup untuk mengelompokkan 846 kesalahan. Laporan `KERNEL` mempertahankan pesan awal binding dan membatasi pengulangan pesan wakeup USB.
+
+Verifikasi `COMPILED` mencakup sembilan objek ARM64 untuk SPMI, PMIC, tombol, input dan FTS. Uji libfdt dan dekoder pada host lulus dengan pemeriksaan akses memori dan perilaku tak terdefinisi. Uji tambahan memakai salinan DTB referensi `79fd4ea58cfa540eb97d12274fae26af0fc85930123c8aa775d2bb77421d392a` dengan `qcom,board-id` dari overlay. Validator menerima jalur PON pada salinan itu. DTB aktif perangkat belum terverifikasi. Pengujian fisik revisi ini berstatus `NOT_TESTED`.
+
+## Uji fisik build 52742104726
+
+Run 30 Desember 2026 pada revisi 72c79ebe6b7d1ce4ca1407dd14120f67e376bc7c menyelesaikan empat job Topaz dan workflow validasi dengan hasil success. Ketiga ZIP Qt, kernel dan boot cocok dengan metadata Actions. Verifikasi lokal menggunakan arsip sumber revisi tersebut, mencakup manifes, checksum, konfigurasi efektif dan kontainer boot. SHA-256 boot.img adalah df2a8d5d9250b55c7cc5372107ad7a8581143777aee3fd72f4def1ea5c1bba68, dengan ukuran 84.635.648 byte.
+
+Percobaan pengiriman pertama gagal karena error protokol USB. Setelah koneksi Fastboot dipulihkan, pengiriman dan penulisan boot_a, penghapusan userdata dan permintaan reboot berhasil pada pukul 19.01.08–19.01.11 WIB. Slot tidak diganti dan partisi lain tidak ditulis. Beranda serta sentuhan dasar terkonfirmasi melalui observasi perangkat. Kelancaran gerakan dan tombol masih **GAGAL**.
+
+Foto diagnosis mengonfirmasi linuxfb dengan DRM dumb buffer, CPU online 0-7, framebuffer 1080 × 2400 dan simpledrm. Adaptasi binding USB serta tombol ditolak sebelum driver terkait dapat digunakan. UDC belum tersedia dan sesi menemukan nol perangkat evdev tombol. Driver SPMI membaca arbiter versi v5, tetapi belum mengikat jalur tombol. DRM dumb buffer sudah terpilih pada target. Pemilihan backend tersebut belum menyelesaikan kelambatan.
+
+Klien debug menunggu 180 detik tanpa menemukan antarmuka ORCA. Pengambilan status, snapshot, log kernel, statistik frame dan input tidak berhasil. Log host menunjukkan kegagalan pembacaan descriptor USB -71. Dukungan CDC ACM host juga perlu sesuai dengan kernel yang sedang berjalan. Hasil ini belum membuktikan keberhasilan driver PHY, DWC3 atau protokol pada perangkat.
+
+## Port GPU Khaje dan diagnosis binding lanjutan
+
+Katalog DRM MSM menambahkan chip ID Adreno 610v2 0x06010001 dan speedbin Khaje 0, 235 serta 216. Entri Bengal dipertahankan. Pengujian objek memeriksa katalog bersama driver DRM MSM. Port RPM menambahkan domain CX dan MX berdasarkan resource PM6125 rwcx/0 dan rwmx/0. Sumber dan hash disimpan dalam manifes kernel.
+
+Device tree kompilasi mendeskripsikan GPU, GMU wrapper, GPUCC, SMMU, speedbin baca saja dan satu OPP 320 MHz dengan vote LOW_SVS. Seluruh jalur tetap nonaktif pada DTB uji. DTB ini tidak menggantikan DTB firmware pada sesi RAM. Integrasi runtime masih memerlukan handoff RPM, vote MX untuk PLL, interconnect, validasi SMMU dan firmware ZAP yang cocok dengan perangkat. SQE dan ZAP belum dibundel. Profil RAM masih memakai renderer CPU.
+
+Sebanyak lima objek GPU dan daya lulus kompilasi ARM64, mencakup katalog A6xx, GMU, GPU, RPM power domain dan SMMU Qualcomm. DTB Topaz dan Tapas terkompilasi tanpa diagnostik dtc. Hasil ini berstatus COMPILED. Belum ada eksekusi pekerjaan GPU atau pengukuran 60 Hz pada target.
+
+Perubahan diagnosis menerima pewarisan interrupt-parent, referensi USB2 tunggal, urutan clock yang setara dan nama node yang berbeda dengan resource tetap sama. Jalur tombol menerima rute GIC langsung, SID PMIC satu sel dan urutan IRQ PON yang terbalik. Fixture positif dan negatif memeriksa setiap variasi, duplikasi serta penolakan resource yang berubah. Penolakan binding kini mencatat tahap pemeriksaan serta resource terpilih yang tidak memuat identitas unit. Driver PHY mempertahankan tuning board yang dibatasi ke empat register override byte dan memperbaiki urutan argumen mask REFCLK. Supply rail tetap pada pengaturan firmware. Pada [uji fisik](#diagnostik-usb-fisik-topaz), PHY berhasil terikat dan validasi tombol berhenti pada pemeriksaan resource PON.
+
+Transport host USBFS memakai protokol ORCA yang sama tanpa memerlukan modul CDC ACM. Klien memeriksa descriptor, konfigurasi aktif, alternate setting, pasangan endpoint dan `HELLO` sebelum mengambil diagnostik. Klien tidak mereset perangkat atau melepas driver host. [Pengujian fisik](#diagnostik-usb-fisik-topaz) mencatat keberhasilan pembacaan dan kegagalan koneksi berulang.
+
+Validasi lokal meluluskan 149 uji unit, termasuk 22 uji USBFS dan dekoder tuning PHY. Uji libfdt input, USB dan tombol lulus AddressSanitizer serta UndefinedBehaviorSanitizer. Tiga objek adaptor input, adaptor USB dan PHY juga terkompilasi ARM64. Kompilasi lokal memakai Clang 23.1.7 dan LLD 22.1.8. Toolchain CI tetap terkunci pada 18.1.3. Hasil perakitan Image dan uji perangkat tercatat pada [run 52754572086](#build-usb-tombol-dan-port-gpu-khaje-52754572086).
+
+## Perbaikan presentasi dan protokol USB ORCA, 30 Desember 2026
+
+Pengamatan build `52729709615` mengonfirmasi Beranda dan sentuhan tetap berfungsi. Gerakan layar masih tersendat menyerupai pembaruan baris yang lambat, sedangkan tombol power dan volume belum merespons. Bukti berasal dari observasi layar. Log target dan interval scanout belum tersedia. Enumerasi CDC ACM pada build tersebut gagal di host.
+
+Pemeriksaan sumber menemukan deferred I/O fbdev shmem sebesar `HZ / 20`. Revisi berikutnya memilih DRM dumb buffer pada linuxfb untuk melewati batching tersebut, mempertahankan framebuffer ABL dan menyediakan pemulihan fbdev bila startup DRM gagal. Penemuan evdev tombol diulang sampai 15 detik. Protokol debug `ORCA_DEBUG/1` dan klien host mandiri ditambahkan tanpa ketergantungan Android atau ADB. Konsol `ttyGS0` dinonaktifkan agar framing tidak tercampur keluaran kernel. Supply PHY yang tidak digunakan profil `REGULATOR=n` dilepas dari binding.
+
+Validasi lokal meluluskan 121 uji unit dan 22 hasil Qt native offscreen pada skala 3. Angka native tidak mengukur Topaz atau scanout. Build CI dan pengujian fisik revisi ini masih diperlukan. Akselerasi GPU, fungsi tombol serta 60 Hz stabil belum terverifikasi.
+
+## Build Topaz dan pemeriksaan artefak, 30 Desember 2026
+
+[Run 52729709615](https://github.com/bromanprjkt/orca/actions/runs/52729709615), revisi `978d6cfd903f7877740899f4122f41ecd3cb1b29`, menyelesaikan keempat job Topaz pada percobaan pertama dengan hasil `success`. Workflow validasi `52729709656` juga lulus. Ketiga ZIP Qt, kernel dan boot cocok dengan ukuran serta SHA-256 metadata Actions. Pemeriksa lokal menerima manifes, sidik sumber, checksum, konfigurasi, satu salinan initramfs tertanam dan kontainer boot dari revisi, run serta percobaan yang sama.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Uji unit pada CI | 109 lulus |
+| Qt ARM64 offscreen | Tujuh skenario, sembilan hasil lulus termasuk inisialisasi dan pembersihan |
+| Klien shell | `qt-arm64-abe5aafc9932`, renderer software |
+| `boot.img` | 84.639.744 byte, header v4 tanpa tanda tangan, DTB eksternal |
+| SHA-256 `boot.img` | `92802a53ce0f443c413b241be9ef29f7e3985f2fec85a58e5b01f3c20f5e4c4a` |
+| Memori kernel | 85.917.696 byte, tersisa 1.630.208 byte terhadap batas konservatif 87.547.904 byte |
+| Lingkup perubahan | Pengukuran frame dan CPU, pemilihan inti, tombol PMIC, penguncian layar dan PHY USB |
+
+Pemeriksaan Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pengiriman pertama gagal pada tahap `Sending` dengan `reap_urb(1)` dan `Protocol error`. Tahap penulisan partisi, penghapusan userdata serta reboot tidak dijalankan. Fastboot kemudian tidak terdeteksi pada host. Log kegagalan dipertahankan terpisah dari artefak terverifikasi.
+
+Percobaan kedua pada 30 Desember 2026 pukul 17:51:38–17:51:41 WIB memakai image yang sama setelah checksum diperiksa ulang. Pengiriman memerlukan 1,735 detik dan penulisan `boot_a` memerlukan 0,274 detik. Tahap `Sending`, `Writing`, penghapusan `userdata` dan permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Log kedua percobaan disimpan terpisah. Observasi berikutnya mengonfirmasi Beranda serta sentuhan. Kelancaran gerakan dan fungsi tombol gagal dalam pengamatan tersebut.
+
+Pemantauan host selama 180 detik setelah percobaan kedua tidak menemukan port CDC ACM ORCA `0525:a4a7`. Tidak ada log target yang berhasil dibaca. Observasi layar mengonfirmasi sesi Qt, tetapi lokasi kegagalan enumerasi belum diketahui.
+
+Profil RAM tetap memakai linuxfb dengan rasterisasi CPU. GPUCC Khaje dikompilasi terpisah dan belum diaktifkan dalam sesi. Boot fisik dan sentuhan dasar teramati. Fungsi tombol, enumerasi USB dan kelancaran panel IPS masih memerlukan perbaikan serta pengujian ulang.
+
+## Verifikasi dan uji input Topaz, 30 Desember 2026
+
+[Run 52565120486](https://github.com/bromanprjkt/orca/actions/runs/52565120486), revisi `6477a563a52c015b375fff4eddf03fc49ab8ae1e`, menyelesaikan tahap rootfs, initramfs, kernel dan boot dengan hasil `success` pada percobaan pertama. Keempat ZIP hasil transfer cocok dengan ukuran dan SHA-256 metadata Actions. Salinan rootfs dalam artefak Qt identik dengan artefak rootfs terpisah. Pemeriksa lokal menerima manifes, checksum, sidik sumber, revisi, run dan nomor percobaan yang sama.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `boot.img` | 85.430.272 byte, header v4 tanpa tanda tangan, DTB eksternal |
+| SHA-256 `boot.img` | `681c3c210d0f57bf094dc132508f59e743a1ea4f6d9a5e6e9e6e774cb77caeae` |
+| `Image` | 85.420.040 byte, SHA-256 `b4ce766bc518acff2a58a95e0f699834192c45baa838b2f367e33d656f590997` |
+| Memori kernel dari header ARM64 | 86.835.200 byte, tersisa 712.704 byte di bawah batas konservatif 87.547.904 byte |
+| Parser AOSP `808ecd09666f` | Image hasil ekstraksi identik dengan artefak kernel |
+| Decoder XZ Linux native | Ukuran dan SHA-256 CPIO identik dengan manifes initramfs |
+| Qt ARM64 offscreen | Empat skenario, enam hasil lulus termasuk inisialisasi dan pembersihan, tanpa kegagalan |
+| Profil input | `QCOM_TOPAZ_INPUT`, OF dynamic dan FTS aktif, suspend, perangkat blok dan USB nonaktif |
+
+Pengiriman pertama pukul 00:05 WIB gagal pada tahap `Sending` akibat putusnya USB. Tidak ada tahap `Writing` atau perintah reboot pada percobaan tersebut. Setelah koneksi Fastboot kembali, pemeriksaan mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pengiriman, penulisan `boot_a` dan permintaan reboot selesai dengan hasil `OKAY` pada pukul 00:07:34–00:07:37 WIB. Tidak ada perintah pergantian slot, penghapusan userdata atau penulisan partisi lain.
+
+Observasi layar setelah reboot mengonfirmasi Beranda ORCA. Diagnosis menampilkan `Touchscreen belum tersedia`, `TLMM khaje-pinctrl` dan `I2C SE2 belum ditemukan`. Boot dan layar berstatus `PHYSICAL_DEVICE_TESTED`, sedangkan uji sentuhan gagal. Foto, dmesg dan data evdev belum diarsipkan. Profil RAM menonaktifkan USB sehingga ADB tidak tersedia saat ORCA berjalan. Catatan transfer, verifikasi dan operasi perangkat disimpan di `out/ci-52565120486-1/` di luar pelacakan Git.
+
+Audit konfigurasi artefak menemukan `PM=n`. Driver GCC mendaftarkan domain UFS sebelum clock QUP. Pada konfigurasi ini, `gdsc_init()` memanggil stub `pm_genpd_init()` yang mengembalikan `-ENOSYS`, sehingga pendaftaran clock tidak tercapai. GENI juga memerlukan callback runtime PM untuk menyalakan clock dan IRQ. Temuan ini berasal dari konfigurasi efektif dan alur sumber Linux 7.3.11. Kode kesalahan fisik belum terekam.
+
+Perbaikan berikutnya mengaktifkan runtime PM dan mempertahankan `SUSPEND=n`. Deskriptor GCC untuk sesi RAM hanya mendaftarkan parent PLL serta clock wrapper dan SE2, tanpa domain, reset atau clock UFS. Profil port umum tetap menyimpan dukungan kompilasi UFS. Diagnosis Beranda ditambah status GCC dan wrapper QUP. Implementasi input tetap `IN_PROGRESS` sampai pengujian image berikutnya selesai.
+
+Validasi lokal perbaikan ini meluluskan 99 uji unit dan enam hasil Qt native offscreen, termasuk diagnosis lima baris. LLVM 23.1.7 mengompilasi tujuh objek ARM64 untuk GCC, common clock, GDSC, wrapper GENI, I²C, runtime PM dan adaptor input dengan konfigurasi baru. Pemeriksa konfigurasi menolak konfigurasi image lama karena `PM=n`. Patch diterapkan ulang tanpa fuzz dan checksum Kconfig diperbarui. Pemeriksaan shell, actionlint, tautan dokumen dan diff lulus. Checkpatch mencatat nol kesalahan dan peringatan, dengan tiga catatan informasional pada macro yang hanya dipanggil menggunakan konstanta. Build Image lengkap dan uji fisik perbaikan runtime PM belum selesai pada tahap ini.
+
+### Runtime PM dan probe GPIO FTS
+
+Run `52574261880`, revisi `d9aac6bf7648764427f054a0e171823c6a13eafa`, menyelesaikan keempat job Topaz dengan hasil `success`. Paket Qt lulus uji ARM64 offscreen. Verifikasi lokal menerima checksum ZIP dan seluruh artefak, manifes, arsip tertanam, decoder XZ Linux native dan parser AOSP. Kontainer v4 berukuran 85.692.416 byte dengan SHA-256 `79be1da2629da4920211162bb2ddae2fbd34d3f42de0e2062835d699ba5ec013`. Memori kernel 87.097.344 byte menyisakan 450.560 byte terhadap batas konservatif yang tetap 87.547.904 byte.
+
+Pengiriman otomatis gagal pada tahap `Sending` akibat error USB. Percobaan manual berikutnya mencapai Beranda setelah Fastboot dimasuki ulang. Log sukses operasi manual dan penghapusan userdata belum diarsipkan. Diagnosis layar mengonfirmasi `TLMM khaje-pinctrl`, `GCC gcc-khaje`, `QUP geni_se_qup` dan `I2C SE2 geni_i2c`. Transkripsi pesan kernel menunjukkan kegagalan berikut.
+
+```text
+[0.569385] topaz-fts 1-0038: error -ENOENT: IRQ GPIO unavailable
+[0.569442] topaz-fts 1-0038: probe with driver topaz-fts failed with error -2
+```
+
+Status uji sentuhan tetap **GAGAL** dengan verifikasi `PHYSICAL_DEVICE_TESTED`. Pengujian ini membuktikan kemajuan probe sampai client FTS, tetapi belum membaca identitas controller atau laporan input.
+
+Audit sumber Linux yang dikunci menemukan pemindaian GPIO bersama pada `postcore_initcall`. DT referensi memuat node FTS dan Goodix aktif pada GPIO 80, 86 dan 36. Adaptor sebelumnya mengubah nama consumer pada `postcore_initcall_sync`, setelah hasil pemindaian disimpan. Jalur proxy GPIO mengembalikan `-ENOENT` bila nama consumer baru tidak tercatat. Perbaikan memindahkan adaptasi ke `core_initcall_sync`, menghapus alias GPIO lama dan menonaktifkan alternatif Goodix setelah validasi wiring.
+
+Implementasi berikutnya juga menambahkan CDC ACM untuk konsol kernel dan snapshot log, tanpa shell USB. Pengujian lokal meluluskan 106 uji unit. Validator libfdt mencakup GPIO alternatif dan resource USB, lalu menerima DT referensi setelah simulasi pemilihan board ABL. Sebelas objek ARM64 terkompilasi, meliputi GCC, adaptor input dan USB, core DWC3, gadget, ep0, debugfs, wrapper Qualcomm, u_serial, ACM dan serial gadget. Fungsi fisik perbaikan GPIO serta USB berstatus `NOT_TESTED`. Build Image lengkap berikutnya masih diperlukan.
+
+### Build GPIO dan konsol USB
+
+Run `52667701699`, revisi `25408546671198e43c64c6d7252c3a292be6b8a2`, menyelesaikan keempat job Topaz dengan hasil `success`. Workflow validasi `52667701712` juga lulus. Sebanyak 106 uji unit dan enam hasil Qt ARM64 offscreen lulus. Empat ZIP artefak cocok dengan ukuran, SHA-256 dan revisi dari metadata Actions. Pemeriksaan lokal menerima seluruh checksum, sidik sumber, asal rootfs, arsip initramfs tunggal, konfigurasi efektif dan kontainer boot.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `boot.img` | 84.598.784 byte, header v4 tanpa tanda tangan, DTB eksternal |
+| SHA-256 `boot.img` | `44d6674c01b93087b83968e2a899c866ba9f894ab0abf263c0ad4042f9ac3cb4` |
+| `Image` | 84.586.504 byte, SHA-256 `dedfcbd441c862cb4e9ac015605223e92d10368618558dc23ea663e3f8c758fa` |
+| Memori kernel | 85.983.232 byte, tersisa 1.564.672 byte terhadap batas konservatif 87.547.904 byte |
+| Parser AOSP | Image hasil ekstraksi identik dengan artefak kernel |
+| Decoder XZ Linux native | CPIO 313.964.312 byte, ukuran dan SHA-256 cocok dengan manifes |
+| Konfigurasi USB | DWC3 peripheral, CDC ACM dan konsol serial aktif, USB host nonaktif |
+| Batas profil | Perangkat blok dan suspend nonaktif, hanya pinctrl Khaje aktif |
+
+Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pada 30 Desember 2026 pukul 10:26:20–10:26:22 WIB, pengiriman dan penulisan `boot_a`, penghapusan `userdata` serta permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Observasi perangkat setelah reboot mengonfirmasi antarmuka interaktif dan sentuhan dasar berfungsi. Respons antarmuka masih lambat. Boot, layar dan sentuhan dasar berstatus `PHYSICAL_DEVICE_TESTED`. Multitouch dan interval frame fisik belum diukur. Bukti transfer, verifikasi serta operasi perangkat tersimpan di `out/ci-52667701699-1/` di luar pelacakan Git.
+
+Pemantauan host selama 300 detik setelah operasi perangkat tidak menemukan antarmuka CDC ACM `0525:a4a7`. Tidak ada log USB yang berhasil diambil. Hasil enumerasi adalah **GAGAL**. Bukti sentuhan berasal dari observasi perangkat, tanpa dmesg, penghitung IRQ atau rekaman evdev.
+
+### Pengurangan beban rendering Topaz
+
+Audit profil sesi RAM menemukan pembatasan boot `maxcpus=1` meskipun DT referensi mendeskripsikan delapan CPU dengan PSCI. Profil berikutnya menetapkan `NR_CPUS=8` dan `maxcpus=8`. Jumlah CPU online dibaca dari sysfs pada log boot dan Tentang ponsel. Perubahan tidak mengaktifkan cpufreq, overclock atau pengaturan tegangan. Keberhasilan CPU sekunder memerlukan pemeriksaan pada image fisik berikutnya.
+
+Ukuran sumber wallpaper kini memakai koordinat logis. Qt 6.12.1 mengalikan ukuran tersebut dengan device pixel ratio pada `QQuickImageBase::loadPixmap()`. Perkalian kedua di QML memperbesar alokasi raster pada layar ber-DPI tinggi. Uji regresi memeriksa ukuran logis wallpaper. Pemaksaan interpreter QML dihapus agar Qt dapat memilih eksekusi JavaScript bawaan. Backend tetap software dan render loop `basic`.
+
+Eksperimen render loop `threaded` berhenti pada penutupan jendela dalam uji gestur native setelah batas 300 detik. Stack trace menunjukkan thread utama menunggu thread renderer pada destructor `QQuickWindow`. Konfigurasi tersebut dikeluarkan dari sesi serta pengujian ARM64. Log kegagalan dipertahankan di `out/topaz-smoothness/native-tests-fixture.log`.
+
+Uji native offscreen dengan software renderer dan skala 3 meluluskan delapan hasil, mencakup gestur, panel sistem, informasi perangkat, statistik frame dan sepuluh siklus navigasi. Sampel navigasi mencatat RSS 113 MiB sebelum dan sesudah siklus, median interval 20,328 ms dan P95 45,758 ms. Angka ini berasal dari proses uji native dan tidak mengukur Topaz, scanout panel atau akselerasi GPU.
+
+Tentang ponsel menampilkan API rendering serta median, P95 dan jumlah interval di atas 16,67 ms. Pengumpulan dibatasi pada 240 interval terakhir selama transisi navigasi dan pembaruan statistik dilakukan setelah gerakan selesai. Hasil tersebut membantu uji perangkat berikutnya. Stabilitas 60 Hz dan akselerasi GPU tetap `NOT_TESTED`.
+
+Pemeriksaan konfigurasi efektif Kbuild menerima `SMP=y`, `NR_CPUS=8`, PSCI dan runtime PM, dengan perangkat blok serta suspend tetap nonaktif. Sebanyak 106 uji unit, delapan hasil Qt native skala 3, kompilasi aplikasi utama, qmllint pada QML yang diubah, actionlint, pemeriksaan sintaks shell dan diff lulus. Pengujian frame native berstatus `INTEGRATION_TESTED`. Kompilasi Image ARM64 dan pengujian kelancaran fisik revisi ini masih diperlukan.
+
+## Beranda fisik Topaz, 29 Desember 2026
+
+Uji manual pukul 22:54 WIB mencapai Beranda ORCA tanpa pesan kesalahan yang terlihat. Status layar dan boot sesi Qt adalah `PHYSICAL_DEVICE_TESTED` dengan bukti observasi layar. Foto, log kernel dan hasil evdev belum diarsipkan. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.
+
+Image berasal dari run `52551457727`, revisi `b3cc28399644ec2ffaa7e38f81aa961b4c92ef38`. SHA-256 kontainer adalah `6a43ee96bb51494e7f7d4c3e5b4c0fa074f67feb01aa1c447a6114d9c0162f3c`. Percobaan menulis `boot_b` pukul 22:49 menghasilkan bootloop. Bootloader kemudian memilih `a` dan menandai `b` gagal. `userdata` dihapus pukul 22:53 dan kontainer yang sama ditulis ke `boot_a` pukul 22:54 tanpa perintah pergantian slot. `metadata`, `vendor_boot`, `system` dan `super` tidak ditulis. Kedua partisi boot kini memuat ORCA dan tidak tersedia cadangan boot Android.
+
+Keberhasilan berikutnya terjadi setelah dua perubahan, yaitu penghapusan userdata dan pemakaian rantai boot slot aktif `a`. Pengujian tersebut belum mengisolasi penyebab bootloop sebelumnya. Profil ORCA tetap memakai initramfs di RAM dan menonaktifkan perangkat blok serta USB. Ketiadaan ADB saat ORCA berjalan sesuai dengan konfigurasi itu.
+
+Audit sumber menemukan binding SE2 bawaan `qcom,i2c-geni` dengan clock `se-clk`, ketergantungan wakeup TLMM pada MPM, serta `focaltech,fts` dengan GPIO AVDD 36 dan reset 86. Driver FTS sebelumnya hanya menerima `xiaomi,topaz-fts` dan tidak mengaktifkan daya atau reset. Perbedaan ini menjelaskan jalur implementasi yang belum tersambung. Tanpa dmesg fisik, titik kegagalan probe yang terjadi pada unit belum dapat ditentukan.
+
+Perbaikan input berikutnya berstatus `IN_PROGRESS` dengan verifikasi objek `COMPILED`. LLVM 23.1.7 lokal mengompilasi adaptor OF, FTS, GENI I²C, GCC Khaje dan OF dynamic menjadi ELF AArch64. Kconfig efektif mempertahankan profil RAM, menambahkan OF dynamic dan menonaktifkan suspend. Uji native validator libfdt lulus, termasuk AddressSanitizer dan UndefinedBehaviorSanitizer. Sebanyak 95 uji unit, actionlint, pemeriksaan shell, checkpatch dan qmllint Qt 6 lulus. Kamera dikecualikan dari lint lokal karena SDK Multimedia opsional belum tersedia. Empat skenario Qt native offscreen mencatat enam hasil lulus termasuk inisialisasi dan pembersihan, mencakup diagnosis input yang tampil tanpa sentuhan. Build kernel lengkap dan fungsi fisik perbaikan ini belum diuji pada tahap pencatatan.
+
+## Evaluasi respons dan port GPU, 30 Desember 2026
+
+Pengamatan manual sesudah build `52703330822`, revisi `69861ce20aa8dccce50bbe7ba3e5e1906410ff5a`, mengonfirmasi boot dan sentuhan. Gerakan antarmuka tetap tersendat dan dilaporkan memburuk. Penerimaan kelancaran adalah **GAGAL**. Tidak ada rekaman frame fisik atau log target untuk mengisolasi penyebab. Panel unit merupakan IPS pengganti. Data mode panel dari inventaris Android tidak memverifikasi scanout ORCA.
+
+Audit image menunjukkan rasterisasi Qt pada CPU melalui linuxfb, tanpa DRM MSM dan CPUFreq pada profil RAM. Perbaikan lokal berikutnya memilih inti berdasarkan kapasitas scheduler yang tersedia, menghindari teks konsol pada framebuffer aktif, serta menambahkan durasi render Qt dan waktu CPU proses. Pengumpulan frame mencakup scroll, gestur dan transisi, dengan batas 240 sampel per jenis. Pengaturan frekuensi, tegangan dan mode panel tetap dipertahankan. Hasil fisik perubahan ini masih `NOT_TESTED`.
+
+Port GPUCC Khaje menyesuaikan register Zonda/Lucid, RCG, gate, reset serta domain lokal CX/GX ke API upstream. GCC menambahkan tujuh gate GPU pada deskriptor umum. Objek GPUCC dan GCC berhasil dikompilasi menjadi ELF AArch64 dengan Clang 23.1.7. Header dan tabel driver memakai referensi berlisensi yang dicatat dalam manifes. Semua patch board berhasil diterapkan pada berkas asli Linux terkunci tanpa fuzz dan hash keluaran cocok. Pemeriksaan ini belum mencakup link Image atau eksekusi GPU.
+
+Integrasi GPU masih memerlukan OPP, vote rail CX/MX, interconnect, SMMU, speedbin Khaje, firmware SQE/ZAP dan runtime EGL/GLES. Profil RAM belum mengaktifkan GPUCC atau DRM MSM. Port SM6115 memakai tipe PLL berbeda. Pengujian GPUCC tidak mengubah keputusan compositor produksi. Tidak ada klaim akselerasi GPU atau 60 Hz dari uji objek maupun offscreen.
+
+Jalur tombol menambahkan adaptasi SPMI/PON/GPIO PM6125 dan penanganan evdev untuk power serta volume. Penguncian tanpa PIN dan dengan PIN diuji di Qt. Tombol power menampilkan bidang hitam dan mempertahankan penguncian saat layar dibuka kembali. Backlight IPS dan suspend belum ditangani. Audio belum tersedia pada profil RAM sehingga perubahan volume fisik belum terverifikasi.
+
+Jalur USB sebelumnya memakai PHY yang ditinggalkan firmware. Revisi lokal menghubungkan PHY Femto v2 upstream beserta clock AHB2PHY dan reset USB2, dengan rail firmware tetap dipertahankan. Snapshot mencatat CPU, framebuffer, ikatan DRM, penghitung input dan diagnostik Qt. CDC ACM belum berhasil diambil dari sesi fisik yang dilaporkan. ADB belum tersedia. Tidak ada operasi flash atau pergantian slot pada pekerjaan lokal ini.
+
+Sebanyak 109 uji unit lulus. Percobaan Qt offscreen tanpa basis data paket menghasilkan 20 hasil lulus dan dua kegagalan pada skenario paket. Log kegagalan dipertahankan untuk meninjau konfigurasi pengujian. Pengulangan dengan fixture basis data 22 paket meluluskan 22 hasil Qt native offscreen pada software renderer skala 3. Objek main.cpp juga berhasil dikompilasi ke ARM64 dengan SDK Alpine terkunci. Validator libfdt input, USB dan tombol lulus AddressSanitizer serta UndefinedBehaviorSanitizer. Pemeriksaan QML dan checkpatch pada sumber port terpilih tidak menghasilkan diagnostik. Link lokal klien ARM64 lengkap kemudian lulus dengan Clang 23.1.7 dan LLD 22.1.8 dari paket cache terverifikasi. ELF memakai interpreter musl ARM64 tanpa RPATH. Pemeriksaan ini terpisah dari toolchain CI yang dikunci. Build Image revisi ini belum dijalankan. Uji startup klien ARM64 melalui QEMU user menerima penanda pemuatan shell dan renderer software. Nilai refresh 60 Hz berasal dari platform offscreen dan tidak mengukur panel. Percobaan awal tanpa prefix sysroot emulator gagal memuat backend libproxy target. Pengulangan dengan prefix runtime Alpine lulus dan log kegagalan dipertahankan. Bukti kompilasi dan log pengujian berada di direktori kerja sementara di luar pelacakan Git.
+
 ## Pengujian lokal 29 Desember 2026
 
-Pemeriksa Kbuild menerima 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff80fa2c49-4212afa14223`) dan 59 untuk Tapas (`local-objects-tapas-c9ff80fa2c49-f70984b14bfe`). Kedua DTB uji lulus tanpa diagnostik dtc. [Topaz](TOPAZ.md#sidik-jari) menambahkan probe interupsi sidik jari yang tetap nonaktif. Yama, Binder dan binderfs terkompilasi pada kedua varian. Pemeriksaan `SHA256SUMS` lulus. Link Image, boot fisik, kamera, modem, sensor sidik jari dan GPU pada ponsel berstatus `NOT_TESTED`.
+Pada pemeriksaan awal, Kbuild menghasilkan 62 objek ARM64 untuk Topaz (`local-objects-topaz-c9ff80fa2c49-4212afa14223`) dan 59 untuk Tapas (`local-objects-tapas-c9ff80fa2c49-f70984b14bfe`). Kedua DTB uji lulus tanpa diagnostik dtc. [Topaz](TOPAZ.md#sidik-jari) menambahkan probe interupsi sidik jari yang tetap nonaktif. Yama, Binder dan binderfs terkompilasi pada kedua varian. Pemeriksaan `SHA256SUMS` lulus. Link Image, boot fisik, kamera, modem, sensor sidik jari dan GPU pada ponsel berstatus `NOT_TESTED`.
 
-Sebanyak 48 uji unit lulus. Klien `qt-arm64-4cedde106598` lulus 13 skenario Qt melalui QEMU user dan Weston 16.0.93 pada host, termasuk penguncian PIN, operasi berkas dan gestur. Qt Test mencatat 15 hasil lulus termasuk inisialisasi dan pembersihan. Status klien `EMULATOR_TESTED`. Dengan renderer Pixman, seluruh 50 interval bingkai yang diukur melebihi 16,67 ms. Kinerja 60 Hz pada perangkat fisik belum diukur.
+Setelah penambahan FTS, [pemeriksa objek](../scripts/validation/kernel_objects.py) menerima 63 objek Topaz (`local-objects-topaz-bdc143e323de-0329ee19e669`). DTB Topaz dan Tapas lulus pemeriksaan hash. Konfigurasi RAM menghasilkan objek AArch64 `topaz-fts`, `i2c-qcom-geni` dan `simpledrm`. Pengujian dekoder memakai data sintetis. Fungsi fisik sentuhan dan tampilan berstatus `NOT_TESTED`.
+
+Pada revisi sebelumnya, 48 uji unit lulus. Klien `qt-arm64-4cedde106598` lulus 13 skenario Qt melalui QEMU user dan Weston 16.0.93 pada host, termasuk penguncian PIN, operasi berkas dan gestur. Qt Test mencatat 15 hasil lulus termasuk inisialisasi dan pembersihan. Status klien `EMULATOR_TESTED`. Dengan renderer Pixman, seluruh 50 interval bingkai yang diukur melebihi 16,67 ms. Kinerja 60 Hz pada perangkat fisik belum diukur.
+
+Setelah integrasi profil grafis Topaz, 76 uji unit lulus. Klien `qt-arm64-9ffa4471df18` mencatat 6 hasil lulus pada platform offscreen dan 15 pada Wayland, termasuk inisialisasi dan pembersihan setiap sesi. Sampel Wayland melalui QEMU user menghasilkan median 64,625 ms dan persentil ke-95 308,794 ms untuk 50 interval. Semua interval melebihi 16,67 ms. Sampel ini memakai Pixman pada host.
+
+### Perakitan awal Topaz di RAM
+
+Hasil perakitan mencakup dua initramfs, pemeriksaan objek ARM64 dan pembacaan header boot v4. Konfigurasi efektif mematikan lapisan blok. Kernel pembanding pada `virt` mencapai OpenRC `default` lalu skrip sesi menolak device tree virtual. Status boot Topaz tetap `NOT_TESTED`.
+
+Jalur Qt lulus pengujian lokal melalui QEMU user. Tujuh perubahan rootfs yang tidak sah ditolak. Uji apk dalam salinan sementara mengembalikan inventaris 22 paket.
+
+## Pemeriksaan bootloader Topaz, 29 Desember 2026
+
+ADB mencocokkan 12 nilai identitas dan sembilan ikatan I²C pada unit Topaz. Kernel Android yang berjalan adalah `5.15.216-Zepharo-R10-gd246c8c17548`. Informasi DT aktif dan framebuffer tidak dapat dibaca oleh akun ADB shell. Properti Android tetap melaporkan `flash.locked=1`, `vbmeta.device_state=locked` dan `verifiedbootstate=green`.
+
+Setelah reboot ke bootloader dan penyambungan ulang kabel USB, Fastboot memberikan hasil berikut.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `getvar product` | `topaz` |
+| `getvar unlocked` | `yes` |
+| `getvar secure` | `yes` |
+| `getvar is-userspace` | `no` |
+| `getvar current-slot` | `b` |
+| `getvar partition-size:boot_a` dan `boot_b` | Masing-masing `0x8000000`, 128 MiB |
+| `getvar max-download-size` | `771751936` byte |
+| `oem device-info` | `Device unlocked=true`, `Device critical unlocked=true`, `Verity mode=true` |
+
+Perintah `fastboot reboot` mengembalikan perangkat ke Android. ADB mengonfirmasi `sys.boot_completed=1` dan rilis kernel semula. Status verifikasi pemeriksaan bootloader adalah `PHYSICAL_DEVICE_TESTED`. Tidak ada operasi flash, pergantian slot atau penulisan partisi melalui Fastboot. Kernel ORCA belum dijalankan.
+
+Status kunci dari Fastboot berbeda dari properti Android. Gunakan hasil bootloader untuk merencanakan uji boot sementara. Paket Qt dari run `52435271377` telah diperiksa ulang, berukuran 100.020.224 byte dengan SHA-256 `0da7921f18831818cbec62fe5f5556019d5a5d9fe481412bcb73bbcad15956ab`. Kernel paket tersebut menonaktifkan perangkat blok dan USB gadget. Jika layar tidak aktif, ADB tidak tersedia untuk membaca log kernel ORCA.
+
+## Uji boot RAM Topaz, 29 Desember 2026
+
+Satu percobaan memakai `boot.img` Qt dari run `52435271377`, revisi `15f65cb`, pada pukul 17:08–17:15 WIB. Sebelum pengiriman, SHA-256 cocok dengan `0da7921f18831818cbec62fe5f5556019d5a5d9fe481412bcb73bbcad15956ab`. Fastboot mengonfirmasi `product=topaz`, `unlocked=yes` dan slot aktif `b`.
+
+Pengiriman 97.676 KiB ke RAM selesai dalam 2,046 detik. Perintah boot kemudian berakhir dengan pesan berikut.
+
+```text
+Sending 'boot.img' (97676 KB)                      OKAY [  2.046s]
+Booting                                            FAILED (usb_read failed: No such device)
+fastboot: error: Command failed
+```
+
+Observasi layar menunjukkan logo Mi disertai reboot berulang. ADB dan Fastboot tidak muncul selama pengamatan USB 40 detik. Tidak ada log yang membuktikan kernel ORCA, PID 1 atau OpenRC berjalan. Putusnya USB tidak cukup untuk menentukan apakah kegagalan terjadi di ABL atau setelah masuk kernel. Hasil boot adalah **GAGAL**, dengan verifikasi `PHYSICAL_DEVICE_TESTED` untuk percobaan ini.
+
+Setelah masuk kembali ke Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Tidak ada perintah pergantian slot sebelum pengamatan tersebut. Reboot normal dari slot `a` masih menghasilkan bootloop. Pemulihan memilih kembali slot `b` menggunakan `fastboot set_active b`. Fastboot mengonfirmasi slot aktif `b` dan `slot-unbootable:b=no`. Setelah `fastboot reboot`, ADB membuktikan `sys.boot_completed=1`, slot `_b` dan kernel semula `5.15.216-Zepharo-R10-gd246c8c17548`.
+
+Tidak ada image yang di-flash selama percobaan atau pemulihan. Metadata pemilihan slot berubah setelah kegagalan boot, kemudian dipulihkan melalui Fastboot. Boot sementara ke RAM tetap dapat memengaruhi keadaan A/B yang dikelola bootloader. Tidak ada percobaan boot ORCA kedua.
+
+Penyebab awal bootloop belum diketahui. Paket yang diuji belum menyediakan USB gadget, konsol serial atau pstore. Node framebuffer dan sentuhan pada DTB uji masih nonaktif, sementara DT yang diberikan ABL belum terbaca. Diagnostik tahap awal diperlukan sebelum percobaan perangkat berikutnya.
+
+## Uji boot RAM konsol Topaz, 29 Desember 2026
+
+Percobaan kedua memakai paket konsol dari [run 52511802437](https://github.com/bromanprjkt/orca/actions/runs/52511802437), revisi `d22004332e353d51cb4f3aa371a91a96344bf493`. Sebelum uji, pemeriksaan integrasi dan checksum lulus. `boot.img` berukuran 21.184.512 byte dengan SHA-256 `b2f05f9892eb633db55488e3bc8e41114a4a0eb03c9266dcfc35e1b571981810`. Android selesai boot di slot `_b`, baterai 99% dan suhu baterai 31°C. Identitas Topaz NFC serta ikatan I²C sesuai dengan inventaris sebelumnya.
+
+Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `b` dan kedua slot tidak ditandai unbootable. Pada 18:51:21–18:51:22 WIB, satu perintah boot sementara memberikan hasil berikut.
+
+```text
+Sending 'boot.img' (20688 KB)                      OKAY [  0.441s]
+Booting                                            FAILED (usb_read failed: No such device)
+fastboot: error: Command failed
+```
+
+Observasi layar menunjukkan logo Mi dan reboot berulang tanpa log kernel yang terlihat. Setelah masuk Fastboot melalui tombol fisik, slot aktif teramati `a` dan `slot-unbootable:b=yes`. Pemulihan mengembalikan slot `b`, memeriksa `slot-unbootable:b=no`, lalu menjalankan reboot normal. Pada 18:54:19 WIB, ADB mengonfirmasi `sys.boot_completed=1`, slot `_b` dan kernel `5.15.216-Zepharo-R10-gd246c8c17548`. Tidak ada image yang di-flash. Pemulihan terbatas pada metadata pemilihan slot.
+
+Pemeriksaan setelah pemulihan tidak dapat membaca `/sys/fs/pstore/console-ramoops-0`, `/sys/fs/pstore/dmesg-ramoops-0` atau `/proc/last_kmsg` dari ADB shell. Alasan boot yang terbaca adalah `bootloader`, setelah perintah reboot normal. Nilai itu tidak menentukan penyebab kegagalan ORCA. Bukti bertipe, manifes dan checksum disimpan lokal di `out/topaz-ram-console-20261229-vtbudhnb/`, di luar pelacakan Git.
+
+Hasil percobaan adalah **GAGAL** dengan verifikasi `PHYSICAL_DEVICE_TESTED`. Pengecilan image, perbaikan link, satu CPU aktif dan adaptor konsol belum menghasilkan bukti masuk kernel. Kegagalan awal belum dapat ditempatkan pada ABL atau Linux. Tidak ada percobaan boot tambahan setelah pemulihan.
+
+## Perbaikan diagnosis boot, 29 Desember 2026
+
+Analisis kontainer memastikan Image percobaan meminta 100.532.224 byte memori kernel. [Perhitungan ABL referensi](BOOT.md#ruang-pemuatan-kernel) memberi batas atas konservatif 87.547.904 byte sebelum ramdisk vendor. Perakit menolak Image Qt tersebut dan menerima ukuran Image konsol sebelumnya. Nilai buffer aktual pada firmware unit belum diketahui, sehingga perbedaan ini masih menjadi kandidat penyebab kegagalan.
+
+[Adaptor framebuffer](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-bootfb.c) berhasil dikompilasi sebagai objek AArch64 dengan LLVM 23.1.7. Objek pemetaan awal dan earlycon juga terkompilasi. Pengujian libfdt menjalankan validator yang sama dengan driver dan menolak board, revisi SoC, geometri reservasi, status serta reservasi ganda yang tidak sesuai. Pemeriksaan Kconfig efektif lulus. Kode driver dan header lulus checkpatch tanpa peringatan.
+
+Pemeriksaan sesi menerima ID 518 revisi 1.0 dengan daftar tambahan ID 586 revisi 1.0 sebagaimana terdapat pada DT dasar referensi. Daftar tanpa 518, duplikat, ID lain dan revisi lain tetap ditolak. Board Topaz dan ikatan NFC tetap diperiksa.
+
+Pemeriksaan link parsial mendeteksi dua referensi dari konsol ke fungsi pemetaan di section init. Setelah callback diberi anotasi `__ref`, pemeriksaan modpost terhadap objek gabungan lulus. Profil RAM juga mengatur `SECTION_MISMATCH_WARN_ONLY=n`, sehingga pelanggaran berikutnya menggagalkan build.
+
+Profil diagnosis memilih satu CPU aktif, VA 48 bit dan log kernel lebih rinci. Sesi ini belum menguji antarmuka Qt atau kinerja perangkat. Kompilasi adaptor berstatus `COMPILED`. Hasil lokal ini terbatas pada kompilasi dan pengujian validator. [Uji fisik berikutnya](#uji-boot-ram-konsol-topaz-29-desember-2026) gagal tanpa log kernel yang terlihat.
+
+## Audit referensi dan probe awal, 29 Desember 2026
+
+Analisis memakai cabang `topaz` dari [referensi komunitas](https://api.github.com/repositories/1432508741), revisi `8a54c9a06534babd1dd412140feada41af6400f5`. Alurnya memuat shim ARM64 v4, menampilkan diagnostik sebelum kernel, memuat payload internal dan memasang rootfs HFS+ dari `userdata`. Resep menyediakan uji RAM dan penulisan ke partisi boot. Rootfs permanen serta dukungan UFS merupakan bagian dari jalur tersebut. Kode pemuat dan penulisan UFS tidak disalin.
+
+Pemeriksaan Android pada 19:07 WIB menemukan satu alias `userdata` menuju `/dev/block/sda19`, satu `metadata` menuju `/dev/block/sda12`, `boot_a` dan `boot_b` yang terpisah serta `/data` F2FS melalui device mapper. Slot Android tetap `_b`. Tidak ada operasi erase, format, flashing atau pergantian slot selama audit ini. Rootfs RAM ORCA tidak memakai `userdata`.
+
+[Probe ORCA](BOOT.md#probe-sebelum-kernel) dikompilasi dua kali dengan Clang dan LLD 23.1.7. ELF, Image dan kedua kontainer identik antar-build. ELF tidak memiliki relokasi tertunda. Perakit memverifikasi source libfdt, menjalankan validator framebuffer dan pengujian operasi byte native, lalu memeriksa hasil pengemasan. Status implementasi `IMPLEMENTED`, verifikasi `COMPILED` dan perangkat `NOT_TESTED`.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `Image` | 22.128 | `55fc0a93419e6584837ccce68b0e20c701adaea228c9f4ccb4afa251ef76b18d` |
+| `probe.elf` | 83.208 | `29c02d4a65f66e007690c8f043bd356e18ff206cf06fda8c32d49e6dabdd9a1d` |
+| `boot-probe.img` | 32.768 | `76e5981a550e35163e4117b721325fc54b439f679bc3145808592c2735133f5c` |
+| `boot-probe-reference.img` | 32.768 | `c62c52157e4f3e42467fc5c995b539ee67386fbbf0cab0a5153e62626ee15adb` |
+
+Pembaca boot image AOSP mengekstrak Image yang sama dari kedua kontainer. Perbedaan kedua kontainer terbatas pada field `os_version` di byte 16–19. Nilai referensi tersebut merupakan percobaan kompatibilitas header dan belum terbukti memperbaiki boot Topaz. Validator framebuffer native juga lulus AddressSanitizer dan UndefinedBehaviorSanitizer. Seluruh 90 uji unit, actionlint dan pemeriksaan diff lulus. Checkpatch dijalankan dengan pengecualian `VOLATILE`, karena probe freestanding memakai akses framebuffer volatile tanpa API kernel.
+
+Artefak berada di `out/topaz-entry-probe-20261229-final-a/` dan salinan pembanding di `out/topaz-entry-probe-20261229-final-b/`. Probe ini tidak memuat atau menjalankan Linux. Hasil kompilasi dan parser tidak mengubah status kegagalan boot fisik kernel sebelumnya. Belum ada pengujian fisik probe.
 
 ## GitHub Actions
+
+### Kegagalan build Qt Topaz, 29 Desember 2026
+
+[Run 52525982560](https://github.com/bromanprjkt/orca/actions/runs/52525982560), revisi `667f61f037f2b60d2188538239aefce95ff4b855`, dijalankan manual dengan profil Qt. Run berakhir `failure` pada percobaan pertama, 20:00:38–20:09:19 WIB.
+
+| Job | Hasil CI | Verifikasi lokal |
+|---|---|---|
+| `topaz-rootfs` | `success` | Artefak belum diunduh. |
+| Perakitan initramfs | `success`, termasuk kompilasi dan uji Qt ARM64 | Artefak dan log uji belum diperiksa. |
+| `topaz-kernel` | `failure` pada pemeriksaan ukuran memori Image setelah kompilasi | Melampaui batas konservatif ABL. Artefak belum diunduh. |
+| `topaz-boot` | `skipped` | Paket boot dari run ini tidak tersedia. |
+
+[Metadata artefak](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52525982560/artifacts) mencantumkan tiga ZIP berikut. Ukuran dan hash pada tabel berasal dari API dan belum dibandingkan dengan byte hasil unduhan.
+
+| Berkas | Byte menurut API | SHA-256 menurut API |
+|---|---:|---|
+| `topaz-rootfs-52525982560-1.zip` | 4.648.155 | `ac8b87baeddb2013f5b084c23647b603a9f85693cd8e5a7b9bdc5bb51fa543c2` |
+| `topaz-qt-52525982560-1.zip` | 90.401.575 | `47141375d91bce9a9dbcb96d137e306455a97087e8d2dc9f62f5f7c4b8c2dd8b` |
+| `topaz-kernel-52525982560-1.zip` | 90.448.053 | `ab238eebdb01d863c6f52b10322acd742067e7073592573888195f761eb324c6` |
+
+Anotasi publik hanya menyebutkan `Process completed with exit code 1.` Akses unduhan API memerlukan autentikasi dan mengembalikan HTTP 401. Layanan unduhan publik mengembalikan HTTP 500 pada beberapa jalur, termasuk setelah run berakhir. Log kegagalan menunjukkan bahwa `verify()` memanggil `check_image()` dan ditolak oleh `load_window()` dengan pesan `kernel memory exceeds conservative ABL load window`. Kompilasi dan penulisan Image telah selesai sebelum pemeriksaan itu. Batas acuannya 87.547.904 byte termasuk BSS. Ukuran memori Image run ini belum terbaca. Verifikasi artefak berstatus `BLOCKED` dengan hasil `NOT_TESTED`. Bukti metadata tersimpan di `out/ci-52525982560-1/`, di luar pelacakan Git.
+
+Pemeriksaan ADB baca saja mengonfirmasi Topaz NFC, Android selesai boot di slot `_b`, kernel Zepharo R10, baterai 100% dan suhu baterai 31°C. Tidak ada reboot, flashing atau perubahan partisi selama pemantauan run ini.
+
+### Perbaikan kompresi Topaz, 29 Desember 2026
+
+Perakit initramfs memakai ARM64 BCJ dan LZMA2 preset 6 dengan dictionary 32 MiB serta CRC32. XZ dan liblzma 5.4.5 dikunci melalui checksum paket Ubuntu AMD64. Perubahan mempertahankan aplikasi, pustaka, data ICU dan font. Batas memori ABL 87.547.904 byte tetap berlaku. Pesan penolakan kini menyebutkan kebutuhan memori, batas dan kelebihannya dalam byte.
+
+Seluruh 94 uji unit, actionlint, checkpatch adaptor uji serta pemeriksaan diff lulus. Decoder XZ dari sumber Linux yang dikunci berhasil membaca fixture 32 MiB dan menolak empat masukan terpotong atau dengan data tambahan. Adaptor juga lulus AddressSanitizer dan UndefinedBehaviorSanitizer. Uji produksi dua arsip konsol dengan dictionary 8 MiB sebelumnya menghasilkan keluaran identik. Profil saat itu memakai 32 MiB.
+
+Pengukuran arsip Qt sebelumnya mempertahankan seluruh 313.962.236 byte CPIO. Preset 6 tanpa BCJ menghasilkan 75.805.916 byte, sementara ARM64 BCJ dengan dictionary 8 MiB menghasilkan 70.252.996 byte. Kedua hasil tersebut masih terlalu besar bila ditambah kebutuhan memori kernel diagnosis. Pengemasan produksi lokal dengan dictionary 32 MiB kemudian menghasilkan 68.616.092 byte dari 313.962.804 byte CPIO klien saat ini. SHA-256 arsip `ab86b0b42fd3917c0a00a0c166655a8eeb0fc96e977bc07adfa3d765aaef4ede`. Seluruh 205 berkas klien dipertahankan dan diverifikasi per berkas. Hasil ini mengukur pengemasan, tanpa kompilasi ulang Qt atau kernel lokal.
+
+Workflow menerima satu penanda build konsol atau Qt pada push ke cabang pengembangan saat itu. Permintaan dengan kedua penanda ditolak dan kecocokan profil dengan payload diperiksa sebelum build kernel. Pemeriksaan decoder terhadap arsip sebenarnya dijalankan sebelum Kbuild. Perubahan ini tidak menjalankan operasi ponsel.
+
+### Kegagalan batas memori setelah kompresi, 29 Desember 2026
+
+[Run 52545082537](https://github.com/bromanprjkt/orca/actions/runs/52545082537), revisi `09e3f5cdc4e445f8bedf2f85b16b68fb1b1b8a77`, menggunakan dictionary 32 MiB. Rootfs dan sesi Qt ARM64 lulus. Job kernel menyelesaikan kompilasi, lalu gagal pada `verify()` karena kebutuhan memori Image 87.556.096 byte melewati batas konservatif ABL 87.547.904 byte sebesar 8.192 byte. Job paket boot dilewati. Tidak ada paket boot yang lulus verifikasi dari run ini.
+
+| Artefak | Byte ZIP | SHA-256 ZIP |
+|---|---:|---|
+| `topaz-qt-52545082537-1.zip` | 73.305.774 | `926909695b4fdcb6ee9cf5144101ac85ec264cc474256a618e710bde524f0336` |
+| `topaz-kernel-52545082537-1.zip` | 73.351.499 | `ff6cef3ff28a2a4341d8ab4fd9cb328fcdaa0a76a010918f1513bfd15b254bf2` |
+
+Ukuran dan SHA-256 kedua ZIP cocok setelah diunduh. Pemeriksa dari revisi yang sama menerima checksum internal, sumber, konfigurasi tertanam, rootfs, enam hasil Qt Test ARM64 dan tepat satu salinan initramfs yang sesuai di Image. Image berukuran 86.118.408 byte dengan SHA-256 `4489329f471a4cf5d0dffd928a68f9a52ba3fd6b37b7e4f58289ee7fbd718562`. Initramfs berukuran 68.634.132 byte dengan SHA-256 `c2aada3566b92a71f6e9308b022a823259c3c8cdb8c08223713672a0206ca82d`. Kegagalan batas memori 8.192 byte terulang pada pemeriksaan Image lokal.
+
+Artefak kernel memuat lima berkas diagnosis, termasuk hasil kompilasi yang ditolak pemeriksa. Keberhasilan upload mempertahankan bukti kegagalan dan tidak mengubah hasil job `failure`. Bukti unduhan dan verifikasi berada di `out/ci-52545082537-1/`, di luar pelacakan Git.
+
+Perbaikan berikutnya memakai dictionary 64 MiB dengan encoder, filter dan isi aplikasi yang sama. Decoder native dan pemeriksa header memakai batas dictionary yang sesuai. Batas Image tetap 87.547.904 byte. Tambahan ruang kerja decoder sebesar 32 MiB diperlukan selama pembongkaran initramfs.
+
+Seluruh 95 uji unit lulus, termasuk penolakan kelebihan memori 4 KiB dan 8 KiB serta dictionary yang berbeda meskipun CRC header valid. Decoder native dari sumber kernel membaca fixture 64 MiB dengan isi identik dan menolak enam masukan rusak, terpotong, tambahan atau dictionary berlebih. Uji decoder dengan AddressSanitizer dan UndefinedBehaviorSanitizer, actionlint, checkpatch serta pemeriksaan diff lulus. Implementasi `IMPLEMENTED`, verifikasi perubahan `UNIT_TESTED`, integrasi Image baru `IN_PROGRESS` dan boot fisik baru `NOT_TESTED`.
+
+Pengemasan produksi lokal dengan dictionary 64 MiB menghasilkan 68.215.928 byte, berkurang 400.164 byte dari paket lokal 32 MiB. SHA-256 arsip `c1be114d24a8322953279168e063f8ec8d4622296e78eca270da6bc9fe570967`. Decoder native dari sumber Linux juga membaca seluruh paket tersebut dan menghasilkan 313.962.804 byte CPIO yang identik dengan masukan perakit, SHA-256 `96beae2fdae50e80ee5cb44309fbb19e61ef32a29a1675b37db59e94037ed653`. Seluruh 205 berkas klien dipertahankan. Lingkup pengemasan berstatus `INTEGRATION_TESTED`. Kebutuhan memori Image lengkap tetap harus diperiksa setelah build CI.
+
+### Kernel Qt Topaz dengan dictionary 64 MiB, 29 Desember 2026
+
+[Run 52551457727](https://github.com/bromanprjkt/orca/actions/runs/52551457727), revisi `b3cc28399644ec2ffaa7e38f81aa961b4c92ef38`, lulus pada percobaan pertama, 22:22:24–22:34:45 WIB. Keempat job Topaz merakit rootfs, menguji Qt ARM64, mengompilasi Image dan memverifikasi paket boot v4. [Validasi revisi yang sama](https://github.com/bromanprjkt/orca/actions/runs/52551457733) juga lulus dengan 95 uji unit.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-rootfs-52551457727-1.zip` | 4.648.154 | `cd5b37178d706fd5b19a00a70e7d41d26283be76806ba2118c384b3f691efd95` |
+| `topaz-qt-52551457727-1.zip` | 72.899.279 | `ac09d5ff1e6d1082644a1bb6119dcbf08c54c95f334e4a6301c56d2fef4634ac` |
+| `topaz-kernel-52551457727-1.zip` | 72.945.697 | `ab0e5c64b0e9f46644ccaa277d71f0537cf4ee5c40dfb77ed7cd54b6f71a4846` |
+| `topaz-boot-qt-unsigned-52551457727-1.zip` | 72.911.773 | `a5ab4359b5abc28361b1cbaeacdb1b2eaf2c99944df543d6b83521f36c90309b` |
+| `orca-topaz.cpio.xz` | 68.227.852 | `53818e4835e1734ccd6b0fb16625829891a1d1f48a7303ffa1e514f1acbcb963` |
+| `Image` | 85.725.192 | `2ecd45dddf1b7f0d8a4b8296704f409ae9a8a5bd3f5dbae70e90339f3f2b870c` |
+| `boot.img` | 85.737.472 | `6a43ee96bb51494e7f7d4c3e5b4c0fa074f67feb01aa1c447a6114d9c0162f3c` |
+
+Seluruh ZIP telah diunduh dan cocok dengan ukuran serta SHA-256 metadata GitHub. Checksum internal, identitas run dan percobaan, sumber, rootfs, enam hasil Qt Test ARM64, konfigurasi kernel tertanam dan satu salinan initramfs yang sesuai lulus verifikasi lokal. Pembaca AOSP revisi `808ecd09666ffe0ff5800f02af693abce56eb395` memulihkan Image identik dari kontainer v4. Pengujian native decoder dari sumber Linux yang dikunci menghasilkan 313.960.188 byte CPIO yang cocok, SHA-256 `51c0e3e0d780a3cb9506742a242b0f493d59f927119cb6318db5f8d90b74c8ef`. Log Kbuild tidak memuat error, warning, section mismatch atau simbol yang belum terselesaikan.
+
+Header Image meminta 87.162.880 byte memori, dengan sisa 385.024 byte terhadap batas konservatif 87.547.904 byte. Pemeriksaan yang menolak run sebelumnya tetap aktif. Tata letak ABL unit dan ukuran ramdisk vendor tetap `UNKNOWN`. Kelulusan batas acuan ini belum membuktikan kecocokan pemuatan pada firmware unit. Kernel berstatus `COMPILED` dan paket boot `INTEGRATION_TESTED`. Paket memakai DTB eksternal dan belum ditandatangani.
+
+Perbandingan dengan initramfs run `52545082537` menemukan 967 nama entri yang sama. Semua pustaka, QML dan aset identik. Perbedaan terbatas pada identitas rilis dan 114 byte waktu modifikasi pada 38 entri resource di biner shell. Byte ELF lain identik. Normalisasi waktu resource Qt belum diterapkan, sehingga dua build bersumber sama belum dijamin identik byte demi byte. Hasil per run tetap diverifikasi dengan checksum masing-masing.
+
+Bukti lokal berada di `out/ci-52551457727-1/`, di luar pelacakan Git. Pemeriksaan Android baca saja mengonfirmasi varian Topaz NFC, seluruh pencocokan identitas dan I²C, kernel Zepharo R10 serta driver fingerprint Android `goodix_fp`. Hasil ini tidak membuktikan fungsi driver ORCA. Boot fisik Image baru masih `NOT_TESTED` pada akhir verifikasi luring.
+
+Persiapan pengujian fisik berikutnya mengonfirmasi Android selesai boot di slot `_b`, lalu meminta reboot ke bootloader. Fastboot belum terdeteksi di USB setelah 60 detik. Tidak ada flashing, perubahan slot, penghapusan userdata atau perintah boot Image ORCA. Pengujian Image fisik tetap `NOT_TESTED` sampai koneksi bootloader tersedia.
+
+### Kernel diagnosis Topaz, 29 Desember 2026
+
+[Run 52511802437](https://github.com/bromanprjkt/orca/actions/runs/52511802437), revisi `d22004332e353d51cb4f3aa371a91a96344bf493`, lulus pada percobaan pertama, 18:34:01–18:40:39 WIB. Keempat job Topaz berhasil merakit rootfs, initramfs konsol, Image dan paket boot v4. [Validasi revisi yang sama](https://github.com/bromanprjkt/orca/actions/runs/52511802726) juga lulus. Profil `compile` dan `boot` untuk jalur manual dilewati sesuai konfigurasi.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-rootfs-52511802437-1.zip` | 4.648.154 | `84db5b3e9d07decfa6d01c00e870399f825b3c4adea3539b83621d76afaa30bc` |
+| `topaz-console-52511802437-1.zip` | 8.313.968 | `35ae9dac63963504f40688cbeb26fa0a36679d1324696f93666e38e025f42817` |
+| `topaz-kernel-52511802437-1.zip` | 8.360.842 | `d69fdee42223128c0cd0924f42616015737354236d84b47e16491c34e088e0b4` |
+| `topaz-boot-console-unsigned-52511802437-1.zip` | 8.326.967 | `f3ec1181b27024c57007cd26b2af7f4e2b9c267f90b2e849067ef749bb23ee85` |
+| `orca-topaz.cpio.xz` | 3.663.236 | `e13a63d090eafe78822291a5c570620409d9d35d649020caa5343316e681068d` |
+| `Image` | 21.172.232 | `5eaf3b44e2dfe46bb3fe5704330fd68728b78934718380a8a474dea372e67f2d` |
+| `boot.img` | 21.184.512 | `b2f05f9892eb633db55488e3bc8e41114a4a0eb03c9266dcfc35e1b571981810` |
+
+Ukuran dan hash keempat ZIP cocok dengan [metadata GitHub](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52511802437/artifacts). Semua `SHA256SUMS` lulus setelah transfer. Salinan rootfs identik di kedua tahap. Pemeriksa integrasi menerima revisi, run, percobaan, sumber, konfigurasi tertanam dan tepat satu salinan initramfs yang sesuai. [Pembaca AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/unpack_bootimg.py) mengekstrak kembali Image yang identik dan membaca header v4 tanpa tanda tangan.
+
+Clang dan LLD 18.1.3 menyelesaikan link `7.3.11-orca` tanpa diagnostik error, warning, section mismatch atau simbol yang belum terselesaikan. Log mencatat pemeriksaan objek FTS, GENI I²C, simpledrm dan adaptor framebuffer. Konfigurasi mengaktifkan `SERIAL_CORE_CONSOLE`, mempertahankan pemeriksaan section init ketat dan mematikan lapisan blok, MMC, MTD serta modul.
+
+Header ARM64 meminta 22.609.920 byte memori kernel, di bawah batas konservatif 87.547.904 byte. Tata letak ABL dan ukuran ramdisk vendor pada unit tetap `UNKNOWN`. Initramfs konsol memuat 737 entri dengan `/init`, konsol dan skrip sesi yang sesuai. Uji validator DT lokal juga lulus dengan AddressSanitizer dan UndefinedBehaviorSanitizer.
+
+Kernel berstatus `COMPILED` dan paket boot `INTEGRATION_TESTED`. Profil ini menyediakan diagnosis konsol dengan satu CPU aktif dan tidak menyertakan Qt. [Percobaan fisik setelah verifikasi build](#uji-boot-ram-konsol-topaz-29-desember-2026) berstatus `PHYSICAL_DEVICE_TESTED` dengan hasil bootloop. Belum ada bukti log kernel, PID 1 atau fungsi perangkat pada revisi ini.
+
+### Kegagalan link konsol Topaz, 29 Desember 2026
+
+[Run 52508044044](https://github.com/bromanprjkt/orca/actions/runs/52508044044), revisi `3481c7e8d8b920807a0ea6b358aa2bf7701c8a5e`, gagal pada link Image. Rootfs dan initramfs konsol lulus. Artifact kernel hanya berisi `build.log`, sehingga tidak tersedia Image atau paket boot dari run ini. ZIP log berukuran 13.072 byte dengan SHA-256 `29f8d8fb80754f72ec71ea148ba710744b2477ba974de089e9c9536ac37f5013` dan cocok setelah diunduh.
+
+LLD melaporkan `undefined symbol: uart_parse_earlycon` dari `drivers/tty/serial/earlycon.o`. Pada sumber Linux yang dikunci, definisi fungsi berada dalam blok `SERIAL_CORE_CONSOLE || CONSOLE_POLL` di `serial_core.c`. Konfigurasi adaptor sebelumnya memilih `SERIAL_CORE` dan `SERIAL_EARLYCON`, sementara kedua opsi penjaga definisi tersebut tidak aktif.
+
+Patch adaptor kini memilih `SERIAL_CORE_CONSOLE`. Pemeriksa konfigurasi efektif mensyaratkan ketiga dependensi serial dan uji negatif menolak konfigurasi yang mematikannya. Kegagalan perintah Kbuild mencetak hingga 80 baris terakhir, dibatasi 16 KiB, ke log job serta tetap menyimpan log lengkap dan meneruskan kode kegagalannya. Dua uji proses memeriksa keluaran sukses dan gagal. Seluruh 82 uji unit dan actionlint lulus secara lokal. Pemeriksaan section init tetap ketat. Build ulang penuh dan pengujian fisik dicatat terpisah.
+
+Kconfig efektif dan kompilasi ARM64 lokal dengan LLVM 23.1.7 lulus untuk `serial_core.o`, `earlycon.o` dan `topaz-bootfb.o`. Link parsial ketiga objek mendefinisikan `uart_parse_earlycon` dan tidak lagi menyisakan referensi yang belum terselesaikan untuk simbol tersebut. Hasil ini belum menggantikan link Image lengkap dengan LLVM 18.1.3 di CI.
+
+### Kernel Topaz dengan Qt, 29 Desember 2026
+
+[Run 52435271377](https://github.com/bromanprjkt/orca/actions/runs/52435271377), commit `15f65cb8aa4c4e42540605b8e6154e31974cfee2`, lulus pada percobaan pertama (09:43:23–09:58:29 WIB). Keempat job Topaz merakit rootfs, menguji klien Qt ARM64, mengompilasi kernel dan mengemas `boot.img` v4 tanpa tanda tangan. Job `topaz-boot` memeriksa kontainer secara luring. Boot fisik tetap `NOT_TESTED`.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-boot-qt-unsigned-52435271377-1.zip` | 90.402.629 | `d44527f2cfa68896f3549b7c86f532c784ca357edd3a3898137814b6b1339c87` |
+| `topaz-kernel-52435271377-1.zip` | 90.436.369 | `56f6e465484016fbb5b456b8855500a5fe859da8b5d9de35359f8fc8bc791e18` |
+| `topaz-qt-52435271377-1.zip` | 90.401.289 | `cd3c34ce25e3d40ea2a92efb192e8277527a915a4a123d1440beb0921dfecf01` |
+| `topaz-rootfs-52435271377-1.zip` | 4.648.156 | `4c6519bc3430a5c22fceb07edc65244aa923e42f04af166e735c5903050b2209` |
+| `orca-topaz.cpio.xz` | 85.724.748 | `db791f034a5129b67ded0784efdf5af1bec4425117d8f31ea109795b58aee928` |
+| `Image` | 100.009.992 | `240341a088fb2e29ba93fcda8ddbfdbd5fbdc312e956a4a33c030646d8e95a7c` |
+| `boot.img` | 100.020.224 | `0da7921f18831818cbec62fe5f5556019d5a5d9fe481412bcb73bbcad15956ab` |
+
+Ukuran dan SHA-256 keempat ZIP cocok dengan [metadata GitHub](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52435271377/artifacts). Semua `SHA256SUMS` lulus. Salinan rootfs dalam paket Qt identik dengan keluaran `topaz-rootfs`. [Pemeriksa integrasi](../scripts/build/topaz_kernel.py) mengonfirmasi asal artefak, konfigurasi tertanam dan tepat satu salinan initramfs dalam Image. [Pembaca AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/unpack_bootimg.py) mengekstrak kernel yang identik dengan Image hasil kompilasi.
+
+Qt 6.12.1 lulus empat skenario offscreen ARM64 melalui QEMU user, yaitu Beranda tanpa terminal, informasi perangkat, gestur dan panel sistem. Qt Test mencatat enam hasil lulus termasuk inisialisasi dan pembersihan. Arsip CPIO memuat 966 entri, termasuk `orca-shell` dan plugin linuxfb serta evdev. Hanya biner `orca-shell` yang berbeda dari arsip Qt lokal. CI menggunakan Clang dan LLD 18.1.3, sedangkan pengujian lokal menggunakan 23.1.7.
+
+Kernel `7.3.11-orca` berstatus `COMPILED`. Log Kbuild mengonfirmasi objek FTS, GENI I²C dan simpledrm. Konfigurasi menonaktifkan lapisan blok, MMC dan MTD. Paket boot berstatus `INTEGRATION_TESTED` dan memerlukan DTB eksternal. Layar dan sentuhan fisik belum diuji.
+
+### Kernel konsol Topaz, 29 Desember 2026
+
+[Run 52423877930](https://github.com/bromanprjkt/orca/actions/runs/52423877930), commit `d597d5729d6884d873ee1bd59a12c32c99e8db80`, lulus pada percobaan pertama (08:17:24–08:24:15 WIB). Job initramfs merakit Alpine dan OpenRC. Job `topaz-kernel` memakai Clang dan LLD 18.1.3 untuk menghasilkan Image ARM64 `7.3.11-orca` dan memeriksa tata letak boot v4 di runner. Profil konsol tidak menyertakan Qt atau `boot.img`. Status kernel `COMPILED`. Boot fisik `NOT_TESTED`.
+
+| Berkas | Byte | SHA-256 |
+|---|---:|---|
+| `topaz-console-52423877930-1.zip` | 8.313.386 | `403663cf9df34743ef2b56be815e363c2e74fa713cb1723ef1902b8ed85f654d` |
+| `topaz-kernel-52423877930-1.zip` | 8.346.710 | `a96121ccd1b79430bfd7aec3823d6ca403684536d12e305c62294552eab06b4c` |
+| `Image` | 17.958.920 | `74b3d1a844eafce98feabe63274ac7a7f2709b80fd3b9cec3f09357c23574fa6` |
+
+Ukuran dan SHA-256 kedua ZIP cocok dengan [metadata GitHub](https://api.github.com/repos/bromanprjkt/orca/actions/runs/52423877930/artifacts). Setelah ekstraksi, seluruh `SHA256SUMS` dan [pemeriksaan kernel](../scripts/build/topaz_kernel.py) lulus untuk revisi, run dan percobaan yang sama. Image memuat tepat satu salinan initramfs konsol pada revisi tersebut, SHA-256 `1718c90f25430bea80b77a2ebaa56260b887bebd06848135482a48f389619e31`. Konfigurasi tertanam menonaktifkan lapisan blok, MMC dan MTD.
+
+Pengemasan luring dari Image konsol menghasilkan `boot.img` v4 sepanjang 17.969.152 byte, SHA-256 `85a375f708b65315953109e5c3eb52efb2a75f9ab811e99954cc36e40b17798c`. [Pembaca AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/+/808ecd09666ffe0ff5800f02af693abce56eb395/unpack_bootimg.py) mengekstrak kembali Image yang identik. Kontainer tersebut belum ditandatangani dan tidak memuat Qt atau driver FTS baru.
+
+### Pengujian 28 Desember 2026
 
 Kelima eksekusi [workflow](https://github.com/bromanprjkt/orca/actions) lulus pada percobaan pertama. Waktu menggunakan WIB.
 
@@ -74,4 +521,4 @@ Uji negatif pada paket ORCA menggunakan media Qt kosong. Layar konsol dan log se
 
 ## Profil Redmi Note 12 4G
 
-Pada 28 Desember 2026, konfigurasi Kbuild dari direktori bersih lulus untuk kedua varian. Pemeriksaan lokal mencatat 58 objek ARM64 untuk Topaz dan 56 untuk Tapas. Kedua [DTB uji](TOPAZ.md#device-tree) lulus kompilasi tanpa peringatan dtc dan cocok dengan checksum yang dikunci. Status port kernel `IN_PROGRESS` dengan verifikasi `COMPILED`. Build Image lengkap di GitHub Actions belum dijalankan untuk kedua varian. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, radio, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.
+Pada 28 Desember 2026, konfigurasi Kbuild dari direktori bersih lulus untuk kedua varian. Pemeriksaan lokal mencatat 58 objek ARM64 untuk Topaz dan 56 untuk Tapas. Kedua [DTB uji](TOPAZ.md#device-tree) lulus kompilasi tanpa peringatan dtc dan cocok dengan checksum yang dikunci. Status port kernel `IN_PROGRESS` dengan verifikasi `COMPILED`. Build Image lengkap pada 29 Desember hanya mencakup profil RAM Topaz. [Inventaris Topaz](HARDWARE.md) berasal dari Android. Boot ORCA, radio, konsumsi daya dan akselerasi GPU pada ponsel berstatus `NOT_TESTED`.

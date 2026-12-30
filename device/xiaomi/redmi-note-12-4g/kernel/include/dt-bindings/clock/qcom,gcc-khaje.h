@@ -7,6 +7,15 @@
 #define _DT_BINDINGS_CLK_QCOM_GCC_KHAJE_H
 
 /* Clock IDs from the Khaje GCC binding. */
+#define GCC_BIMC_GPU_AXI_CLK				3
+#define GCC_GPU_GPLL0_CLK_SRC				73
+#define GCC_GPU_GPLL0_DIV_CLK_SRC				74
+#define GCC_GPU_IREF_CLK				75
+#define GCC_GPU_MEMNOC_GFX_CLK				76
+#define GCC_GPU_SNOC_DVM_GFX_CLK				77
+#define GCC_GPU_THROTTLE_CORE_CLK				78
+#define GCC_AHB2PHY_USB_CLK					1
+#define GCC_CFG_NOC_USB3_PRIM_AXI_CLK				56
 #define GCC_QUPV3_WRAP0_CORE_2X_CLK				90
 #define GCC_QUPV3_WRAP0_CORE_CLK				91
 #define GCC_QUPV3_WRAP0_S0_CLK					92
@@ -24,6 +33,7 @@
 #define GCC_QUPV3_WRAP_0_M_AHB_CLK				104
 #define GCC_QUPV3_WRAP_0_S_AHB_CLK				105
 #define GCC_SYS_NOC_UFS_PHY_AXI_CLK				115
+#define GCC_SYS_NOC_USB3_PRIM_AXI_CLK				116
 #define GCC_UFS_CLKREF_CLK					117
 #define GCC_UFS_PHY_AHB_CLK					118
 #define GCC_UFS_PHY_AXI_CLK					119
@@ -40,12 +50,20 @@
 #define GCC_UFS_PHY_TX_SYMBOL_0_CLK_SRC				130
 #define GCC_UFS_PHY_UNIPRO_CORE_CLK				131
 #define GCC_UFS_PHY_UNIPRO_CORE_CLK_SRC				132
+#define GCC_USB30_PRIM_MASTER_CLK					133
+#define GCC_USB30_PRIM_MASTER_CLK_SRC				134
+#define GCC_USB30_PRIM_MOCK_UTMI_CLK				135
+#define GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC				136
+#define GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC			137
+#define GCC_USB30_PRIM_SLEEP_CLK					138
+#define GCC_USB3_PRIM_CLKREF_CLK					139
 #define GPLL0							162
 #define GPLL0_OUT_EVEN						163
 #define GPLL6							171
 #define GPLL6_OUT_EVEN						172
 
 /* GCC block reset and local power domain indices. */
+#define GCC_QUSB2PHY_PRIM_BCR					0
 #define GCC_UFS_PHY_BCR						4
 #define GCC_UFS_PHY_GDSC						0
 

@@ -1,0 +1,34 @@
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -5,6 +5,21 @@
+ #
+ 
+ menu "Qualcomm firmware drivers"
++
++config QCOM_TOPAZ_BOOTFB
++	bool "Topaz ABL splash handoff and early console"
++	depends on ARM64 && ARCH_QCOM && OF_EARLY_FLATTREE
++	depends on DRM_SIMPLEDRM=y && FRAMEBUFFER_CONSOLE=y
++	select SERIAL_CORE
++	select SERIAL_CORE_CONSOLE
++	select SERIAL_EARLYCON
++	select FONT_SUPPORT
++	select FONT_8x16
++	select ARCH_USE_MEMREMAP_PROT
++	help
++	  Validate the Topaz board and splash reservation in ABL's device tree.
++	  Use earlycon=topazfb for text logs, then expose that buffer to
++	  simpledrm. This keeps the firmware's existing display configuration.
+ 
+ config QCOM_PAS
+ 	tristate "Qualcomm generic PAS interface driver"
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -3,6 +3,7 @@
+ # Makefile for the linux kernel.
+ #
+ 
++obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
+ qcom-scm-objs += qcom_scm.o qcom_scm-smc.o qcom_scm-legacy.o
+ CFLAGS_qcom_scm-smc.o := -I$(src)

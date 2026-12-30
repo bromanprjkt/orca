@@ -26,6 +26,7 @@ class ScreenLock final : public QObject
     Q_PROPERTY(bool locked READ locked NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool screenOff READ screenOff NOTIFY changed)
     Q_PROPERTY(int remaining READ remaining NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
 
@@ -95,6 +96,7 @@ public:
     bool locked() const { return hidden; }
     bool ready() const { return healthy; }
     bool busy() const { return working; }
+    bool screenOff() const { return blanked; }
     QString message() const { return detail; }
     int remaining() const { return wait.isValid() ? qMax(0, (delayMs - int(qMin(wait.elapsed(), qint64(delayMs))) + 999) / 1000) : 0; }
 
@@ -127,17 +129,48 @@ public:
     Q_INVOKABLE void lock()
     {
         if (working) stayLocked = true;
-        if (!configured() || hidden) return;
+        if (hidden) return;
         idle.stop();
         hidden = true;
         detail.clear();
         emit changed();
     }
 
+    Q_INVOKABLE void toggleScreen()
+    {
+        if (!blanked) lock();
+        blanked = !blanked;
+        emit changed();
+    }
+
+    Q_INVOKABLE void dismiss()
+    {
+        if (!healthy || configured() || working || blanked) return;
+        hidden = false;
+        idle.start();
+        emit changed();
+    }
+
 protected:
     bool eventFilter(QObject *, QEvent *event) override
     {
-        if (configured() && !hidden) {
+        if (blanked) {
+            switch (event->type()) {
+            case QEvent::KeyPress:
+            case QEvent::KeyRelease:
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonRelease:
+            case QEvent::MouseMove:
+            case QEvent::TouchBegin:
+            case QEvent::TouchUpdate:
+            case QEvent::TouchEnd:
+            case QEvent::Wheel:
+                return true;
+            default:
+                break;
+            }
+        }
+        if (healthy && !hidden) {
             switch (event->type()) {
             case QEvent::KeyPress:
             case QEvent::MouseButtonPress:
@@ -254,7 +287,7 @@ private:
     std::unique_ptr<QLockFile> owner;
     QByteArray salt, digest;
     QString detail;
-    bool hidden = false, healthy = true, working = false, stayLocked = false;
+    bool hidden = false, healthy = true, working = false, stayLocked = false, blanked = false;
     int attempts = 0, delayMs = 0;
     quint64 blockedUntil = 0;
     QElapsedTimer wait;

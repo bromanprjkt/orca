@@ -1,6 +1,9 @@
 #include "../../ui/shell/Battery.h"
 #include "../../ui/shell/AppServices.h"
 #include "../../ui/shell/Connectivity.h"
+#include "../../ui/shell/CpuAffinity.h"
+#include "../../ui/shell/DeviceKeys.h"
+#include "../../ui/shell/FrameTiming.h"
 #include "../../ui/shell/Inventory.h"
 #include "../../ui/shell/Memory.h"
 #include "../../ui/shell/SystemInfo.h"
@@ -31,7 +34,8 @@ class ShellTest : public QObject
     Connectivity connectivity{temp.filePath("preview"), temp.filePath("sys/class")};
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
-               PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr)
+               PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr,
+               DeviceKeys *keys = nullptr)
     {
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                      {"inventory", QVariant::fromValue(&inventory)},
@@ -41,11 +45,14 @@ class ShellTest : public QObject
                                      {"packageOps", QVariant::fromValue(packageOps)},
                                      {"terminal", QVariant::fromValue(terminal)},
                                      {"screenLock", QVariant::fromValue(lock)},
+                                     {"deviceKeys", QVariant::fromValue(keys)},
                                      {"appServices", QVariant::fromValue(apps)}});
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().size() != 1)
             return false;
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (window)
+            window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
         return window && QTest::qWaitForWindowExposed(window);
     }
 
@@ -414,6 +421,9 @@ private slots:
         QTRY_VERIFY(item("Berkas"));
         QTRY_VERIFY(item("wallpaper"));
         QTRY_COMPARE(item("wallpaper")->property("status").toInt(), 1); // Image.Ready
+        const auto imageSize = item("wallpaper")->property("sourceSize").toSize();
+        QCOMPARE(imageSize.width(), qCeil(item("wallpaper")->width()));
+        QCOMPARE(imageSize.height(), qCeil(item("wallpaper")->height()));
         QVERIFY(!item("Terminal"));
         QVERIFY(!item("Paket Alpine"));
         capture("preview");
@@ -596,6 +606,66 @@ private slots:
         QVERIFY(closed.locked() && !closed.busy());
     }
 
+    void deviceKeys()
+    {
+        QTemporaryDir dir;
+        ScreenLock lock(dir.filePath("security"));
+        DeviceKeys keys;
+        qApp->installEventFilter(&lock);
+        qApp->installEventFilter(&keys);
+        connect(&keys, &DeviceKeys::powerPressed, &lock, &ScreenLock::toggleScreen);
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, &lock, nullptr, &keys));
+        QSignalSpy volume(&keys, &DeviceKeys::volumeRequested);
+        click("Pengaturan");
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QVERIFY(lock.screenOff() && lock.locked());
+        QTRY_VERIFY(item("screenBlank"));
+        QVERIFY(window->property("page").toString().isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(lock.screenOff() && lock.locked());
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QVERIFY(!lock.screenOff() && lock.locked());
+        QTRY_VERIFY(item("lockScreen") && !item("pinInput"));
+        click("pinSubmit");
+        QVERIFY(!lock.locked() && !lock.configured());
+        QTest::keyClick(window, Qt::Key_VolumeUp);
+        QTest::keyClick(window, Qt::Key_VolumeDown);
+        QCOMPARE(volume.size(), 2);
+        QCOMPARE(volume.at(0).at(0).toInt(), 1);
+        QCOMPARE(volume.at(1).at(0).toInt(), -1);
+        QVERIFY(keys.volumeMessage().contains("belum tersedia"));
+        QTRY_VERIFY(item("volumeNotice"));
+        lock.setup("837205", "837205");
+        QTRY_VERIFY_WITH_TIMEOUT(!lock.busy() && lock.configured(), 30000);
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QVERIFY(lock.locked() && !lock.screenOff());
+        lock.dismiss();
+        QVERIFY(lock.locked());
+        QTRY_VERIFY(item("pinInput"));
+    }
+
+    void animationsUnderPressure()
+    {
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        const auto restore = qScopeGuard([this] { memory.sample(); });
+        memory.update("MemTotal: 4194304 kB\nMemAvailable: 32768 kB\n", "VmRSS: 131072 kB\n");
+        QVERIFY(memory.low());
+        QVERIFY(window->property("opaque").toBool());
+        QVERIFY(!window->property("reduced").toBool());
+        click("Pengaturan", false);
+        QVERIFY(window->property("animating").toBool());
+        settle();
+        QCOMPARE(window->property("reveal").toReal(), qreal(1));
+        click("home");
+        settle();
+        QCOMPARE(window->property("reveal").toReal(), qreal(0));
+    }
+
     void gestures()
     {
         QTemporaryDir root;
@@ -672,7 +742,7 @@ private slots:
         click("motion");
         click("opacity");
         memory.update("MemTotal: 4194304 kB\nMemAvailable: 102400 kB\n", {});
-        QVERIFY(window->property("reduced").toBool() && window->property("opaque").toBool());
+        QVERIFY(!window->property("reduced").toBool() && window->property("opaque").toBool());
         QCOMPARE(window->property("unread").toInt(), 0);
         QVERIFY(!item("noticeBanner"));
         memory.sample();
@@ -770,8 +840,68 @@ private slots:
         QTRY_VERIFY(item("settingsSearch"));
     }
 
+    void frameTiming()
+    {
+        QCOMPARE(FrameTiming::statistics({})["samples"].toInt(), 0);
+        QCOMPARE(FrameTiming::statistics({0, -1})["samples"].toInt(), 0);
+        const auto stats = FrameTiming::statistics({50000000, 16000000, 33000000, 16667000});
+        QCOMPARE(stats["samples"].toInt(), 4);
+        QCOMPARE(stats["medianMs"].toDouble(), 24.8335);
+        QCOMPARE(stats["p95Ms"].toDouble(), 50.0);
+        QCOMPARE(stats["overBudget"].toInt(), 3);
+        QCOMPARE(FrameTiming::statistics({17000000})["p95Ms"].toDouble(), 17.0);
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        auto *timing = qobject_cast<FrameTiming *>(window->property("frameTiming").value<QObject *>());
+        QVERIFY(timing);
+        QSignalSpy published(timing, &FrameTiming::changed);
+        QSignalSpy presented(window, &QQuickWindow::frameSwapped);
+        timing->track(true);
+        window->contentItem()->setOpacity(0.99);
+        QTRY_VERIFY(presented.size() > 0);
+        const auto first = presented.size();
+        window->contentItem()->setOpacity(0.98);
+        QTRY_VERIFY(presented.size() > first);
+        timing->track(false);
+        QCOMPARE(published.size(), 1);
+        QVERIFY(timing->summary()["samples"].toInt() > 0);
+        QVERIFY(timing->summary()["renderSamples"].toInt() > 0);
+        QVERIFY(timing->summary()["renderMedianMs"].toDouble() > 0);
+        QVERIFY(timing->summary()["renderP95Ms"].toDouble() >=
+                timing->summary()["renderMedianMs"].toDouble());
+        QVERIFY(timing->summary().contains("processCpuPercent"));
+        QVERIFY(timing->summary()["processCpuPercent"].toDouble() >= 0);
+        const auto count = timing->summary()["samples"].toInt();
+        const auto renderCount = timing->summary()["renderSamples"].toInt();
+        window->contentItem()->setOpacity(1.0);
+        QTest::qWait(30);
+        QCOMPARE(timing->summary()["samples"].toInt(), count);
+        QCOMPARE(timing->summary()["renderSamples"].toInt(), renderCount);
+        auto *scroller = new QObject;
+        timing->scrolling(scroller, true);
+        timing->track(false); // A stationary navigation surface can still be scrolling.
+        const auto beforeScroll = presented.size();
+        window->contentItem()->setOpacity(0.97);
+        QTRY_VERIFY(presented.size() > beforeScroll);
+        const auto duringScroll = presented.size();
+        window->contentItem()->setOpacity(0.96);
+        QTRY_VERIFY(presented.size() > duringScroll);
+        delete scroller; // Unloading a page must end its measurement.
+        QCOMPARE(published.size(), 2);
+        QVERIFY(timing->summary()["samples"].toInt() > count);
+        window->contentItem()->setOpacity(1.0);
+    }
+
     void deviceDetails()
     {
+        QVERIFY(CpuAffinity::preferred({}).isEmpty());
+        QVERIFY(CpuAffinity::preferred({{0, 1024}, {1, 1024}}).isEmpty());
+        QVERIFY(CpuAffinity::preferred({{0, 0}, {1, 1024}}).isEmpty());
+        QVERIFY(CpuAffinity::preferred({{0, 512}, {1, 1025}}).isEmpty());
+        QCOMPARE(CpuAffinity::preferred({{0, 512}, {1, 512}, {4, 1024}, {5, 1024}}),
+                 QList<int>({4, 5}));
+        QCOMPARE(CpuAffinity::preferred({{1, 512}, {6, 1024}}), QList<int>({6}));
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto write = [&](const QString &path, const QByteArray &data) {
@@ -781,7 +911,7 @@ private slots:
             QCOMPARE(file.write(data), data.size());
         };
         auto info = SystemInfo::collect(root.path());
-        for (const auto key : {"model", "board", "os", "version", "soc", "bootLog"})
+        for (const auto key : {"model", "board", "os", "version", "soc", "bootLog", "inputStatus"})
             QVERIFY(info[key].toString().isEmpty());
         write("proc/device-tree/compatible", QByteArrayLiteral("qcom,device\0qcom,bengal\0"));
         write("proc/device-tree/model", QByteArrayLiteral("Example device\0"));
@@ -796,6 +926,15 @@ private slots:
         QCOMPARE(info["soc"].toString(), "SM6225");
         QCOMPARE(info["os"].toString(), "Alpine Linux");
         QCOMPARE(info["version"].toString(), "preview-fixture");
+        write("sys/devices/system/cpu/online", "0-3\n");
+        write("sys/devices/system/cpu/possible", "0-7\n");
+        QCOMPARE(SystemInfo::collect(root.path())["cpuOnline"].toString(), "0-3");
+        QCOMPARE(SystemInfo::collect(root.path())["cpuPossible"].toString(), "0-7");
+        write("run/orca/input-status", "Touchscreen belum tersedia\nI2C SE2 belum terikat\n");
+        QCOMPARE(SystemInfo::collect(root.path())["inputStatus"].toString(),
+                 "Touchscreen belum tersedia\nI2C SE2 belum terikat");
+        write("run/orca/input-status", QByteArray(513, 'x'));
+        QVERIFY(SystemInfo::collect(root.path())["inputStatus"].toString().isEmpty());
         write("proc/device-tree/model", QByteArrayLiteral("linux,dummy-virt\0"));
         write("proc/device-tree/compatible", QByteArrayLiteral("linux,dummy-virt\0other\0"));
         info = SystemInfo::collect(root.path());
@@ -815,6 +954,18 @@ private slots:
         capture("boot");
         QTRY_VERIFY(item("bootPulse") && item("bootPulse")->x() > 1);
         QTRY_VERIFY_WITH_TIMEOUT(!item("bootScreen"), 6000);
+        auto diagnosticInfo = SystemInfo::collect();
+        QVERIFY(!item("inputDiagnostic"));
+        diagnosticInfo["inputStatus"] = "Touchscreen belum tersedia\nTLMM khaje-pinctrl\n"
+                                      "GCC gcc-khaje\nQUP geni_se_qup\nI2C SE2 belum terikat";
+        QVERIFY(window->setProperty("systemInfo", diagnosticInfo));
+        QTRY_VERIFY(item("inputDiagnostic"));
+        QVERIFY(item("inputDiagnostic")->height() > 40);
+        QVERIFY(item("inputDiagnostic")->mapToScene(
+            item("inputDiagnostic")->boundingRect().bottomRight()).y() < window->height());
+        diagnosticInfo["inputStatus"] = QString{};
+        QVERIFY(window->setProperty("systemInfo", diagnosticInfo));
+        QTRY_VERIFY(!item("inputDiagnostic"));
         click("Pengaturan");
         click("aboutPhone");
         QTRY_VERIFY(item("aboutPage"));

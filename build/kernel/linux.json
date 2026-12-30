@@ -47,9 +47,23 @@
       "drivers/misc/Makefile": "592ae2febe71f00775de4b27d47a8582e86444f5156bfd848c6ad6af284720b7"
     }
   },
+  "topaz_fts": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/display/display/touchscreen_m7.dtsi",
+    "protocol_reference": "https://api.github.com/repositories/1432508741/contents/xnu/patches/0951-topaz-touch-ft3519t-protocol.patch?ref=8a54c9a06534babd1dd412140feada41af6400f5",
+    "protocol_sha256": "767f52e1372ed9397d58ed751adefb883c73bf6279b04ea823ff188320a71b12",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/input/touchscreen/Kconfig": "a66631737c06c5e88dbf4c0e17ee9763aa159af55d7a4ed1e7c2d5f3132483fd",
+      "drivers/input/touchscreen/Makefile": "51d00ce2a7e9ad6e7c5f63ad28ba0c1c69dde9d7489f08ab6ca41c6897a30c43"
+    },
+    "initialization_reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-modules@7ce7a39670ce7b7a857c7c1d02705a225666fe40/qcom/opensource/touch-drivers/focaltech_touch/focaltech_core.c",
+    "initialization_sha256": "6e303f3b41acdac6b0a534549a1e919b22a5aeb7215829c4ede7adc060a318b3"
+  },
   "board_probe": {
     "source": "topaz.dts",
-    "dtb_sha256": "3ea09049b9191ddf871458fa3116b2ee125635941f5b9e91483a918e1863e736",
+    "dtb_sha256": "6f5c41fc193ed99f6a4031488a1d96a22196f16bd2fbb301f07ca6170698ea11",
+    "splash_reference": "https://api.github.com/repositories/1432508741/contents/shim/console.h?ref=8a54c9a06534babd1dd412140feada41af6400f5",
+    "splash_sha256": "8cbd9e8f719b747dadd15e95ef368a3a868ccb3fc3c46940bc424100de733e26",
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
     "reference_sha256": {
       "topaz-sm5602-khaje-idp-nopmi-overlay.dts": "c6983305607a3d3a940677dd6d97852818c0831b3584156f5f9b57993c4f6d5d",
@@ -83,6 +97,7 @@
       "ANDROID_BINDERFS": "drivers/android/binderfs.o"
     },
     "topaz": {
+      "TOUCHSCREEN_TOPAZ_FTS": "drivers/input/touchscreen/topaz-fts.o",
       "NFC_ST_NCI": "drivers/nfc/st-nci/core.o",
       "NFC_ST_NCI_I2C": "drivers/nfc/st-nci/i2c.o",
       "XIAOMI_TOPAZ_FINGERPRINT_IRQ": "drivers/misc/topaz-fingerprint-irq.o"
@@ -146,12 +161,14 @@
       "QCOM_APCS_IPC": "drivers/mailbox/qcom-apcs-ipc-mailbox.o",
       "RPMSG_QCOM_GLINK_RPM": "drivers/rpmsg/qcom_glink_rpm.o",
       "QCOM_SMD_RPM": "drivers/soc/qcom/smd-rpm.o",
-      "QCOM_CLK_SMD_RPM": "drivers/clk/qcom/clk-smd-rpm.o"
+      "QCOM_CLK_SMD_RPM": "drivers/clk/qcom/clk-smd-rpm.o",
+      "SM_GPUCC_6225": "drivers/clk/qcom/gpucc-khaje.o",
+      "QCOM_RPMPD": "drivers/pmdomain/qcom/rpmpd.o"
     }
   },
   "tapas_board_probe": {
     "source": "tapas.dts",
-    "dtb_sha256": "43de7aee4894dbd2c591dd6f4b3da6bc4db6865eee9caf0bb808977cb73aad63",
+    "dtb_sha256": "0a85fc7e3d8ebec9019c6b64fb2b31f26b2d560901b7f892f83b63d92151ad98",
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
     "reference_sha256": {
       "tapas-sm5602-khaje-idp-nopmi-overlay.dts": "5c6a0c63c47b03052f43a0a286d0dd8b9fb2dcaf823abb6e20432e1f060aa7f9",
@@ -192,5 +209,141 @@
       "Documentation/devicetree/bindings/remoteproc/qcom,rpm-proc.yaml": "452a46acbfa5b2ba7811e615dcd4b0cafef9280597cc4e4f59135dce1a11a2b7",
       "Documentation/devicetree/bindings/soc/qcom/qcom,smd-rpm.yaml": "818ea57a9b23f9068bb58443f8a9ea1c2938e9bbb21c8ff29ee19582e9306556"
     }
+  },
+  "boot_display": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "splash_reference": "https://api.github.com/repositories/1432508741/contents/shim/console.h?ref=8a54c9a06534babd1dd412140feada41af6400f5",
+    "splash_sha256": "8cbd9e8f719b747dadd15e95ef368a3a868ccb3fc3c46940bc424100de733e26",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "c46981beedb1c9958e02ad94331b34f6a4a8888cac7cc5ac87ff926247f979e4",
+      "drivers/firmware/qcom/Makefile": "0f7294de419cbd57a8b06f1bee8ebbad2bbecbef55da702a144eac1d03e5beaa"
+    }
+  },
+  "topaz_input": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "license": "GPL-2.0-only",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "c289903e6439d5b99e18b9bd252228a6440e9df3e6d0d7a063f05bd71a8960b0",
+      "drivers/firmware/qcom/Makefile": "8952c1457baddb36775b52317a6db0aea8d5c926d0a71e12475429e4972a2152",
+      "drivers/i2c/busses/i2c-qcom-geni.c": "f2015893784ed289d6577d5cb3b55d6bd7c359c6bca46c7f448e30a221a4530e"
+    },
+    "reference_sha256": {
+      "khaje.dtsi": "f2563d82c91cc17c0ac0162c8c890a919a58960248eb25c00601b3ea64780d56",
+      "khaje-pinctrl.dtsi": "10344dd3838b877737b7a0f55ac129a50a36e04261247d052ccf69b5f0d67d9f",
+      "bengal-qupv3.dtsi": "667ba9401b489b28bee42cc979bb5d96f116a8155c710aa5c565ca896948bc6c",
+      "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
+      "display/display/touchscreen_m7.dtsi": "b2231c4827952e92807367b29f7cde6bacd512a77e9f39103cecdd46671a4557"
+    },
+    "key_reference_sha256": {
+      "qcom/khaje-idp.dtsi": "b5e827d2b13082c621f1fa170a6627fef182ccb319b4e568fa6470d2e51f2cca",
+      "qcom/pm6125.dtsi": "e3ad35820ea0a757752a32980520a1f9a14386ed0ad18d69187bdd04b7d7cdf8"
+    },
+    "performance_reference_sha256": {
+      "MiCode/drivers/cpufreq/qcom-cpufreq-hw.c": "32c2018512c7195ca5184c5cf9305f5fcd0d436da8bb3caf29f66b42918b117c"
+    }
+  },
+  "topaz_usb": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje.dtsi",
+    "license": "GPL-2.0-only",
+    "clock_reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "phy_mode": "Upstream Femto v2 USB2 PHY, standard link reset, firmware supply rails unchanged",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "e535e46375234d00ca6483ad1fc7ef031094827b174d98430cf0fff4b8928f42",
+      "drivers/firmware/qcom/Makefile": "9e4bb2ee2a2d60568e1447eb986a949664af54933d233858d416a55c181fb88b"
+    },
+    "reference_sha256": {
+      "qcom/khaje-usb.dtsi": "2a7d6aed424422463395c7c5423909a222a07e0a91be67b340abafa06fd8f350",
+      "MiCode/drivers/usb/phy/phy-msm-snps-hs.c": "d87a8677bfb891f84c5ef2c703bc5e874518edf669f14eec31370d427ba70b77"
+    }
+  },
+  "gpu_clocks": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "drivers/clk/qcom/gpucc-khaje.c": "e8b86752be2d54c9435d8e9070d6d259252d4a63f727038e1de1d74144dcf34c",
+      "include/dt-bindings/clock/qcom,gpucc-khaje.h": "834874b5689de2babdbb4960490e679ccd8b912221cce1fcdbfa10c6617a1a09",
+      "qcom/bengal-gdsc.dtsi": "4f4a81ec8086424837b4baa39bd1160e7a86061e6fefacacc1dacf155e8e1027"
+    },
+    "domain_reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "patched_sha256": {
+      "drivers/clk/qcom/Kconfig": "829e821b36c920a12dc365d5ba3dc334ef474b763d4ec52ebfbb2cf69bcbef63",
+      "drivers/clk/qcom/Makefile": "efc99a59241ccb506ba7a9ec173c1053f6c2bcae0a9aecc1b0c7ed6c332f4a0b"
+    },
+    "runtime": "Not enabled by the Topaz RAM session. GPU OPP and rail vote integration pending.",
+    "upstream_reference": {
+      "path": "drivers/clk/qcom/gpucc-sm6115.c",
+      "linux_commit": "5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f",
+      "sha256": "1f0a0b01ab7bcefff1a782578f380e4a6742ed56f5f751e43a2ab9e9ee3ef657"
+    }
+  },
+  "adreno_khaje": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/graphics/gpu",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "khaje-gpu.dtsi": "16a1e2296edf6431f2baf33c3e5ffff2dccf13666dd87e6f3e7115f4cede9a8c",
+      "bengal-gpu.dtsi": "f31fab804578eada8335507a092189b769f0afb9525f5b19e22cd19fb6c27a94",
+      "adreno-gpulist.h": "2031053c74efcad721bed6b3ffe68c990b3c750de6c96752ef8d5f4ec72ce606",
+      "msm-arm-smmu-bengal.dtsi": "4e3a3df7f93f351b4a680eea65193d182010b66b9967068f741506ff7730a0af"
+    },
+    "protocol_reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-modules@7ce7a39670ce7b7a857c7c1d02705a225666fe40/qcom/opensource/graphics-kernel/adreno-gpulist.h",
+    "chip_id": "0x06010001",
+    "speedbins": [
+      0,
+      235,
+      216
+    ],
+    "patched_sha256": {
+      "drivers/gpu/drm/msm/adreno/a6xx_catalog.c": "936e6cb6c32c29e1af905d45fda9079cf9b9594406869dccf0fa67e2a1f02721",
+      "Documentation/devicetree/bindings/iommu/arm,smmu.yaml": "9a8295f18a6cacc3e415ca53164adb844a2a96264809ad7573b4e6973d316134"
+    },
+    "upstream_sha256": {
+      "drivers/gpu/drm/msm/adreno/a6xx_catalog.c": "17eb678609709a0c90f109e510036c4a71cc24408e92e44eabad728ce7d9d6d0",
+      "Documentation/devicetree/bindings/iommu/arm,smmu.yaml": "410e6cc8e55033638816cd59791885892e902153e76a4747478b409d9dc66efc"
+    }
+  },
+  "additional_objects": {
+    "khaje": {
+      "DRM_MSM": [
+        "drivers/gpu/drm/msm/adreno/a6xx_catalog.o"
+      ]
+    }
+  },
+  "rpm_power": {
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/pm6125-rpm-regulator.dtsi",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "pm6125-rpm-regulator.dtsi": "c81e7a2f2768398c43bcd111d139e1d796f253836ff33ba268ce3ac1a1a0a2f7"
+    },
+    "resources": {
+      "VDDCX": [
+        "rwcx",
+        0
+      ],
+      "VDDMX": [
+        "rwmx",
+        0
+      ]
+    },
+    "patched_sha256": {
+      "drivers/pmdomain/qcom/rpmpd.c": "005abe9b0666e997d63b69b6403315ac884fa8a45aa52cea6c74fe78ea939a5e",
+      "Documentation/devicetree/bindings/power/qcom,rpmpd.yaml": "4714b415c08e567025b39bf76fbc6137a3bdef4773ee4ef0802c87a984b68dfe"
+    },
+    "runtime": "Compile profile only. Firmware handoff and rail sequencing require target validation."
+  },
+  "usb_phy": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091/drivers/usb/phy/phy-msm-snps-hs.c",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "phy-msm-snps-hs.c": "d87a8677bfb891f84c5ef2c703bc5e874518edf669f14eec31370d427ba70b77",
+      "qcom/khaje-usb.dtsi": "2a7d6aed424422463395c7c5423909a222a07e0a91be67b340abafa06fd8f350"
+    },
+    "upstream_sha256": {
+      "drivers/phy/qualcomm/phy-qcom-snps-femto-v2.c": "019dd4759be4955dfae6d92192c2fceb085a4e6945607e4942fb746cf2ab65a9"
+    },
+    "patched_sha256": {
+      "drivers/phy/qualcomm/phy-qcom-snps-femto-v2.c": "ce83a6e01cef6a08225a59ec0feae44759e2207e8fca65e3591515ad820ab95a"
+    },
+    "tuning": "Legacy board values, bounded to four override byte registers. Supply rails unchanged."
   }
 }

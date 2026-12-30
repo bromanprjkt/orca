@@ -5,7 +5,7 @@ Artefak di `out/` ditujukan untuk pengembangan. Jalankan alat build dan pengujia
 ## Batas akses
 
 - [Pemeriksa rootfs](../scripts/build/rootfs_check.py) membaca arsip tanpa mengekstrak atau menjalankan isinya. Gunakan paket dari sumber yang sudah diverifikasi. QEMU user dapat mengakses berkas sesuai hak proses host.
-- Profil RAM mengunci akun root. [Inittab](../system/init/inittab) tidak membuka sesi login atau shell debug. Runlevel dasar tidak menyediakan layanan akses jarak jauh. Daftar repositori jaringan apk kosong.
+- Rootfs Alpine mengunci akun root. [Inittab](../system/init/inittab) tidak membuka sesi login atau shell debug. Runlevel dasar tidak menyediakan layanan akses jarak jauh. Daftar repositori jaringan apk kosong.
 - [Pratinjau grafis](QEMU.md) memakai mesin virtual tanpa NIC secara default. `--network` menambah satu NIC virtio dengan DHCP terisolasi tanpa rute atau penerusan port. Uji layanan tetap memakai hub internal. Pisahkan data pengujian dari berkas pribadi. Pembatasan folder pada Berkas hanya berlaku untuk navigasi.
 - [Pengendali Ethernet](../tests/boot/preview_network.sh) berjalan sebagai root di guest `virt` saat diminta. Shell tetap berjalan sebagai `nobody`. FIFO menerima satu byte untuk sambung atau putus pada `eth0`. Nama antarmuka, perintah dan alamat IP tidak diterima dari UI.
 - Simpan token, kunci privat, data biometrik, pengenal unit, dump mentah dan firmware terbatas di luar Git, artefak serta log CI. Tinjau pesan galat dan tangkapan layar sebelum dibagikan.
@@ -17,6 +17,8 @@ Buka **Setelan → Keamanan → PIN layar**, masukkan 6–12 digit dan konfirmas
 [ScreenLock](../ui/shell/ScreenLock.h) memakai OpenSSL 3 dari paket `libcrypto3`. Verifikasi scrypt memakai salt acak 16 byte, `N=32768`, `r=8`, `p=3` dan hasil 32 byte. Operasi berjalan di thread terpisah. Perbandingan menggunakan `CRYPTO_memcmp`. Direktori profil `security` memerlukan mode `0700` dan berkas `pin` memerlukan mode `0600`. Penulisan atomik mencatat percobaan sebelum verifikasi dengan jeda bertingkat 1–300 detik. Hanya satu sesi dapat menulis profil. Berkas rusak atau izin yang tidak sesuai menyebabkan layar tetap terkunci.
 
 Batas perlindungan mencakup jendela ORCA. Aplikasi Wayland lain termasuk Firefox, konsol, isi penyimpanan dan proses dengan UID sama berada di luar cakupan. Penghapusan profil, manipulasi jam dan serangan terhadap salinan data belum ditangani oleh penyimpanan tepercaya. Penguncian seluruh sesi memerlukan dukungan compositor, enkripsi penyimpanan, perlindungan percobaan di perangkat keras dan kebijakan pemulihan yang teruji. [Sidik jari](TOPAZ.md#sidik-jari) belum dapat digunakan.
+
+Saat menerima peristiwa tombol daya, shell Topaz mengunci sesi dan menampilkan bidang hitam. Pada [uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisik-topaz), tombol belum terdaftar. Gunakan **Kunci sekarang** untuk mengunci sesi secara manual. Jika tersedia, penekanan tombol berikutnya membuka halaman penguncian. Ketika PIN belum diatur, tersedia tombol buka layar tanpa autentikasi. PIN yang sudah diatur tetap wajib sesudah siklus tersebut. Bidang hitam belum mematikan backlight IPS atau menjalankan suspend. Pada profil `userdebug`, berkas dan konfigurasi PIN berada di `/home/orca` pada ext4. Data ini dirancang untuk bertahan setelah reboot dan hilang ketika image ditulis ulang. Penyimpanan belum terenkripsi. Label GPT, label ext4 dan penanda build tidak mengautentikasi sistem berkas. Kontainer boot pengembangan belum ditandatangani.
 
 ## Profil kernel ponsel
 
@@ -41,3 +43,9 @@ Kunci publik, sidik jari SHA-256 atas byte PEM dan nomor urut tepercaya harus be
 ## Pelaporan masalah
 
 Gunakan saluran privat yang disepakati dengan pengelola untuk masalah yang memuat informasi sensitif. Cantumkan versi, target, dampak dan bukti minimal yang sudah disamarkan. Hindari menyertakan kunci, arsip lengkap perangkat atau informasi autentikasi.
+
+## Diagnostik USB pengembangan
+
+`ORCA_DEBUG/1` membatasi akses ke lima snapshot teknis melalui daemon C. Proses melepas root, menolak nama berkas dari transport, memakai `O_NOFOLLOW` dan membatasi ukuran serta waktu balasan. Penyaring menghapus baris yang dikenali mengandung identitas atau rahasia. Pembatasan tersebut belum setara dengan audit keamanan lengkap.
+
+Protokol belum memakai autentikasi atau enkripsi. Komputer dengan akses fisik USB dapat membaca diagnostik yang tersedia. Layanan tidak menerima shell, input PIN, reboot atau penulisan partisi. Matikan layanan atau rancang persetujuan akses yang diautentikasi sebelum memasukkannya ke image produksi. Konsol kernel USB dinonaktifkan untuk menjaga pemisahan data protokol dan keluaran boot.

@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 
 Flickable {
     id: settings
+    onMovingChanged: if (settings.host.frameTiming) settings.host.frameTiming.scrolling(settings, moving)
     required property var host
     readonly property string query: search.text.trim().toLowerCase()
     objectName: "preferences"

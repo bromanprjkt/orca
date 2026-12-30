@@ -1,0 +1,80 @@
+"""Check the Khaje GPU port and the bounded USB PHY tuning decoder."""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/build"))
+import kernel
+
+
+class TopazGpuTests(unittest.TestCase):
+    def test_catalog_preserves_bengal_and_adds_khaje_identity(self):
+        text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
+        additions = "\n".join(line[1:] for line in text.splitlines()
+                              if line.startswith("+") and not line.startswith("+++"))
+        self.assertIn("ADRENO_CHIP_IDS(0x06010001)", additions)
+        self.assertIn('.machine = "qcom,khaje"', additions)
+        bins = re.findall(r"\{ (\d+),\s+(\d+) \}", additions)
+        self.assertEqual(bins, [("0", "0"), ("235", "1"), ("216", "2")])
+        self.assertIn('"a630_sqe.fw"', additions)
+        self.assertIn('"a610_zap.mdt"', additions)
+        self.assertFalse(any(line.startswith("-") and not line.startswith("---")
+                             for line in text.splitlines()))
+
+    def test_catalog_is_built_with_the_driver(self):
+        catalog = "drivers/gpu/drm/msm/adreno/a6xx_catalog.o"
+        for profile in kernel.BOARDS:
+            targets = kernel.object_targets(profile)
+            self.assertEqual(targets[catalog], "DRM_MSM")
+            self.assertIn(kernel.objects_for(profile)["DRM_MSM"], targets)
+        self.assertNotIn(catalog, kernel.object_targets("virt"))
+        with patch.dict(kernel.SPEC["additional_objects"]["khaje"], DRM_MSM=[catalog, catalog]):
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                kernel.object_targets("topaz")
+        with patch.dict(kernel.SPEC["additional_objects"]["khaje"], UNKNOWN=[catalog]):
+            with self.assertRaisesRegex(ValueError, "built-in"):
+                kernel.object_targets("topaz")
+
+    def test_rpm_uses_confirmed_resources(self):
+        patch_text = (kernel.KERNEL / "rpmpd-khaje.patch").read_text()
+        self.assertIn("[SM6225_VDDCX] = &cx_rwcx0_lvl", patch_text)
+        self.assertIn("[SM6225_VDDMX] = &mx_rwmx0_lvl", patch_text)
+        self.assertIn('"qcom,sm6225-rpmpd"', patch_text)
+        self.assertEqual(kernel.SPEC["rpm_power"]["resources"],
+                         {"VDDCX": ["rwcx", 0], "VDDMX": ["rwmx", 0]})
+        self.assertIn("QCOM_RPMPD", kernel.objects_for("topaz"))
+
+    def test_gpu_compile_tree_keeps_dependencies_inactive(self):
+        text = (kernel.TREE / "khaje-gpu.dtsi").read_text()
+        for node in ("gpu@5900000", "gmu@596a000", "clock-controller@5990000",
+                     "iommu@59a0000", "efuse@1b40000"):
+            body = text.split(node + " {", 1)[1].split("};", 1)[0]
+            self.assertIn('status = "disabled";', body)
+        self.assertEqual(re.findall(r"opp-hz = /bits/ 64 <(\d+)>", text), ["320000000"])
+        self.assertIn("opp-supported-hw = <0x7>", text)
+        self.assertIn("<&rpmpd_opp_low_svs>", text)
+        self.assertIn('firmware-name = "qcom/xiaomi/topaz/a610_zap.mdt"', text)
+        self.assertNotIn("qcom,qrb4210", text)
+        self.assertIn('"khaje-gpu.dtsi"', (kernel.TREE / "khaje.dtsi").read_text())
+        self.assertIn(kernel.TREE / "khaje-gpu.dtsi", kernel.SOURCES)
+
+    def test_phy_tuning_bounds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            binary = Path(folder) / "femto-tuning-test"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            "-I", kernel.USB_PHY[0].parent,
+                            ROOT / "tests/kernel/femto_tuning_test.c", "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=5)
+
+    def test_phy_keeps_legacy_tuning_and_corrects_refclk_mask(self):
+        text = (kernel.KERNEL / "usb-phy-khaje.patch").read_text()
+        self.assertIn("+\t\t\t\t\tREFCLK_SEL_MASK, REFCLK_SEL_DEFAULT);", text)
+        self.assertIn("qcom_snps_hsphy_valid_override(seq, count)", text)
+        self.assertIn('"qcom,param-override-seq"', text)
+        self.assertIn('"qcom,sm6225-usb-hs-phy"', kernel.TOPAZ_USB[0].read_text())

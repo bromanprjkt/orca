@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 28 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di QEMU. Target berikutnya adalah memvalidasi prasyarat boot Topaz dan Tapas. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 30 Desember 2026. [Uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisik-topaz) pada profil terdahulu mengonfirmasi boot, sentuhan dasar dan pembacaan lima laporan USB. Koneksi masih terputus sesekali, tombol belum terdaftar dan interval frame belum stabil. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -9,8 +9,12 @@ Pembaruan 28 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di
 | 2 | [Rootfs](BUILD.md#rootfs-alpine) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua rakitan 22 paket identik. Uji arsip dan siklus apk lulus. |
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
-| 3 | [Boot fisik](BOOT.md) | `BLOCKED` | `NOT_TESTED` | Memerlukan DT aktif, peta RAM, regulator, media rootfs, konsol serta pemulihan. |
+| 3 | [Rootfs ext4 Topaz](USERDEBUG.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Perakitan konsol dan Qt, pemeriksaan ext4 dan pencocokan input lokal. |
+| 3 | [Boot Topaz dari UFS](BOOT.md#format-boot-topaz) | `BLOCKED` | `NOT_TESTED` | [Binding penyedia UFS](TOPAZ.md#penyimpanan-ufs-dan-regulator) pada DTB referensi belum didukung langsung. Boot dan persistensi memerlukan verifikasi pada perangkat. |
+| 3 | [Boot fisik profil RAM terdahulu](BOOT.md) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai setelah userdata dihapus dan image ditulis ke slot aktif `a`. Dua salinan boot kini berisi ORCA. Log kernel terpilih tersedia lewat USB. Cadangan boot Android belum tersedia. |
+| 3 | [Diagnostik framebuffer ABL](BOOT.md#diagnostik-boot-topaz) | `IMPLEMENTED` | `PHYSICAL_DEVICE_TESTED` | Beranda tampil melalui handoff ABL dan simpledrm pada uji manual. Log awal pada layar belum direkam. |
 | 3 | [Dual boot Android dan ORCA](BOOT.md#kelayakan-dual-boot) | `BLOCKED` | `NOT_TESTED` | Belum ada jalur yang terverifikasi untuk mempertahankan instalasi Android dan menambahkan menu boot. |
+| 3 | [Probe sebelum kernel](BOOT.md#probe-sebelum-kernel) | `IMPLEMENTED` | `COMPILED` | Image ARM64 mandiri dan dua kontainer 32 KiB dengan satu perbedaan field header. Uji native, dua kompilasi bersih dan pembaca AOSP lulus. Belum ada bukti fisik untuk probe. |
 | 4 | [Inventaris Linux](HARDWARE.md#inventaris-linux) | `IMPLEMENTED` | `EMULATOR_TESTED` | Enumerasi pada mesin `virt`. Fungsi periferal kedua ponsel belum diuji di ORCA. |
 | 4 | Jaringan dan memori virtual | `IMPLEMENTED` | `EMULATOR_TESTED` | UDP dua arah, DHCP dari shell, pembatasan cgroup dan swap zRAM lulus di [QEMU](QEMU.md). |
 | 5 | [Shell Qt Quick](SHELL.md) | `IN_PROGRESS` | `EMULATOR_TESTED` | Navigasi, gestur dan siklus Ethernet lulus pada kernel ORCA. |
@@ -19,6 +23,19 @@ Pembaruan 28 Desember 2026. ORCA dapat menjalankan kernel dan antarmuka ARM64 di
 | 7 | [Aplikasi native](SHELL.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Berkas, Setelan dan PIN berada di shell. Kamera membutuhkan Qt Multimedia. Firefox memerlukan sesi Wayland. Pengelola paket hanya untuk pengembangan. |
 | 8 | [Validasi tanda tangan](SECURITY.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Satu rootfs laboratorium dan kunci uji sementara. |
 | 8 | [Pemulihan dan rilis](RELEASE.md) | `BLOCKED` | `NOT_TESTED` | Jalur pemulihan perangkat dan pengelolaan kunci produksi masih terbuka. |
+
+## Respons antarmuka dan GPU
+
+Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuhan, dengan kelancaran yang masih gagal. Unit memakai panel IPS pengganti. [Catatan evaluasi](INTEGRATION.md#evaluasi-respons-dan-port-gpu-30-desember-2026) mempertahankan hasil tersebut sebagai regresi performa yang belum terisolasi.
+
+| Komponen | Implementasi | Verifikasi | Batas |
+|---|---|---|---|
+| GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | Profil grafis masih memakai CPU. DRM MSM belum diaktifkan. |
+| Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Statistik Qt terbaca lewat USB. P95 interval mencapai 150,81 ms pada salah satu jendela 240 sampel. Dampak pemilihan inti belum diisolasi. |
+| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Validasi PON gagal pada run 52754572086. Shell mendeteksi nol perangkat evdev tombol. Penguncian Qt diuji terpisah. |
+| PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | `HELLO` dan kelima laporan berhasil melalui USBFS. Pengulangan masih mengalami putus koneksi dan `EPROTO`. |
+| Presentasi DRM dumb buffer | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Backend aktif pada run 52742104726. Kelancaran masih gagal. Rasterisasi tetap CPU, scanout fisik belum diukur. |
 
 ## Prioritas berikutnya
 

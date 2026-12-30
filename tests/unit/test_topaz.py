@@ -17,6 +17,35 @@ import topaz_unit
 
 
 class TopazTest(unittest.TestCase):
+    def test_input_adapter_precedes_shared_gpio_scan_and_removes_old_aliases(self):
+        source = kernel.TOPAZ_INPUT[0].read_text()
+        self.assertIn("core_initcall_sync(topaz_input_init);", source)
+        self.assertNotIn("postcore_initcall", source)
+        for name in ("irq", "reset", "avdd"):
+            self.assertIn(f'topaz_input_remove(touch, "focaltech,{name}-gpio");', source)
+            self.assertIn(f'topaz_input_set(touch, "{name}-gpios", pins, sizeof(pins));', source)
+        self.assertIn('topaz_input_set(alternate, "status", "disabled", sizeof("disabled"));', source)
+        validator = kernel.TOPAZ_INPUT[1].read_text()
+        self.assertIn('fdt_node_check_compatible(fdt, node, "goodix,gt9896")', validator)
+        self.assertIn('topaz_fdt_u32(fdt, node, "reg", 0x5d)', validator)
+
+    def test_fts_decoding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "touch"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", kernel.TOUCH[0].parent,
+                            Path(__file__).with_name("topaz_fts_test.c"), "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=5)
+
+    def test_topaz_only_inactive_touch_and_framebuffer(self):
+        self.assertIn("TOUCHSCREEN_TOPAZ_FTS", kernel.objects_for("topaz"))
+        self.assertNotIn("TOUCHSCREEN_TOPAZ_FTS", kernel.objects_for("tapas"))
+        tree = (kernel.TREE / "topaz.dts").read_text()
+        self.assertIn('compatible = "xiaomi,topaz-fts";', tree)
+        self.assertIn('compatible = "simple-framebuffer";', tree)
+        self.assertEqual(tree.count("framebuffer@5c000000 {"), 2)
+        for node in re.findall(r"(?:framebuffer@5c000000|touchscreen@38) [{]([^}]+)", tree):
+            self.assertIn('status = "disabled";', node)
+
     def test_gauge_decoding(self):
         with tempfile.TemporaryDirectory() as temp:
             binary = Path(temp) / "gauge"
@@ -40,7 +69,8 @@ class TopazTest(unittest.TestCase):
         for name in ("xiaomi", "codelinaro", "zepharo", "google", "tnf_dts", "dts"):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
-            source = "tnf_dts" if name == "fingerprint_irq" else "xiaomi"
+            source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts", "boot_display", "topaz_input",
+                                           "topaz_usb", "adreno_khaje", "rpm_power") else "xiaomi"
             self.assertIn(pins[source]["commit"], kernel.SPEC[name]["reference"])
 
     def test_fingerprint_irq_never_enables_biometric_access(self):
@@ -61,7 +91,7 @@ class TopazTest(unittest.TestCase):
         clocks, header = (file.read_text() for file in kernel.CLOCKS)
         clock_definitions = header.split("/* GCC block reset", 1)[0]
         ids = dict(re.findall(r"^#define (\w+)\s+(\d+)$", clock_definitions, re.M))
-        self.assertEqual(len(ids), 37)
+        self.assertEqual(len(ids), 54)
         self.assertEqual(len(ids), len(set(ids.values())))
         for idx in range(6):
             gate = f"GCC_QUPV3_WRAP0_S{idx}_CLK"
@@ -98,6 +128,52 @@ class TopazTest(unittest.TestCase):
             for option in ("QCOM_APCS_IPC", "RPMSG_QCOM_GLINK_RPM", "QCOM_CLK_SMD_RPM",
                            "REGULATOR_QCOM_SMD_RPM", "SCSI_UFS_QCOM", "PHY_QCOM_QMP_UFS"):
                 self.assertIn(option, options)
+
+    def test_fifo_clock_descriptor_keeps_only_usb_phy_reset(self):
+        source = kernel.CLOCKS[0].read_text()
+        clocks = source.split("gcc_khaje_fifo_clocks[] = {", 1)[1].split("};", 1)[0]
+        ids = set(re.findall(r"\[(\w+)\] =", clocks))
+        self.assertEqual(ids, {"GPLL0", "GPLL0_OUT_EVEN", "GPLL6", "GPLL6_OUT_EVEN",
+                              "GCC_QUPV3_WRAP_0_M_AHB_CLK", "GCC_QUPV3_WRAP_0_S_AHB_CLK",
+                              "GCC_QUPV3_WRAP0_CORE_CLK", "GCC_QUPV3_WRAP0_CORE_2X_CLK",
+                              "GCC_QUPV3_WRAP0_S2_CLK", "GCC_QUPV3_WRAP0_S2_CLK_SRC",
+                              "GCC_CFG_NOC_USB3_PRIM_AXI_CLK", "GCC_SYS_NOC_USB3_PRIM_AXI_CLK",
+                              "GCC_USB30_PRIM_MASTER_CLK", "GCC_USB30_PRIM_MASTER_CLK_SRC",
+                              "GCC_USB30_PRIM_MOCK_UTMI_CLK", "GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC",
+                              "GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC",
+                              "GCC_USB30_PRIM_SLEEP_CLK", "GCC_USB3_PRIM_CLKREF_CLK",
+                              "GCC_AHB2PHY_USB_CLK"})
+        descriptor = source.split("gcc_khaje_fifo_desc = {", 1)[1].split("};", 1)[0]
+        self.assertIn(".clks = gcc_khaje_fifo_clocks", descriptor)
+        self.assertIn(".driver_data = &gcc_khaje_fifo_data", descriptor)
+        for field in (".gdscs", ".num_gdscs"):
+            self.assertNotIn(field, descriptor)
+        self.assertIn(".resets = gcc_khaje_fifo_resets", descriptor)
+        resets = source.split("gcc_khaje_fifo_resets[] = {", 1)[1].split("};", 1)[0]
+        self.assertEqual(re.findall(r"\[(\w+)\] =", resets), ["GCC_QUSB2PHY_PRIM_BCR"])
+        self.assertIn("0x1c000", resets)
+        self.assertIn("fifo && !storage ? &gcc_khaje_fifo_desc : &gcc_khaje_desc", source)
+        self.assertIn('"xiaomi,topaz-ufs-clocks"', source)
+        self.assertIn('"xiaomi,topaz-fifo-clocks"', source)
+        dfs = source.split("fifo_qup_dfs[] = {", 1)[1].split("};", 1)[0]
+        self.assertEqual(re.findall(r"DEFINE_RCG_DFS\((\w+)\)", dfs), ["se2_src"])
+
+    def test_gpu_clock_port_preserves_khaje_pll_types_and_separate_fifo_scope(self):
+        source, header = (file.read_text() for file in kernel.GPU_CLOCKS)
+        self.assertIn("CLK_ALPHA_PLL_TYPE_ZONDA", source)
+        self.assertIn("CLK_ALPHA_PLL_TYPE_LUCID", source)
+        self.assertIn('"qcom,khaje-gpucc"', source)
+        self.assertNotIn('"qcom,sm6115-gpucc"', source)
+        self.assertIn("#define GPU_CX_GDSC 0", header)
+        self.assertIn("#define GPU_GX_GDSC 1", header)
+        gcc = kernel.CLOCKS[0].read_text()
+        broad = gcc.split("gcc_khaje_clocks[] = {", 1)[1].split("};", 1)[0]
+        fifo = gcc.split("gcc_khaje_fifo_clocks[] = {", 1)[1].split("};", 1)[0]
+        for name in ("GCC_BIMC_GPU_AXI_CLK", "GCC_GPU_GPLL0_CLK_SRC",
+                     "GCC_GPU_GPLL0_DIV_CLK_SRC", "GCC_GPU_MEMNOC_GFX_CLK",
+                     "GCC_GPU_SNOC_DVM_GFX_CLK", "GCC_GPU_THROTTLE_CORE_CLK"):
+            self.assertIn("[" + name + "]", broad)
+            self.assertNotIn(name, fifo)
 
     def test_phone_profiles_select_only_their_own_hardware(self):
         self.assertEqual(set(kernel.BOARDS), {"topaz", "tapas"})

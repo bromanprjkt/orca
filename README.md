@@ -2,9 +2,13 @@
 
 ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
 
-**Pratinjau tersedia di QEMU ARM64.** Kernel `7.3.11-orca` berhasil menjalankan dua siklus boot dan memuat Beranda. Port Topaz dan Tapas masih dalam pengembangan. Belum tersedia image untuk dipasang di ponsel.
+**Status pada 30 Desember 2026.** Versi terdahulu mencapai Beranda dan menerima sentuhan dasar pada Topaz. Profil `userdebug` kini memisahkan kernel dan sistem berkas. Boot dari UFS belum diuji pada perangkat. Pratinjau QEMU ARM64 tersedia untuk pengujian antarmuka.
 
 ## Menjalankan ORCA
+
+[Topaz userdebug](documentation/USERDEBUG.md) memakai Linux `7.3.11-orca` dan rootfs ext4 pada partisi `userdata` di UFS internal. Build konsol dan Qt menghasilkan `boot.img` serta `userdata.ext4` yang harus berasal dari satu percobaan CI.
+
+**Risiko data.** Kedua slot Android berbagi `userdata`. Menulis image sistem ke partisi tersebut menggantikan data Android. Artefak ini masih untuk pemeriksaan pengembangan.
 
 Untuk checkout baru, ikuti [panduan perakitan QEMU](documentation/QEMU.md#merakit-pratinjau). Git hanya menyimpan sumber, konfigurasi dan pengujian. Setelah paket pratinjau tersedia, jalankan dari direktori proyek sebagai pengguna biasa.
 
@@ -22,8 +26,10 @@ Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding 
 | Target | Hasil pengujian | Batas |
 |---|---|---|
 | QEMU `virt` | Boot, OpenRC, reboot, shutdown, input virtual, UDP, Binder dan zRAM lulus. Shell berjalan dengan rendering perangkat lunak. | Performa GPU dan konsumsi daya pada ponsel belum diukur. |
-| Topaz | Profil Khaje dengan driver kandidat NFC ST21. Inventaris Android mengonfirmasi Khaje ID 518 dan ST21. | DTB uji. Boot fisik menunggu validasi device tree, memori, daya dan pemulihan. |
+| Topaz | [Uji fisik sebelumnya](documentation/INTEGRATION.md#diagnostik-usb-fisik-topaz) mencapai Beranda, menerima sentuhan dasar dan membaca lima laporan [USB ORCA](documentation/TESTING.md#log-usb-topaz). | Boot `userdebug`, tombol dan akselerasi GPU belum terverifikasi. Koneksi USB dan interval frame belum stabil. |
 | Tapas | Profil Khaje dengan ID board tersendiri dan NFC dinonaktifkan. | DTB uji. Identitas dan periferal belum diperiksa pada unit Tapas. |
+
+[Pengukuran fisik Topaz](documentation/INTEGRATION.md#diagnostik-usb-fisik-topaz) mencatat interval frame Qt dan kesalahan input. GPUCC sudah lulus kompilasi objek. Akselerasi GPU masih memerlukan integrasi dan pengujian perangkat.
 
 [Status pengembangan](documentation/ROADMAP.md) mencatat hasil setiap komponen. Lihat [port Topaz dan Tapas](documentation/TOPAZ.md) untuk detail driver dan [matriks perangkat keras](documentation/HARDWARE.md) untuk bukti yang masih diperlukan.
 

@@ -1,0 +1,77 @@
+--- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+@@ -680,6 +680,32 @@
+ 
+ static const struct adreno_info a6xx_gpus[] = {
+ 	{
++		.chip_ids = ADRENO_CHIP_IDS(0x06010001),
++		.family = ADRENO_6XX_GEN1,
++		.revn = 610,
++		.fw = {
++			[ADRENO_FW_SQE] = "a630_sqe.fw",
++		},
++		.gmem = (SZ_128K + SZ_4K),
++		.quirks = ADRENO_QUIRK_4GB_VA,
++		.inactive_period = DRM_MSM_INACTIVE_PERIOD,
++		.funcs = &a6xx_gmuwrapper_funcs,
++		.zapfw = "a610_zap.mdt",
++		.a6xx = &(const struct a6xx_info) {
++			.hwcg = a612_hwcg,
++			.protect = &a630_protect,
++			.gbif_cx = a640_gbif,
++			.gmu_cgc_mode = 0x00020202,
++			.prim_fifo_threshold = 0x00080000,
++		},
++		/* Khaje A610v2 bins from the pinned SM6225 GPU overlay. */
++		.machine = "qcom,khaje",
++		.speedbins = ADRENO_SPEEDBINS(
++			{ 0,   0 },
++			{ 235, 1 },
++			{ 216, 2 },
++		),
++	}, {
+ 		.chip_ids = ADRENO_CHIP_IDS(0x06010000),
+ 		.family = ADRENO_6XX_GEN1,
+ 		.revn = 610,
+--- a/Documentation/devicetree/bindings/iommu/arm,smmu.yaml
++++ b/Documentation/devicetree/bindings/iommu/arm,smmu.yaml
+@@ -61,6 +61,7 @@
+               - qcom,sdx75-smmu-500
+               - qcom,shikra-smmu-500
+               - qcom,sm6115-smmu-500
++              - qcom,sm6225-smmu-500
+               - qcom,sm6125-smmu-500
+               - qcom,sm6350-smmu-500
+               - qcom,sm6375-smmu-500
+@@ -87,6 +88,7 @@
+               - qcom,sc8280xp-smmu-500
+               - qcom,sdm845-smmu-500
+               - qcom,sm6115-smmu-500
++              - qcom,sm6225-smmu-500
+               - qcom,sm6350-smmu-500
+               - qcom,sm6375-smmu-500
+               - qcom,sm8150-smmu-500
+@@ -113,6 +115,7 @@
+               - qcom,sc8280xp-smmu-500
+               - qcom,shikra-smmu-500
+               - qcom,sm6115-smmu-500
++              - qcom,sm6225-smmu-500
+               - qcom,sm6125-smmu-500
+               - qcom,sm8150-smmu-500
+               - qcom,sm8250-smmu-500
+@@ -493,6 +496,7 @@
+                 - qcom,qcm2290-smmu-500
+                 - qcom,qcs615-smmu-500
+                 - qcom,sm6115-smmu-500
++              - qcom,sm6225-smmu-500
+                 - qcom,sm6125-smmu-500
+             - const: qcom,adreno-smmu
+             - const: qcom,smmu-500
+@@ -636,6 +640,7 @@
+                 - qcom,sa8775p-smmu-500
+                 - qcom,shikra-smmu-500
+                 - qcom,sm6115-smmu-500
++              - qcom,sm6225-smmu-500
+                 - qcom,sm6125-smmu-500
+                 - qcom,sm8150-smmu-500
+                 - qcom,sm8250-smmu-500

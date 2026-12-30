@@ -29,7 +29,7 @@ def inspect(build, profile, output):
     require(f'CONFIG_CC_VERSION_TEXT="{versions["clang"]["version"]}"' in config.read_text().splitlines(),
             "unexpected Kconfig compiler")
     objects = {}
-    for option, path in kernel.objects_for(profile).items():
+    for path, option in kernel.object_targets(profile).items():
         obj = build / path
         command = obj.with_name(f".{obj.name}.cmd")
         text = command.read_text()

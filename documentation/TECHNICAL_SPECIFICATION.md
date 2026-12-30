@@ -5,9 +5,9 @@
 | Lapisan | Kontrak |
 |---|---|
 | CPU dan ABI | ARM64 little-endian. Program userspace dinamis memakai `aarch64-linux-musl` dan loader `/lib/ld-musl-aarch64.so.1`. |
-| Kernel | Linux dengan akhiran `-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` membatasi keluaran pada bukti kompilasi. |
-| Sistem dasar | Alpine ARM64. BusyBox menjalankan PID 1, OpenRC mengatur runlevel, apk mengelola paket. |
-| Tampilan | Klien Qt 6/QML memakai linuxfb di QEMU dan Wayland untuk pengujian dengan Weston. |
+| Kernel | Linux `7.3.11-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` dan `tapas` menguji driver dan DTB. Profil [topaz-userdebug](USERDEBUG.md) memuat driver UFS, GPT dan ext4 langsung di kernel. |
+| Sistem dasar | Alpine ARM64. Pada Topaz, `/sbin/orca-init` memeriksa root UFS lalu menjalankan BusyBox init sebagai PID 1. OpenRC mengatur runlevel dan apk mengelola paket. |
+| Tampilan | Qt 6/QML memakai linuxfb di QEMU dan Wayland untuk pengujian dengan Weston. Profil grafis Topaz memilih linuxfb dengan DRM dumb buffer pada simpledrm, fallback fbdev, evdev dan rendering CPU. [Pengukuran fisik](INTEGRATION.md#diagnostik-usb-fisik-topaz) menunjukkan interval frame Qt belum stabil. Scanout panel belum diukur. |
 | Aplikasi | Shell membaca basis data apk, direktori yang dipilih dan antarmuka Linux. Fitur eksperimental memerlukan opsi peluncuran khusus. |
 
 ## Struktur sumber
@@ -32,6 +32,9 @@ Perakit menulis hasil ke direktori baru. Setiap tahap memeriksa daftar berkas, s
 | Program musl | ELF AArch64 PIE, loader musl, hanya dependensi libc, tanpa RPATH atau RUNPATH. Dua kompilasi bersih harus identik. |
 | Rootfs | `orca-aarch64.tar`, `alpine.json`, `manifest.json`, `build.log` dan `SHA256SUMS`. Periksa arsitektur, hak akses, akun, tautan, paket dan layanan. |
 | Kernel | `kernel.config`, manifes, log dan checksum. Mode Image memerlukan header ARM64 dan konfigurasi tertanam yang cocok. |
+| Topaz userdebug | `userdata.ext4` 512 MiB, fragmen Kconfig, manifes dan checksum. Periksa label `ORCA_DEBUG`, blok 4 KiB, konsistensi ext4, kepemilikan, hak akses dan program init. Cocokkan `userdata_sha256` dengan manifes kernel dan boot. |
+| Kontainer Topaz | `boot.img`, manifes dan checksum. Validasi header v4, batas ukuran kontainer dan memori kernel, isi Image, padding dan penutup CPIO. Kontainer tidak ditandatangani dan memerlukan DTB eksternal. |
+| Probe boot Topaz | ELF ARM64 mandiri, Image maksimal 256 KiB dan dua kontainer v4. Periksa segmen ELF, BSS, relokasi, header, sumber libfdt, lisensi dan checksum. Probe tidak memuat kernel atau rootfs. Hasilnya tidak membuktikan boot Linux. |
 | Uji layanan | `console.log`, manifes dan checksum. Hash Image dan rootfs, versi kernel, urutan tindakan dan sampel swap harus cocok. |
 | Pratinjau grafis | `Image`, `preview.cpio`, `qt.sfs`, alat QEMU, manifes, log dan checksum. Modul tambahan hanya berlaku untuk kernel pembanding yang cocok. |
 

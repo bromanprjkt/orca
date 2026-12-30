@@ -52,17 +52,18 @@ def tools(profile, work):
     return clang, linker, versions
 
 
-def compile_probe(directory, target, sysroot, clang, linker):
+def compile_probe(directory, target, sysroot, clang, linker, *, source=SOURCE,
+                  binary=BINARY, extra_cflags=()):
     directory.mkdir()
     obj = directory / "probe.o"
-    elf = directory / BINARY
+    elf = directory / binary
     lib = sysroot / "usr/lib"
     env = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH") if k in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0", TMPDIR=str(directory))
     commands = [
         [clang, "--no-default-config", f"--target={target}", f"--sysroot={sysroot}",
          "-nostdinc", "-isystem", sysroot / "usr/include", "-std=c11", "-Wall", "-Wextra",
-         "-Werror", "-Os", "-fPIE", "-fno-ident", "-c", SOURCE, "-o", obj],
+         "-Werror", "-Os", "-fPIE", "-fno-ident", *extra_cflags, "-c", source, "-o", obj],
         [linker, "-m", "aarch64elf", f"--sysroot={sysroot}", "-pie", "-z", "relro",
          "-z", "now", "--dynamic-linker=/lib/ld-musl-aarch64.so.1", "-o", elf,
          lib / "Scrt1.o", lib / "crti.o", obj, lib / "libc.so", lib / "crtn.o"],

@@ -9,6 +9,7 @@ ORCA menjalankan Linux ARM64 dengan userspace Alpine. Kernel menyediakan akses p
 | QEMU user | Program ARM64, loader musl dan pustaka target pada kernel host | Uji program, transaksi apk dan klien Qt dengan Weston. |
 | QEMU system `virt` | Image ORCA, initramfs Alpine, BusyBox init dan OpenRC | Boot penuh, driver virtio, layanan, diagnostik dan pratinjau linuxfb. |
 | Topaz | Kernel ORCA dengan konfigurasi Khaje dan DTS uji | Kompilasi objek dan DTB. Integrasi bootloader dan periferal masih terbuka. |
+| [Topaz userdebug](USERDEBUG.md) | Kernel ORCA, DTB firmware, rootfs ext4 pada UFS dan OpenRC | Pemeriksaan image lokal. Boot fisik dari UFS belum diuji. |
 
 [Keputusan arsitektur](DECISIONS.md) mencatat batas setiap profil. [Spesifikasi teknis](TECHNICAL_SPECIFICATION.md) memetakan direktori dan format artefak.
 
@@ -16,7 +17,7 @@ ORCA menjalankan Linux ARM64 dengan userspace Alpine. Kernel menyediakan akses p
 
 [Inittab](../system/init/inittab) memanggil OpenRC untuk `sysinit`, `boot`, `default` dan `shutdown`. [Rootfs dasar](../build/rootfs/alpine.json) menjalankan `devfs` dan `sysfs` pada `sysinit`, `hostname` pada `boot` dan `killprocs` pada `shutdown`. Runlevel `default` awalnya kosong. Profil uji menambahkan layanan sesuai kebutuhan.
 
-Initramfs harus menyediakan konsol dan node perangkat sebelum membuka media rootfs. [Kconfig](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/drivers/base/Kconfig) menjelaskan batas `DEVTMPFS_MOUNT` saat memakai initramfs. Periksa pemasangan devtmpfs sejak awal dan uji event sambung serta lepas setelah sistem aktif. [Skrip mdev Alpine](ALPINE_PACKAGES.md#isi-paket-dasar) memakai antarmuka hotplug yang bergantung pada [UEVENT_HELPER](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/kernel/sysctl.c). Aktivasi hotplug dan pemilihan pengelola perangkat produksi masih terbuka.
+Pada Topaz, kernel memasang ext4 dan devtmpfs sebelum memulai `/sbin/orca-init`. PID 1 memeriksa jenis filesystem, perangkat blok dan partisi lalu menjalankan BusyBox init. Pada QEMU, initramfs menyediakan konsol dan node perangkat. [Kconfig](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/drivers/base/Kconfig) menjelaskan batas `DEVTMPFS_MOUNT` saat memakai initramfs. Periksa pemasangan devtmpfs sejak awal dan uji event sambung serta lepas setelah sistem aktif. [Skrip mdev Alpine](ALPINE_PACKAGES.md#isi-paket-dasar) memakai antarmuka hotplug yang bergantung pada [UEVENT_HELPER](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/kernel/sysctl.c). Aktivasi hotplug dan pemilihan pengelola perangkat produksi masih terbuka.
 
 Gunakan sysfs, netlink, evdev, ALSA dan D-Bus sesuai kebutuhan. Bila compositor memerlukan udev dan pengelolaan seat, evaluasi eudev dan seatd. Hindari dua pengelola yang mengubah node perangkat yang sama.
 

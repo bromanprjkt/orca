@@ -154,8 +154,8 @@ def verify(directory):
             and report["verification"] == "INTEGRATION_TESTED" and report["device"] == "NOT_TESTED",
             "invalid rootfs status")
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        require(report["revision"] == os.environ["GITHUB_SHA"] and report["build_id"] == os.environ["GITHUB_RUN_ID"],
-                "wrong run")
+        require(report["revision"] == os.environ["GITHUB_SHA"] and report["build_id"] == os.environ["GITHUB_RUN_ID"]
+                and report.get("attempt") == os.environ["GITHUB_RUN_ATTEMPT"], "wrong run or attempt")
     check_archive(directory / TAR, json.loads(LOCK.read_text()), INITTAB.read_bytes())
 
 
@@ -181,6 +181,7 @@ def build(directory, offline):
             "project": "ORCA", "target": "aarch64-linux-musl", "source_sha256": source,
             "revision": run("git", "-C", ROOT, "rev-parse", "HEAD") if (ROOT / ".git").exists() else None,
             "build_id": os.environ.get("GITHUB_RUN_ID", f"local-{source[:12]}"),
+            "attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
             "python": platform.python_version(), "tools": spec["host"], "rootfs_sha256": digest,
             "verification": "INTEGRATION_TESTED", "device": "NOT_TESTED",
         }

@@ -1,0 +1,30 @@
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -31,6 +31,17 @@
+ 	  Use active-mode GPIO interrupts and XO-clocked FIFO I2C.
+ 	  Suspend, RPM voltage changes and firmware uploads are not supported.
+ 
++config QCOM_TOPAZ_USB
++	bool "Topaz RAM USB diagnostic binding adapter"
++	depends on QCOM_TOPAZ_INPUT && USB_DWC3_QCOM=y && USB_DWC3_GADGET
++	depends on USB_G_SERIAL=y
++	depends on PHY_QCOM_USB_SNPS_FEMTO_V2=y
++	help
++	  Adapt the verified Khaje DWC3 wrapper for USB2 diagnostics.
++	  Use the upstream Femto PHY with firmware-owned supply rails.
++	  The RAM session exposes CDC ACM without a login shell.
++	  Host mode, suspend and persistent storage access are not supported.
++
+ config QCOM_PAS
+ 	tristate "Qualcomm generic PAS interface driver"
+ 	help
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -3,6 +3,7 @@
+ # Makefile for the linux kernel.
+ #
+ 
++obj-$(CONFIG_QCOM_TOPAZ_USB)	+= topaz-usb.o
+ obj-$(CONFIG_QCOM_TOPAZ_INPUT)	+= topaz-input.o
+ obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o

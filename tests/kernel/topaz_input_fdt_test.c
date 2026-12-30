@@ -1,0 +1,645 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Synthetic positive/negative fixtures for the exact kernel binding validator. */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <libfdt.h>
+
+#include "topaz-input-fdt.h"
+#include "topaz-ufs-fdt.h"
+#include "topaz-usb-fdt.h"
+#include "topaz-keys-fdt.h"
+
+static unsigned char tree[16384] __attribute__((aligned(8)));
+static struct topaz_input_fdt wiring;
+
+static int path(const char *name)
+{
+	int node = fdt_path_offset(tree, name);
+
+	assert(node >= 0);
+	return node;
+}
+
+static void cells(int node, const char *name, const unsigned int *values, unsigned int n)
+{
+	fdt32_t data[18];
+	unsigned int i;
+
+	assert(n <= sizeof(data) / sizeof(data[0]));
+	for (i = 0; i < n; i++)
+		data[i] = cpu_to_fdt32(values[i]);
+	assert(!fdt_setprop(tree, node, name, data, n * 4));
+}
+
+static void prepare(void)
+{
+	const unsigned int msm[] = { 518, 0x10000 }, board[] = { 0x30022, 0 };
+	const unsigned int splash[] = { 0, TOPAZ_FB_BASE, 0, TOPAZ_FB_RESERVED };
+	const unsigned int coords[] = { 0, 0, 10799, 23999 };
+	unsigned int reg[] = { 0x400000, 0xc00000 };
+	unsigned int irq[] = { 0, 227, 4 }, clock[] = { 2, 104, 2, 105 };
+	unsigned int gpio[] = { 1, 80, 2 };
+	int node, parent, soc;
+
+	assert(!fdt_create_empty_tree(tree, sizeof(tree)));
+	assert(!fdt_setprop_string(tree, 0, "compatible", "qcom,khaje"));
+	cells(0, "qcom,msm-id", msm, 2);
+	cells(0, "qcom,board-id", board, 2);
+	parent = fdt_add_subnode(tree, 0, "reserved-memory");
+	assert(parent >= 0);
+	assert(!fdt_setprop_u32(tree, parent, "#address-cells", 2));
+	assert(!fdt_setprop_u32(tree, parent, "#size-cells", 2));
+	node = fdt_add_subnode(tree, parent, "splash@5c000000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "label", "cont_splash_region"));
+	cells(node, "reg", splash, 4);
+	soc = fdt_add_subnode(tree, 0, "soc");
+	assert(soc >= 0);
+	assert(!fdt_setprop_u32(tree, soc, "#address-cells", 1));
+	assert(!fdt_setprop_u32(tree, soc, "#size-cells", 1));
+	node = fdt_add_subnode(tree, soc, "pinctrl@400000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,khaje-pinctrl"));
+	assert(!fdt_setprop(tree, node, "gpio-controller", NULL, 0));
+	assert(!fdt_setprop_u32(tree, node, "#gpio-cells", 2));
+	cells(node, "reg", reg, 2);
+	cells(node, "interrupts", irq, 3);
+	assert(!fdt_setprop_u32(tree, node, "phandle", 1));
+	soc = path("/soc");
+	node = fdt_add_subnode(tree, soc, "clock-controller@1400000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,khaje-gcc"));
+	reg[0] = 0x1400000;
+	reg[1] = 0x1f0000;
+	cells(node, "reg", reg, 2);
+	assert(!fdt_setprop_u32(tree, node, "phandle", 2));
+	soc = path("/soc");
+	parent = fdt_add_subnode(tree, soc, "qup@4ac0000");
+	assert(parent >= 0);
+	assert(!fdt_setprop_string(tree, parent, "compatible", "qcom,geni-se-qup"));
+	reg[0] = 0x4ac0000;
+	reg[1] = 0x2000;
+	cells(parent, "reg", reg, 2);
+	cells(parent, "clocks", clock, 4);
+	assert(!fdt_setprop_u32(tree, parent, "#address-cells", 1));
+	assert(!fdt_setprop_u32(tree, parent, "#size-cells", 1));
+	node = fdt_add_subnode(tree, parent, "i2c@4a88000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,i2c-geni"));
+	reg[0] = 0x4a88000;
+	reg[1] = 0x4000;
+	cells(node, "reg", reg, 2);
+	irq[1] = 329;
+	cells(node, "interrupts", irq, 3);
+	clock[1] = 96;
+	cells(node, "clocks", clock, 2);
+	assert(!fdt_setprop_u32(tree, node, "#address-cells", 1));
+	assert(!fdt_setprop_u32(tree, node, "#size-cells", 0));
+	parent = node;
+	node = fdt_add_subnode(tree, parent, "focaltech@38");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "focaltech,fts"));
+	assert(!fdt_setprop_u32(tree, node, "reg", 0x38));
+	assert(!fdt_setprop_u32(tree, node, "interrupt-parent", 1));
+	assert(!fdt_setprop_u32(tree, node, "focaltech,max-touch-number", 10));
+	cells(node, "focaltech,display-coords", coords, 4);
+	cells(node, "focaltech,irq-gpio", gpio, 3);
+	cells(node, "interrupts", gpio + 1, 2);
+	gpio[1] = 86;
+	gpio[2] = 1;
+	cells(node, "focaltech,reset-gpio", gpio, 3);
+	gpio[1] = 36;
+	gpio[2] = 0;
+	cells(node, "focaltech,avdd-gpio", gpio, 3);
+	node = fdt_add_subnode(tree, 0, "xo_board");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "fixed-clock"));
+	assert(!fdt_setprop_u32(tree, node, "clock-frequency", 19200000));
+	assert(!fdt_setprop_u32(tree, node, "#clock-cells", 0));
+	assert(!fdt_setprop_u32(tree, node, "phandle", 3));
+	node = fdt_add_subnode(tree, 0, "sleep_clk");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "fixed-clock"));
+	assert(!fdt_setprop_u32(tree, node, "clock-frequency", 32764));
+	assert(!fdt_setprop_u32(tree, node, "#clock-cells", 0));
+	assert(!fdt_setprop_u32(tree, node, "phandle", 4));
+	assert(topaz_input_fdt_check(tree, &wiring));
+}
+
+static void alternate(void)
+{
+	unsigned int gpio[] = { 1, 80, 2 };
+	int node = fdt_add_subnode(tree, path("/soc/qup@4ac0000/i2c@4a88000"),
+				   "goodix@5d");
+
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "goodix,gt9896"));
+	assert(!fdt_setprop_u32(tree, node, "reg", 0x5d));
+	assert(!fdt_setprop_u32(tree, node, "interrupt-parent", 1));
+	cells(node, "goodix,irq-gpio", gpio, 3);
+	cells(node, "interrupts", gpio + 1, 2);
+	gpio[1] = 86;
+	gpio[2] = 1;
+	cells(node, "goodix,reset-gpio", gpio, 3);
+	gpio[1] = 36;
+	gpio[2] = 0;
+	cells(node, "goodix,avdd-gpio", gpio, 3);
+}
+
+static void prepare_usb(void)
+{
+	unsigned int reg[] = { 0x4e00000, 0x100000, 0x1612000, 4 };
+	unsigned int clocks[] = { 2, 133, 2, 116, 2, 56, 2, 138, 2, 135 };
+	unsigned int irq[] = { 0, 255, 4 }, phys[] = { 6, 7 };
+	int node;
+
+	prepare();
+	node = fdt_add_subnode(tree, path("/soc"), "usb@4e00000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,dwc-usb3-msm"));
+	assert(!fdt_setprop_u32(tree, node, "#address-cells", 1));
+	assert(!fdt_setprop_u32(tree, node, "#size-cells", 1));
+	cells(node, "reg", reg, 2);
+	cells(node, "clocks", clocks, 10);
+	node = fdt_add_subnode(tree, node, "dwc3@4e00000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "snps,dwc3"));
+	reg[1] = 0xe000;
+	cells(node, "reg", reg, 2);
+	cells(node, "interrupts", irq, 3);
+	cells(node, "usb-phy", phys, 2);
+	assert(!fdt_setprop_u32(tree, node, "interrupt-parent", 5));
+	node = fdt_add_subnode(tree, path("/soc"), "phy@1613000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,usb-hsphy-snps-femto"));
+	reg[0] = 0x1613000;
+	reg[1] = 0x110;
+	cells(node, "reg", reg, 4);
+	assert(!fdt_setprop_u32(tree, node, "phandle", 6));
+	node = fdt_add_subnode(tree, path("/soc"), "interrupt-controller");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "arm,gic-v3"));
+	assert(!fdt_setprop_u32(tree, node, "#interrupt-cells", 3));
+	assert(!fdt_setprop_u32(tree, node, "phandle", 5));
+}
+
+static void usb_tests(void)
+{
+	const char *wrapper = "/soc/usb@4e00000";
+	const char *core = "/soc/usb@4e00000/dwc3@4e00000";
+	const char *targets[] = { wrapper, wrapper, core, core, core, core,
+		"/soc/phy@1613000", "/soc/interrupt-controller" };
+	const char *properties[] = { "reg", "clocks", "reg", "interrupts",
+		"interrupt-parent", "usb-phy", "reg", "#interrupt-cells" };
+	struct topaz_usb_fdt usb;
+	fdt32_t copy[10];
+	const fdt32_t *value;
+	unsigned int i, j;
+	int node, length;
+
+	assert(!topaz_usb_fdt_check(NULL, &usb));
+	prepare_usb();
+	assert(topaz_usb_fdt_check(tree, &usb));
+	assert(usb.gcc == 2 && usb.gic == 5);
+	assert(usb.node[TOPAZ_USB_WRAPPER] == path(wrapper));
+	assert(usb.node[TOPAZ_USB_CORE] == path(core));
+	assert(usb.node[TOPAZ_USB_PHY] == path("/soc/phy@1613000") && usb.phy == 6);
+	for (i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
+		prepare_usb();
+		node = path(targets[i]);
+		value = fdt_getprop(tree, node, properties[i], &length);
+		assert(value && length > 0 && length <= (int)sizeof(copy));
+		memcpy(copy, value, length);
+		for (j = 0; j < (unsigned int)length / 4; j++) {
+			/* Only the USB2 PHY is consumed by this handoff. */
+			if (!strcmp(properties[i], "usb-phy") && j == 1)
+				continue;
+			copy[j] ^= cpu_to_fdt32(1);
+			assert(!fdt_setprop(tree, node, properties[i], copy, length));
+			assert(!topaz_usb_fdt_check(tree, &usb));
+			copy[j] ^= cpu_to_fdt32(1);
+		}
+		assert(!fdt_delprop(tree, node, properties[i]));
+		assert(!topaz_usb_fdt_check(tree, &usb));
+	}
+	prepare_usb();
+	assert(!fdt_setprop_string(tree, path(wrapper), "status", "disabled"));
+	assert(!topaz_usb_fdt_check(tree, &usb));
+	prepare_usb();
+	assert(!fdt_setprop_u32(tree, path(core), "phys", 6));
+	assert(!topaz_usb_fdt_check(tree, &usb));
+	prepare_usb();
+	assert(!fdt_setprop_u32(tree, 0, "qcom,board-id", 0x20022));
+	assert(!topaz_usb_fdt_check(tree, &usb));
+	assert(!strcmp(usb.error, "board identity"));
+	/* interrupt-parent follows the DT inheritance rules. */
+	prepare_usb();
+	assert(!fdt_delprop(tree, path(core), "interrupt-parent"));
+	assert(!fdt_setprop_u32(tree, 0, "interrupt-parent", 5));
+	assert(topaz_usb_fdt_check(tree, &usb));
+	assert(usb.gic == 5 && !usb.error);
+	assert(!fdt_setprop_u32(tree, path(core), "interrupt-parent", 99));
+	assert(!topaz_usb_fdt_check(tree, &usb));
+	assert(!strcmp(usb.error, "GIC interrupt parent"));
+	prepare_usb();
+	assert(!fdt_setprop_u32(tree, path(core), "usb-phy", 6));
+	assert(topaz_usb_fdt_check(tree, &usb));
+	/* Resource identity is independent of clock order and node spelling. */
+	{
+		unsigned int clocks[] = { 2, 135, 2, 138, 2, 56, 2, 116, 2, 133 };
+		unsigned int core_reg[] = { 0x4e00000, 0xcd00 };
+		unsigned int phy_reg[] = { 0x1613000, 0x110 };
+
+		prepare_usb();
+		cells(path(wrapper), "clocks", clocks, 10);
+		cells(path(core), "reg", core_reg, 2);
+		cells(path("/soc/phy@1613000"), "reg", phy_reg, 2);
+		assert(!fdt_set_name(tree, path(core), "usb-controller@4e00000"));
+		assert(topaz_usb_fdt_check(tree, &usb));
+		clocks[1] = clocks[3];
+		cells(path(wrapper), "clocks", clocks, 10);
+		assert(!topaz_usb_fdt_check(tree, &usb));
+		assert(!strcmp(usb.error, "wrapper clocks"));
+	}
+	prepare_usb();
+	node = fdt_add_subnode(tree, path(wrapper), "duplicate@4e00000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "snps,dwc3"));
+	{
+		unsigned int reg[] = { 0x4e00000, 0xe000 };
+
+		cells(node, "reg", reg, 2);
+	}
+	assert(!topaz_usb_fdt_check(tree, &usb));
+	puts("Topaz USB FDT binding tests passed");
+}
+
+static void prepare_keys(void)
+{
+	unsigned int reg[] = { 0x1c40000, 0x1100, 0x1e00000, 0x2000000,
+		0x3e00000, 0x100000, 0x3f00000, 0xa0000, 0x1c0a000, 0x26000 };
+	unsigned int irq[] = { 8, 86, 4 }, pmic_reg[] = { 0, 0 };
+	unsigned int pon_irq[] = { 0, 8, 0, 3, 0, 8, 1, 3 }, gpio[] = { 10, 5, 1 };
+	int node, parent;
+
+	prepare_usb();
+	node = fdt_add_subnode(tree, path("/soc"), "mpm");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,mpm-khaje"));
+	assert(!fdt_setprop_u32(tree, node, "phandle", 8));
+	assert(!fdt_setprop_u32(tree, node, "interrupt-parent", 5));
+	node = fdt_add_subnode(tree, path("/soc"), "spmi@1c40000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,spmi-pmic-arb"));
+	cells(node, "reg", reg, 10);
+	cells(node, "interrupts-extended", irq, 3);
+	assert(!fdt_setprop_u32(tree, node, "qcom,ee", 0));
+	assert(!fdt_setprop_u32(tree, node, "qcom,channel", 0));
+	assert(!fdt_setprop_u32(tree, node, "#interrupt-cells", 4));
+	assert(!fdt_setprop_u32(tree, node, "phandle", 9));
+	node = fdt_add_subnode(tree, node, "qcom,pm6125@0");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,spmi-pmic"));
+	cells(node, "reg", pmic_reg, 2);
+	assert(!fdt_setprop_u32(tree, node, "#address-cells", 1));
+	assert(!fdt_setprop_u32(tree, node, "#size-cells", 0));
+	parent = node;
+	node = fdt_add_subnode(tree, parent, "qcom,power-on@800");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,qpnp-power-on"));
+	assert(!fdt_setprop_u32(tree, node, "reg", 0x800));
+	cells(node, "interrupts", pon_irq, 8);
+	node = fdt_add_subnode(tree, node, "qcom,pon_1");
+	assert(node >= 0);
+	assert(!fdt_setprop_u32(tree, node, "linux,code", 116));
+	node = fdt_add_subnode(tree, path("/soc/spmi@1c40000/qcom,pm6125@0/qcom,power-on@800"), "qcom,pon_2");
+	assert(node >= 0);
+	assert(!fdt_setprop_u32(tree, node, "linux,code", 114));
+	node = fdt_add_subnode(tree, path("/soc/spmi@1c40000/qcom,pm6125@0"), "pinctrl@c000");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "qcom,pm6125-gpio"));
+	assert(!fdt_setprop_u32(tree, node, "reg", 0xc000));
+	assert(!fdt_setprop_u32(tree, node, "#gpio-cells", 2));
+	assert(!fdt_setprop_u32(tree, node, "#interrupt-cells", 2));
+	assert(!fdt_setprop_u32(tree, node, "phandle", 10));
+	node = fdt_add_subnode(tree, path("/soc"), "gpio-keys");
+	assert(node >= 0);
+	assert(!fdt_setprop_string(tree, node, "compatible", "gpio-keys"));
+	node = fdt_add_subnode(tree, node, "vol_up");
+	assert(node >= 0);
+	assert(!fdt_setprop_u32(tree, node, "linux,code", 115));
+	cells(node, "gpios", gpio, 3);
+}
+
+static void key_tests(void)
+{
+	const char *targets[] = { "/soc/spmi@1c40000", "/soc/spmi@1c40000",
+		"/soc/spmi@1c40000/qcom,pm6125@0",
+		"/soc/spmi@1c40000/qcom,pm6125@0/qcom,power-on@800",
+		"/soc/spmi@1c40000/qcom,pm6125@0/qcom,power-on@800/qcom,pon_1",
+		"/soc/spmi@1c40000/qcom,pm6125@0/qcom,power-on@800/qcom,pon_2",
+		"/soc/gpio-keys/vol_up" };
+	const char *properties[] = { "reg", "interrupts-extended", "reg",
+		"interrupts", "linux,code", "linux,code", "gpios" };
+	struct topaz_keys_fdt keys;
+	fdt32_t copy[10];
+	const fdt32_t *value;
+	unsigned int i, j;
+	int node, length;
+
+	assert(!topaz_keys_fdt_check(NULL, &keys));
+	prepare_keys();
+	assert(topaz_keys_fdt_check(tree, &keys));
+	assert(!keys.pon_error && keys.gic == 5 && keys.spmi == 9 && keys.gpio == 10);
+	for (i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
+		int pon_only = i >= 3 && i <= 5;
+
+		prepare_keys();
+		node = path(targets[i]);
+		value = fdt_getprop(tree, node, properties[i], &length);
+		assert(value && length > 0 && length <= (int)sizeof(copy));
+		memcpy(copy, value, length);
+		for (j = 0; j < (unsigned int)length / 4; j++) {
+			copy[j] ^= cpu_to_fdt32(1);
+			assert(!fdt_setprop(tree, node, properties[i], copy, length));
+			assert(topaz_keys_fdt_check(tree, &keys) == pon_only);
+			if (pon_only)
+				assert(keys.pon_error && keys.gpio == 10);
+			copy[j] ^= cpu_to_fdt32(1);
+		}
+		assert(!fdt_delprop(tree, node, properties[i]));
+		assert(topaz_keys_fdt_check(tree, &keys) == pon_only);
+		if (pon_only)
+			assert(keys.pon_error && keys.gpio == 10);
+	}
+	prepare_keys();
+	assert(!fdt_delprop(tree, path("/soc/mpm"), "interrupt-parent"));
+	assert(!fdt_setprop_u32(tree, 0, "interrupt-parent", 5));
+	assert(topaz_keys_fdt_check(tree, &keys));
+	assert(keys.gic == 5 && !keys.error);
+	assert(!fdt_setprop_u32(tree, path("/soc/mpm"), "interrupt-parent", 99));
+	assert(!topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.error, "MPM GIC parent"));
+	/* Standard direct IRQ routing and renamed children retain their identity. */
+	prepare_keys();
+	{
+		unsigned int irq[] = { 5, 0, 183, 4 };
+		unsigned int pon_irqs[] = { 0, 8, 1, 3, 0, 8, 0, 3 };
+
+		cells(path("/soc/spmi@1c40000"), "interrupts-extended", irq, 4);
+		cells(path(targets[3]), "interrupts", pon_irqs, 8);
+		assert(!fdt_setprop_u32(tree, path(targets[2]), "reg", 0));
+		assert(!fdt_set_name(tree, path(targets[4]), "power-key"));
+		assert(!fdt_set_name(tree, path(targets[5]), "reset-key"));
+		assert(!fdt_set_name(tree, path(targets[3]), "pon@800"));
+		assert(!fdt_set_name(tree, path(targets[2]), "pmic@0"));
+		assert(!fdt_set_name(tree, path(targets[6]), "volume-up"));
+		assert(topaz_keys_fdt_check(tree, &keys));
+		assert(!keys.pon_error && keys.gic == 5 && keys.spmi == 9 && keys.gpio == 10);
+		irq[2] = 182;
+		cells(path("/soc/spmi@1c40000"), "interrupts-extended", irq, 4);
+		assert(!topaz_keys_fdt_check(tree, &keys));
+		assert(!strcmp(keys.error, "SPMI interrupt route"));
+	}
+	prepare_keys();
+	node = fdt_add_subnode(tree, path(targets[3]), "duplicate-key");
+	assert(node >= 0);
+	assert(!fdt_setprop_u32(tree, node, "linux,code", 116));
+	assert(topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.pon_error, "power/resin key codes"));
+	prepare_keys();
+	assert(!fdt_del_node(tree, path(targets[3])));
+	assert(topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.pon_error, "PON missing or ambiguous at 0x800"));
+	assert(keys.node[TOPAZ_KEY_BUTTONS] == path("/soc/gpio-keys"));
+	assert(!fdt_setprop_u32(tree, path(targets[2]), "#size-cells", 1));
+	assert(!topaz_keys_fdt_check(tree, &keys));
+	prepare_keys();
+	assert(!fdt_setprop_u32(tree, path(targets[3]), "interrupt-parent", 5));
+	assert(topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.pon_error, "PON interrupt parent"));
+	prepare_keys();
+	assert(!fdt_setprop_string(tree, path(targets[3]), "compatible", "other,pon"));
+	assert(!topaz_keys_fdt_check(tree, &keys));
+	assert(!strcmp(keys.error, "PON compatible"));
+	/* Native PM6125 puts IRQs on the individual key devices. Never mix formats. */
+	{
+		unsigned int irq[] = { 0, 8, 0, 3 };
+
+		prepare_keys();
+		assert(!fdt_setprop_string(tree, path(targets[3]), "compatible",
+					   "qcom,pm8998-pon"));
+		assert(!fdt_setprop_string(tree, path(targets[4]), "compatible",
+					   "qcom,pm8941-pwrkey"));
+		assert(!fdt_setprop_string(tree, path(targets[5]), "compatible",
+					   "qcom,pm8941-resin"));
+		cells(path(targets[4]), "interrupts", irq, 4);
+		irq[2] = 1;
+		cells(path(targets[5]), "interrupts", irq, 4);
+		assert(!topaz_keys_fdt_check(tree, &keys));
+		assert(!strcmp(keys.error, "PON child interrupts"));
+		assert(!fdt_delprop(tree, path(targets[3]), "interrupts"));
+		assert(topaz_keys_fdt_check(tree, &keys) && !keys.pon_error);
+		assert(keys.node[TOPAZ_KEY_RESIN] == path(targets[5]));
+		irq[2] = 0;
+		cells(path(targets[5]), "interrupts", irq, 4);
+		assert(!topaz_keys_fdt_check(tree, &keys));
+	}
+	puts("Topaz key FDT binding tests passed");
+}
+
+static int provider(const char *name, const char *type, int phandle)
+{
+	int node = fdt_add_subnode(tree, path("/soc"), name);
+
+	assert(node >= 0);
+	assert(!fdt_setprop_u32(tree, node, "phandle", phandle));
+	assert(!fdt_setprop_string(tree, node, "compatible", type));
+	return node;
+}
+
+static void ufs_tests(void)
+{
+	static const char path_names[] = "ufs-ddr\0cpu-ufs";
+	static const char * const rails[] = { "pm6125_l4", "pm6125_l11", "pm6125_l18",
+		"pm6125_l24" };
+	static const char * const host_paths[] = { "reg", "interrupts", "phys", "reset-gpios",
+		"iommus",
+		"interconnects", "clocks", "vcc-supply", "vccq2-supply", "limit-rx-hs-gear" };
+	static const char * const phy_paths[] = { "reg", "resets", "clocks",
+		"vdda-phy-supply", "vdda-pll-supply" };
+	const unsigned int phy_reg[] = { 0x4807000, 0xe00 }, reset[] = { 30, 0 };
+	const unsigned int phy_clk[] = {
+		20, 0, 2, 123, 2, 117, 2, 126, 2, 128, 2, 130, 2, 125, 2, 127, 2, 129,
+	};
+	const unsigned int host_reg[] = { 0x4804000, 0x3000, 0x4810000, 0x8000 };
+	const unsigned int clk[] = {
+		2, 119, 2, 115, 2, 118, 2, 131, 2, 121, 20, 0, 2, 129, 2, 125, 2, 127,
+	};
+	const unsigned int paths[] = { 21, 29, 22, 512, 22, 0, 23, 574 };
+	const unsigned int smmu[] = { 24, 0x100, 0 }, gpio[] = { 1, 113, 1 }, irq[] = { 0, 356, 4 };
+	struct topaz_ufs_fdt result = {};
+	int n, len;
+	unsigned int i, j;
+
+	prepare();
+	assert(topaz_ufs_check(tree, &wiring, &result));
+	provider("rpm", "qcom,rpmcc-khaje", 20);
+	provider("snoc", "qcom,bengal-system_noc", 21);
+	provider("bimc", "qcom,bengal-bimc", 22);
+	provider("cnoc", "qcom,bengal-config_noc", 23);
+	n = provider("apps-smmu@0xc600000", "qcom,qsmmu-v500", 24);
+	assert(!fdt_setprop_u32(tree, n, "#iommu-cells", 2));
+	for (i = 0; i < 4; i++) {
+		n = provider(rails[i], "test-rail", 25 + i);
+		assert(!fdt_setprop_string(tree, n, "regulator-name", rails[i]));
+	}
+	n = provider("ufsphy@4807000", "qcom,ufs-phy-qmp-v4-khaje", 31);
+	cells(n, "reg", phy_reg, 2);
+	cells(n, "resets", reset, 2);
+	cells(n, "clocks", phy_clk, 18);
+	assert(!fdt_setprop_u32(tree, n, "#phy-cells", 0));
+	assert(!fdt_setprop_u32(tree, n, "vdda-phy-supply", 25));
+	assert(!fdt_setprop_u32(tree, n, "vdda-pll-supply", 27));
+	assert(!fdt_setprop_u32(tree, n, "lanes-per-direction", 2));
+	n = provider("ufshc@4804000", "qcom,ufshc", 30);
+	cells(n, "reg", host_reg, 4);
+	cells(n, "clocks", clk, 18);
+	cells(n, "interrupts", irq, 3);
+	cells(n, "reset-gpios", gpio, 3);
+	cells(n, "interconnects", paths, 8);
+	cells(n, "iommus", smmu, 3);
+	assert(!fdt_setprop(tree, n, "interconnect-names", path_names, sizeof(path_names)));
+	assert(!fdt_setprop_string(tree, n, "phy-names", "ufsphy"));
+	assert(!fdt_setprop_u32(tree, n, "phys", 31));
+	assert(!fdt_setprop_u32(tree, n, "#reset-cells", 1));
+	assert(!fdt_setprop_u32(tree, n, "vcc-supply", 28));
+	assert(!fdt_setprop_u32(tree, n, "vccq2-supply", 26));
+	assert(!fdt_setprop_u32(tree, n, "lanes-per-direction", 2));
+	assert(!fdt_setprop_u32(tree, n, "limit-rx-hs-gear", 3));
+	assert(!fdt_setprop_u32(tree, n, "limit-tx-hs-gear", 3));
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(!topaz_ufs_check(tree, &wiring, &result));
+	assert(!fdt_setprop_string(tree, n, "phy-names", "badphy"));
+	assert(topaz_ufs_check(tree, &wiring, &result));
+	assert(!fdt_setprop_string(tree, n, "phy-names", "ufsphy"));
+	assert(!fdt_setprop(tree, n, "interconnect-names", "cpu-ufs\0ufs-ddr", sizeof(path_names)));
+	assert(topaz_ufs_check(tree, &wiring, &result));
+	assert(!fdt_setprop(tree, n, "interconnect-names", path_names, sizeof(path_names)));
+	assert(!topaz_ufs_check(tree, &wiring, &result));
+	assert(result.host == n && result.phy_id == 31);
+	for (i = 0; i < 15; i++) {
+		const char *key = i < 10 ? host_paths[i] : phy_paths[i - 10];
+		fdt32_t *prop = fdt_getprop_w(tree, i < 10 ? result.host : result.phy, key, &len);
+
+		assert(prop && len > 0);
+		for (j = 0; j < (unsigned int)len / 4; j++) {
+			prop[j] ^= cpu_to_fdt32(1);
+			assert(topaz_ufs_check(tree, &wiring, &result));
+			prop[j] ^= cpu_to_fdt32(1);
+		}
+	}
+	assert(!topaz_ufs_check(tree, &wiring, &result));
+	assert(!fdt_setprop_string(tree, path("/soc/pm6125_l11"), "status", "disabled"));
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(topaz_ufs_check(tree, &wiring, &result));
+	puts("Topaz UFS binding tests passed");
+}
+
+int main(void)
+{
+	const char *touch = "/soc/qup@4ac0000/i2c@4a88000/focaltech@38";
+	const char *required[] = { "focaltech,irq-gpio", "focaltech,reset-gpio",
+		"focaltech,avdd-gpio", "focaltech,display-coords", "interrupts",
+		"focaltech,max-touch-number", "interrupt-parent", "reg" };
+	const char *active[] = { "/soc", "/soc/qup@4ac0000", "/soc/qup@4ac0000/i2c@4a88000",
+		"/soc/pinctrl@400000", "/soc/clock-controller@1400000", "/xo_board", "/sleep_clk" };
+	fdt32_t value[8];
+	const fdt32_t *prop;
+	unsigned int i, j;
+	int node, length;
+
+	assert(!topaz_input_fdt_check(NULL, &wiring));
+	for (i = 0; i < sizeof(required) / sizeof(required[0]); i++) {
+		prepare();
+		node = path(touch);
+		prop = fdt_getprop(tree, node, required[i], &length);
+		assert(prop && length > 0 && length <= (int)sizeof(value));
+		memcpy(value, prop, length);
+		for (j = 0; j < (unsigned int)length / 4; j++) {
+			value[j] ^= cpu_to_fdt32(1);
+			node = path(touch);
+			assert(!fdt_setprop(tree, node, required[i], value, length));
+			assert(!topaz_input_fdt_check(tree, &wiring));
+			value[j] ^= cpu_to_fdt32(1);
+		}
+		assert(!fdt_delprop(tree, node, required[i]));
+		assert(!topaz_input_fdt_check(tree, &wiring));
+	}
+	for (i = 0; i < sizeof(active) / sizeof(active[0]); i++) {
+		prepare();
+		assert(!fdt_setprop_string(tree, path(active[i]), "status", "disabled"));
+		assert(!topaz_input_fdt_check(tree, &wiring));
+	}
+	prepare();
+	assert(wiring.gpio == 1 && wiring.gcc == 2 && wiring.xo == 3 && wiring.sleep == 4);
+	assert(wiring.alternate == -1);
+	assert(!fdt_setprop_string(tree, path(touch), "compatible", "goodix,gt9896"));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	prepare();
+	assert(!fdt_setprop_u32(tree, 0, "qcom,board-id", 0x20022));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	prepare();
+	assert(!fdt_setprop_u32(tree, path("/soc/qup@4ac0000/i2c@4a88000"), "clocks", 2));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	prepare();
+	assert(!fdt_setprop_u32(tree, path("/xo_board"), "clock-frequency", 24000000));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	prepare();
+	assert(!fdt_delprop(tree, path("/soc/pinctrl@400000"), "gpio-controller"));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	prepare();
+	assert(!fdt_setprop_u32(tree, path("/soc/pinctrl@400000"), "#gpio-cells", 3));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	alternate();
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	prepare();
+	alternate();
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(wiring.alternate == path("/soc/qup@4ac0000/i2c@4a88000/goodix@5d"));
+	{
+		const char *properties[] = { "goodix,irq-gpio", "goodix,reset-gpio",
+			"goodix,avdd-gpio", "interrupts", "interrupt-parent", "reg" };
+
+		for (i = 0; i < sizeof(properties) / sizeof(properties[0]); i++) {
+			prepare();
+			alternate();
+			node = path("/soc/qup@4ac0000/i2c@4a88000/goodix@5d");
+			prop = fdt_getprop(tree, node, properties[i], &length);
+			assert(prop && length > 0 && length <= (int)sizeof(value));
+			memcpy(value, prop, length);
+			for (j = 0; j < (unsigned int)length / 4; j++) {
+				value[j] ^= cpu_to_fdt32(1);
+				assert(!fdt_setprop(tree, node, properties[i], value, length));
+				assert(!topaz_input_fdt_check(tree, &wiring));
+				value[j] ^= cpu_to_fdt32(1);
+			}
+			assert(!fdt_delprop(tree, node, properties[i]));
+			assert(!topaz_input_fdt_check(tree, &wiring));
+		}
+	}
+	prepare();
+	alternate();
+	node = path("/soc/qup@4ac0000/i2c@4a88000/goodix@5d");
+	assert(!fdt_setprop_string(tree, node, "compatible", "unknown,touch"));
+	assert(!topaz_input_fdt_check(tree, &wiring));
+	assert(!fdt_setprop_string(tree, node, "status", "disabled"));
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(wiring.alternate == -1);
+	puts("Topaz input FDT binding tests passed");
+	ufs_tests();
+	usb_tests();
+	key_tests();
+	return 0;
+}

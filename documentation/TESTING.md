@@ -23,11 +23,20 @@ Untuk riset perangkat, tandai sumber tertulis sebagai `VERIFIED_SOURCE`, pembaca
 ```sh
 python3 -B -m unittest discover -v -s tests/unit
 actionlint .github/workflows/*.yml
-shellcheck tests/boot/*.sh system/hardware/inventory.sh
+shellcheck tests/boot/*.sh system/hardware/inventory.sh system/userdebug/*.sh
+shellcheck -s sh scripts/validation/topaz_boot.sh
 git diff --check
 ```
 
 [Uji dokumentasi](../tests/unit/test_docs.py) memeriksa tujuan tautan relatif, judul bagian dan pasangan pagar blok kode. [Panduan build](BUILD.md) memuat pemeriksaan ELF dan rootfs. Verifikasi arsip asli sebelum menilai hasil uji negatif. Pertahankan log kegagalan saat ada perbedaan checksum atau konfigurasi.
+
+## Rootfs Topaz pada UFS
+
+Jalankan [verifikasi artefak](USERDEBUG.md#verifikasi-artefak) untuk satu revisi, nomor run dan percobaan. Uji negatif mencakup konfigurasi initramfs, partisi atau pengendali berbeda, direktori profil dengan pemilik keliru dan pasangan artefak yang tidak sesuai. Pemeriksaan libfdt memakai data uji untuk mengubah clock, regulator, IRQ dan jalur DMA satu per satu.
+
+Sebelum root tersedia, periksa log konsol untuk `ORCA Topaz UFS binding rejected` atau `deferred probe pending`. Kernel menjadwalkan laporan probe tertunda setelah 10 detik. Batas `rootwait` untuk penemuan partisi adalah 30 detik.
+
+Bukti boot fisik harus mencakup penemuan host UFS, tabel GPT, pemasangan ext4 pada `/`, penanda `ORCA userdebug | root=PARTLABEL=userdata | ext4 rw` dan OpenRC `default`. Untuk menerima persistensi, periksa kembali berkas uji setelah reboot pada sistem yang sama. Pengujian ini memerlukan persiapan pemulihan dan persetujuan perangkat tersendiri.
 
 ## Antarmuka dan kegagalan boot
 
@@ -43,6 +52,65 @@ python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 
 [Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta delapan tangkapan layar. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut. Kode keluar yang teramati pada kedua paket adalah 255.
 
+## Interval frame antarmuka
+
+Halaman Tentang ponsel membaca CPU online dari sysfs dan API rendering dari Qt. Setelah navigasi, gestur tepi dan scroll, periksa jumlah sampel, median, P95 serta jumlah interval melebihi 16,67 ms. Pengumpul menyimpan maksimal 240 interval `frameSwapped` dan 240 durasi fase render Qt. Scroll yang masih bergerak sesudah jari dilepas tetap diukur. Jeda antargerakan tidak masuk ke sampel. Data hilang ketika shell berakhir.
+
+Durasi render memakai sinyal `beforeRendering` sampai `afterRendering`. Pemakaian CPU proses membandingkan waktu CPU dengan waktu nyata selama pengumpulan. Nilai 100% berarti pemakaian satu inti penuh dan dapat melebihi 100% bila beberapa thread berjalan. Waktu salin framebuffer, scanout panel, frekuensi CPU dan suhu perlu dinilai melalui bukti tersendiri.
+
+Sesi Topaz mengaktifkan `--performance-cores`. Pemilihan membaca `cpu_capacity` untuk setiap CPU dalam affinity yang diizinkan scheduler. Hanya CPU berkapasitas tertinggi yang dipilih ketika seluruh nilai tersedia dan heterogen. Data hilang, kapasitas seragam atau penolakan scheduler mempertahankan affinity semula. Bandingkan sesi dengan dan tanpa opsi ini pada image yang sama sebelum menyimpulkan perbaikan. Tidak ada perubahan governor, frekuensi atau tegangan oleh opsi tersebut.
+
+`frameTiming` pada Qt Test memeriksa statistik, penerimaan sinyal frame dan penghentian pengumpulan. `previewWithoutTerminal` memeriksa ukuran sumber wallpaper dalam koordinat logis, termasuk ketika pengujian memakai skala 3. `navigationSample` menjalankan sepuluh siklus buka-tutup dan melaporkan RSS serta interval. Hasil offscreen berlaku pada target dan backend pengujian.
+
+Penerimaan 60 Hz memerlukan pengukuran fisik yang berulang pada Topaz, termasuk animasi, scrolling, latensi sentuhan, kondisi suhu dan beban aplikasi. `frameSwapped` tidak mengukur waktu scanout, latensi sentuhan hingga piksel atau tearing. Nilai refresh yang dilaporkan Qt saja tidak cukup untuk menyatakan 60 Hz stabil.
+
+## Log USB Topaz
+
+Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Klien host mengutamakan terminal CDC ACM. Jika terminal belum tersedia, mode `auto` mencoba USBFS Linux melalui pustaka standar Python dan ioctl USBDEVFS. Transport USBFS tidak memerlukan modul `cdc_acm` pada host. Target tidak menjalankan shell atau layanan ADB.
+
+```sh
+./orca-debug devices
+./orca-debug report --wait 60 --output /var/tmp/orca-report.log
+./orca-debug status --wait 120
+./orca-debug snapshot --output /var/tmp/orca-snapshot.log
+./orca-debug logs --follow 60 --output /var/tmp/orca-kernel.log
+./orca-debug frames
+./orca-debug input
+./orca-debug status --transport usbfs --wait 120
+./orca-debug status --transport tty --port /dev/ttyACM0
+```
+
+`report` meminta `STATUS`, `SNAPSHOT`, `KERNEL`, `FRAMES` dan `INPUT` melalui satu koneksi setelah `HELLO`. Bagian `UFS root` pada `SNAPSHOT` memuat mode pemasangan ext4 dan nama driver pengendali serta PHY jika tersedia. Klien memeriksa penanda awal dan akhir snapshot, lalu menampilkan dan menyimpan laporan setelah kelima balasan lengkap. Layanan memperbarui berkas diagnostik setiap lima detik. Dua bagian laporan dapat merekam waktu yang berbeda.
+
+Saat USBFS terputus atau izin udev belum tersedia, klien membuang laporan parsial dan mengulang dari `HELLO` selama batas `--wait`. Gunakan `--wait 0` untuk satu percobaan. Batas `--timeout` berlaku per permintaan. Kesalahan validasi protokol langsung menghentikan proses. Pada `--follow`, pengulangan koneksi hanya berlaku sebelum laporan pertama selesai.
+
+Klien memerlukan antarmuka `0525:a4a7` dan izin akses terminal atau node USB host. `--port` memilih transport terminal dan menonaktifkan fallback USBFS. USBFS memerlukan tepat satu kandidat perangkat karena klien tidak menampilkan nomor bus, alamat perangkat atau nomor seri untuk memilih unit. Penolakan izin baca/tulis dilaporkan tanpa memuat modul atau mengubah izin secara otomatis. Berkas keluaran harus baru dan dibuat dengan mode `0600`. Jangan menyimpan dump mentah atau identitas unit. Layanan belum diautentikasi dan hanya ditujukan untuk image pengembangan.
+
+Pada host dengan systemd-logind dan sesi lokal aktif, [aturan udev sementara](../scripts/validation/70-orca-usb-session.rules) memberi akses USBFS kepada pengguna sesi tersebut. Aturan mencocokkan ID dan pasangan antarmuka CDC ACM. Perangkat lain dengan karakteristik yang sama juga dapat cocok. Jika akses ditolak, tinjau aturan, jalankan perintah berikut lalu sambungkan kembali kabel. Aturan di `/run` hilang saat host dimulai ulang.
+
+```sh
+sudo install -D -m 0644 scripts/validation/70-orca-usb-session.rules /run/udev/rules.d/70-orca-usb-session.rules
+sudo udevadm control --reload-rules
+```
+
+USBFS memeriksa konfigurasi aktif, descriptor CDC ACM, union control/data, endpoint notifikasi dan pasangan bulk. Descriptor serta alternate setting dibaca ulang saat koneksi dibuka. Klien mengklaim interface yang bebas, menaikkan DTR untuk koneksi diagnostik dan melepaskannya saat selesai. Klien tidak melepas driver kernel, mengganti konfigurasi atau alternate setting, mereset USB, maupun meminta reboot perangkat. Handshake `HELLO` wajib cocok sebelum perintah diagnosis dikirim melalui kedua transport. ID USB saja belum membuktikan identitas layanan ORCA.
+
+Uji unit menjalankan daemon C dan klien Python melalui terminal virtual. Fixture descriptor dan mock ioctl memeriksa framing, batas waktu, transfer parsial, perangkat terputus, driver yang sudah menguasai interface, izin serta ketidakcocokan descriptor dan `HELLO`. Struktur ctypes dan nomor ioctl dibandingkan dengan header Linux host. Uji ini tidak membuktikan enumerasi atau komunikasi USBFS pada ponsel. Error `device descriptor read/64, error -71` terjadi sebelum pemilihan transport dan tetap memerlukan pemeriksaan koneksi serta jalur USB target.
+
+Keberhasilan memerlukan enumerasi fisik, handshake `HELLO` yang cocok, serta balasan `STATUS` dan `SNAPSHOT` tanpa error transfer. `ORCA_USB_LOG_BEGIN` dan `ORCA_USB_LOG_END` membatasi isi snapshot. Untuk layar, cocokkan `presentation drm-dumb`, ikatan simpledrm dan statistik render. Untuk input, cocokkan perangkat PMIC, IRQ dan penghitung FTS dengan gerakan serta penekanan fisik. Kenaikan penghitung atau nilai refresh Qt belum membuktikan 60 Hz maupun scanout tanpa tearing.
+
+## Verifikasi akselerasi GPU Topaz
+
+Port clock `gpucc-khaje` diuji sebagai objek pada profil kompilasi Topaz. Profil `userdebug` belum mengaktifkan DRM MSM atau GPUCC. Pengujian GPU berikutnya memerlukan rangkaian bukti berikut.
+
+1. Cocokkan GPUCC Zonda/Lucid, clock GCC, domain CX/GX, rail CX/MX, interconnect, IOMMU serta speedbin dengan Khaje. Pertahankan konfigurasi panel IPS pengganti selama jalur panel belum dikenal.
+2. Verifikasi asal, checksum dan lisensi firmware SQE serta ZAP sebelum menambahkannya ke payload. Periksa kembali anggaran pemuatan ABL sesudah setiap perubahan runtime.
+3. Pastikan driver `msm` menyediakan node render dan dapat mengirim pekerjaan GPU melalui Mesa Freedreno. Rekam nama renderer, hasil rendering dan penyelesaian pekerjaan GPU. Keberadaan node saja belum membuktikan pekerjaan berhasil.
+4. Jalankan shell memakai jalur EGL/GLES yang telah diuji. Log `ORCA graphics` mencatat API Qt serta string vendor, renderer dan versi dari implementasi GLES aktif bila tersedia. Renderer `llvmpipe`, `softpipe` atau software perlu dilaporkan sebagai rendering CPU.
+5. Ukur interval frame, presentasi panel, latensi input, suhu dan daya pada gerakan berulang. Nilai pengujian render dan pengujian panel secara terpisah.
+
+Hasil kompilasi GPUCC berstatus `COMPILED`. Akselerasi GPU dan 60 Hz stabil memerlukan pengujian fisik yang lengkap.
+
 ## Identitas perangkat
 
 Pemeriksaan ini opsional untuk pengembangan di QEMU. Gunakan hanya pada satu perangkat USB yang sudah mengizinkan ADB dan memiliki persetujuan pemeriksaan. [Pemeriksa Topaz](../scripts/validation/topaz_unit.py) membaca properti terpilih, fitur NFC, ikatan driver dan konfigurasi yang tersedia dengan `adb -d`.
@@ -52,6 +120,15 @@ python3 -B scripts/validation/topaz_unit.py --adb
 ```
 
 Tambahkan `--comparison out/topaz-variants/comparison.json` jika tersedia [hasil pembandingan](TOPAZ.md), atau `--reference DIR` untuk sumber [Zepharo R10](../device/xiaomi/redmi-note-12-4g/kernel/zepharo-r10.json) yang sesuai. Kode 0 berarti profil cocok. Kode 1 menunjukkan galat baca. Kode 2 berarti data tidak lengkap atau profil berbeda. Pertahankan `UNKNOWN` untuk data yang tidak dapat diakses.
+
+Opsi `--boot` menjalankan [inventaris tambahan](../scripts/validation/topaz_boot.sh) dengan koneksi yang sama. Periksa status kunci dan verifikasi dari properti Android, indeks DTB dan DTBO, geometri `fb0` serta ringkasan RAM, reservasi dan framebuffer dari properti DT terpilih. Nilai `UNKNOWN` menunjukkan properti yang tidak dapat disimpulkan. Pemeriksa tidak mengambil `bootargs`, nomor seri, isi partisi atau data event. Alamat mentah tidak masuk ke laporan. Keadaan framebuffer Android tidak membuktikan tampilan saat boot ORCA.
+
+```sh
+python3 -B scripts/validation/topaz_unit.py --adb --boot --comparison out/topaz-variants/comparison.json
+python3 -B scripts/validation/topaz_dtb.py "$DTB"
+```
+
+[Pemeriksa luring](../scripts/validation/topaz_dtb.py) menerima satu DTB hingga 2 MiB setelah overlay. Gunakan binding Python `libfdt` dari dtc, diuji dengan 1.8.1. Pemeriksaan meliputi ID, ST21, PSCI, GIC, RAM 64-bit tanpa tumpang tindih, area cadangan, framebuffer `reg` atau `memory-region`, GENI dan driver sentuh. Kode 0 menandakan pemeriksaan statis lulus, kode 1 menandakan input rusak atau dependensi hilang, dan kode 2 menandakan prasyarat belum lengkap. Skrip tidak mengubah DTB atau menyetujui boot fisik.
 
 Cocokkan model, SKU, properti boot, jalur pengendali dan ikatan ST21. Nama pada partisi vendor saja tidak cukup untuk menentukan varian. Laporkan hasil Android dalam [matriks perangkat](HARDWARE.md). Prosedur ini tidak memerlukan pembacaan isi partisi, pergantian slot atau reboot.
 

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2022, Qualcomm Innovation Center, Inc. All rights reserved.
- * QUPv3 and UFS subsets adapted from MiCode topaz-t-oss gcc-khaje.c.
- * Keep the controller disabled until RPM and voltage votes are wired.
+ * QUPv3, USB and UFS subsets adapted from MiCode topaz-t-oss gcc-khaje.c.
+ * The Topaz input adapter uses XO and holds the QUP wrapper's core gates.
+ * Other consumers require verified RPM and voltage votes.
  */
+#include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -16,6 +18,7 @@
 #include "clk-branch.h"
 #include "clk-rcg.h"
 #include "clk-regmap.h"
+#include "clk-regmap-divider.h"
 #include "clk-regmap-mux.h"
 #include "common.h"
 #include "gdsc.h"
@@ -186,6 +189,112 @@ QUP_GATE(gcc_qupv3_wrap_0_s_ahb_clk, 0x1f008, 7, true);
 QUP_GATE(gcc_qupv3_wrap0_core_clk, 0x1f00c, 8, false);
 QUP_GATE(gcc_qupv3_wrap0_core_2x_clk, 0x1f014, 9, false);
 
+/* Graphics gates belong to the broad profile, outside the FIFO descriptor. */
+static struct clk_branch gcc_bimc_gpu_axi_clk = {
+	.halt_reg = 0x71154,
+	.halt_check = BRANCH_HALT_DELAY,
+	.hwcg_reg = 0x71154,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x71154,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_bimc_gpu_axi_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_gpll0_clk_src = {
+	.halt_check = BRANCH_HALT_DELAY,
+	.clkr = {
+		.enable_reg = 0x79004,
+		.enable_mask = BIT(15),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_gpll0_clk_src",
+			.parent_hws = (const struct clk_hw *[]){
+				&gpll0.clkr.hw,
+			},
+			.num_parents = 1,
+			.flags = CLK_SET_RATE_PARENT,
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_gpll0_div_clk_src = {
+	.halt_check = BRANCH_HALT_DELAY,
+	.clkr = {
+		.enable_reg = 0x79004,
+		.enable_mask = BIT(16),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_gpll0_div_clk_src",
+			.parent_hws = (const struct clk_hw *[]){
+				&gpll0_out_even.clkr.hw,
+			},
+			.num_parents = 1,
+			.flags = CLK_SET_RATE_PARENT,
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_iref_clk = {
+	.halt_reg = 0x36100,
+	.halt_check = BRANCH_HALT_DELAY,
+	.clkr = {
+		.enable_reg = 0x36100,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_iref_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_memnoc_gfx_clk = {
+	.halt_reg = 0x3600c,
+	.halt_check = BRANCH_HALT_VOTED,
+	.hwcg_reg = 0x3600c,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x3600c,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_memnoc_gfx_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_snoc_dvm_gfx_clk = {
+	.halt_reg = 0x36018,
+	.halt_check = BRANCH_HALT,
+	.clkr = {
+		.enable_reg = 0x36018,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_snoc_dvm_gfx_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_throttle_core_clk = {
+	.halt_reg = 0x36048,
+	.halt_check = BRANCH_HALT_VOTED,
+	.hwcg_reg = 0x36048,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x79004,
+		.enable_mask = BIT(31),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_throttle_core_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
 /* UFS uses GPLL0 and TCXO. The rate tables do not cast CX voltage votes. */
 static const struct parent_map ufs_map[] = {
 	{ P_BI_TCXO, 0 },
@@ -198,6 +307,90 @@ static const struct clk_parent_data ufs_parents[] = {
 	{ .hw = &gpll0.clkr.hw },
 	{ .hw = &gpll0_out_even.clkr.hw },
 };
+
+/* USB rates and PHY power are inherited from ABL. No PLL or RPM votes. */
+static const struct freq_tbl usb_master_rates[] = {
+	F(66666667, P_GPLL0_OUT_EVEN, 4.5, 0, 0),
+	F(133333333, P_GPLL0_OUT_MAIN, 4.5, 0, 0),
+	F(200000000, P_GPLL0_OUT_MAIN, 3, 0, 0),
+	F(240000000, P_GPLL0_OUT_MAIN, 2.5, 0, 0),
+	{ }
+};
+
+static struct clk_rcg2 gcc_usb30_prim_master_clk_src = {
+	.cmd_rcgr = 0x1a01c,
+	.mnd_width = 8,
+	.hid_width = 5,
+	.parent_map = ufs_map,
+	.freq_tbl = usb_master_rates,
+	.clkr.hw.init = &(const struct clk_init_data){
+		.name = "gcc_usb30_prim_master_clk_src",
+		.parent_data = ufs_parents,
+		.num_parents = ARRAY_SIZE(ufs_parents),
+		.ops = &clk_rcg2_ops,
+	},
+};
+
+static const struct freq_tbl usb_utmi_rates[] = {
+	F(19200000, P_BI_TCXO, 1, 0, 0),
+	{ }
+};
+
+static struct clk_rcg2 gcc_usb30_prim_mock_utmi_clk_src = {
+	.cmd_rcgr = 0x1a034,
+	.hid_width = 5,
+	.parent_map = ufs_map,
+	.freq_tbl = usb_utmi_rates,
+	.clkr.hw.init = &(const struct clk_init_data){
+		.name = "gcc_usb30_prim_mock_utmi_clk_src",
+		.parent_data = ufs_parents,
+		.num_parents = ARRAY_SIZE(ufs_parents),
+		.ops = &clk_rcg2_ops,
+	},
+};
+
+static struct clk_regmap_div gcc_usb30_prim_mock_utmi_postdiv_clk_src = {
+	.reg = 0x1a04c,
+	.width = 4,
+	.clkr.hw.init = &(const struct clk_init_data){
+		.name = "gcc_usb30_prim_mock_utmi_postdiv_clk_src",
+		.parent_hws = (const struct clk_hw *[]){
+			&gcc_usb30_prim_mock_utmi_clk_src.clkr.hw,
+		},
+		.num_parents = 1,
+		.ops = &clk_regmap_div_ro_ops,
+	},
+};
+
+#define USB_BRANCH(id, reg, hwcg, parent) \
+static struct clk_branch id = { \
+	.halt_reg = (reg), \
+	.halt_check = BRANCH_HALT, \
+	.hwcg_reg = (hwcg) ? (reg) : 0, \
+	.hwcg_bit = (hwcg) ? 1 : 0, \
+	.clkr = { \
+		.enable_reg = (reg), \
+		.enable_mask = BIT(0), \
+		.hw.init = &(const struct clk_init_data){ \
+			.name = #id, \
+			.parent_hws = (const struct clk_hw *[]){ (parent) }, \
+			.num_parents = !!(parent), \
+			.ops = &clk_branch2_ops, \
+		}, \
+	}, \
+}
+
+USB_BRANCH(gcc_cfg_noc_usb3_prim_axi_clk, 0x1a084, true,
+	   &gcc_usb30_prim_master_clk_src.clkr.hw);
+USB_BRANCH(gcc_sys_noc_usb3_prim_axi_clk, 0x1a080, true,
+	   &gcc_usb30_prim_master_clk_src.clkr.hw);
+USB_BRANCH(gcc_usb30_prim_master_clk, 0x1a010, false,
+	   &gcc_usb30_prim_master_clk_src.clkr.hw);
+USB_BRANCH(gcc_usb30_prim_mock_utmi_clk, 0x1a018, false,
+	   &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr.hw);
+USB_BRANCH(gcc_usb30_prim_sleep_clk, 0x1a014, false, NULL);
+USB_BRANCH(gcc_usb3_prim_clkref_clk, 0x9f000, false, NULL);
+USB_BRANCH(gcc_ahb2phy_usb_clk, 0x1d008, true, NULL);
 
 static const struct freq_tbl ftbl_gcc_ufs_phy_axi_clk_src[] = {
 	F(25000000, P_GPLL0_OUT_EVEN, 12, 0, 0),
@@ -523,6 +716,7 @@ static struct gdsc *gcc_khaje_gdscs[] = {
 };
 
 static const struct qcom_reset_map gcc_khaje_resets[] = {
+	[GCC_QUSB2PHY_PRIM_BCR] = { 0x1c000 },
 	[GCC_UFS_PHY_BCR] = { 0x45000 },
 };
 
@@ -536,6 +730,23 @@ static const struct clk_rcg_dfs_data qup_dfs[] = {
 };
 
 static struct clk_regmap *gcc_khaje_clocks[] = {
+	[GCC_BIMC_GPU_AXI_CLK] = &gcc_bimc_gpu_axi_clk.clkr,
+	[GCC_GPU_GPLL0_CLK_SRC] = &gcc_gpu_gpll0_clk_src.clkr,
+	[GCC_GPU_GPLL0_DIV_CLK_SRC] = &gcc_gpu_gpll0_div_clk_src.clkr,
+	[GCC_GPU_IREF_CLK] = &gcc_gpu_iref_clk.clkr,
+	[GCC_GPU_MEMNOC_GFX_CLK] = &gcc_gpu_memnoc_gfx_clk.clkr,
+	[GCC_GPU_SNOC_DVM_GFX_CLK] = &gcc_gpu_snoc_dvm_gfx_clk.clkr,
+	[GCC_GPU_THROTTLE_CORE_CLK] = &gcc_gpu_throttle_core_clk.clkr,
+	[GCC_AHB2PHY_USB_CLK] = &gcc_ahb2phy_usb_clk.clkr,
+	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
+	[GCC_SYS_NOC_USB3_PRIM_AXI_CLK] = &gcc_sys_noc_usb3_prim_axi_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK] = &gcc_usb30_prim_master_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK_SRC] = &gcc_usb30_prim_master_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK] = &gcc_usb30_prim_mock_utmi_clk.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC] = &gcc_usb30_prim_mock_utmi_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC] = &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr,
+	[GCC_USB30_PRIM_SLEEP_CLK] = &gcc_usb30_prim_sleep_clk.clkr,
+	[GCC_USB3_PRIM_CLKREF_CLK] = &gcc_usb3_prim_clkref_clk.clkr,
 	[GPLL0] = &gpll0.clkr,
 	[GPLL0_OUT_EVEN] = &gpll0_out_even.clkr,
 	[GPLL6] = &gpll6.clkr,
@@ -579,7 +790,7 @@ static const struct regmap_config gcc_khaje_regmap_config = {
 	.reg_bits = 32,
 	.reg_stride = 4,
 	.val_bits = 32,
-	.max_register = 0x8c000,
+	.max_register = 0x9f000,
 	.fast_io = true,
 };
 
@@ -599,9 +810,85 @@ static const struct qcom_cc_desc gcc_khaje_desc = {
 	.driver_data = &gcc_khaje_data,
 };
 
+/* Limit clocks to input and USB until the UFS resource map is validated. */
+static struct clk_regmap *gcc_khaje_fifo_clocks[] = {
+	[GCC_AHB2PHY_USB_CLK] = &gcc_ahb2phy_usb_clk.clkr,
+	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
+	[GCC_SYS_NOC_USB3_PRIM_AXI_CLK] = &gcc_sys_noc_usb3_prim_axi_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK] = &gcc_usb30_prim_master_clk.clkr,
+	[GCC_USB30_PRIM_MASTER_CLK_SRC] = &gcc_usb30_prim_master_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK] = &gcc_usb30_prim_mock_utmi_clk.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_CLK_SRC] = &gcc_usb30_prim_mock_utmi_clk_src.clkr,
+	[GCC_USB30_PRIM_MOCK_UTMI_POSTDIV_CLK_SRC] = &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr,
+	[GCC_USB30_PRIM_SLEEP_CLK] = &gcc_usb30_prim_sleep_clk.clkr,
+	[GCC_USB3_PRIM_CLKREF_CLK] = &gcc_usb3_prim_clkref_clk.clkr,
+	[GPLL0] = &gpll0.clkr,
+	[GPLL0_OUT_EVEN] = &gpll0_out_even.clkr,
+	[GPLL6] = &gpll6.clkr,
+	[GPLL6_OUT_EVEN] = &gpll6_out_even.clkr,
+	[GCC_QUPV3_WRAP_0_M_AHB_CLK] = &gcc_qupv3_wrap_0_m_ahb_clk.clkr,
+	[GCC_QUPV3_WRAP_0_S_AHB_CLK] = &gcc_qupv3_wrap_0_s_ahb_clk.clkr,
+	[GCC_QUPV3_WRAP0_CORE_CLK] = &gcc_qupv3_wrap0_core_clk.clkr,
+	[GCC_QUPV3_WRAP0_CORE_2X_CLK] = &gcc_qupv3_wrap0_core_2x_clk.clkr,
+	[GCC_QUPV3_WRAP0_S2_CLK_SRC] = &se2_src.clkr,
+	[GCC_QUPV3_WRAP0_S2_CLK] = &se2.clkr,
+};
+
+static const struct clk_rcg_dfs_data fifo_qup_dfs[] = {
+	DEFINE_RCG_DFS(se2_src),
+};
+
+static const struct qcom_cc_driver_data gcc_khaje_fifo_data = {
+	.dfs_rcgs = fifo_qup_dfs,
+	.num_dfs_rcgs = ARRAY_SIZE(fifo_qup_dfs),
+};
+
+static const struct qcom_reset_map gcc_khaje_fifo_resets[] = {
+	[GCC_QUSB2PHY_PRIM_BCR] = { 0x1c000 },
+};
+
+static const struct qcom_cc_desc gcc_khaje_fifo_desc = {
+	.config = &gcc_khaje_regmap_config,
+	.clks = gcc_khaje_fifo_clocks,
+	.num_clks = ARRAY_SIZE(gcc_khaje_fifo_clocks),
+	.resets = gcc_khaje_fifo_resets,
+	.num_resets = ARRAY_SIZE(gcc_khaje_fifo_resets),
+	.driver_data = &gcc_khaje_fifo_data,
+};
+
+static void gcc_khaje_release_qup(void *clock)
+{
+	clk_disable_unprepare(clock);
+}
+
 static int gcc_khaje_probe(struct platform_device *pdev)
 {
-	return qcom_cc_probe(pdev, &gcc_khaje_desc);
+	struct clk_hw *core[] = { &gcc_qupv3_wrap0_core_clk.clkr.hw,
+				 &gcc_qupv3_wrap0_core_2x_clk.clkr.hw };
+	bool fifo = device_property_read_bool(&pdev->dev, "xiaomi,topaz-fifo-clocks");
+	bool storage = device_property_read_bool(&pdev->dev, "xiaomi,topaz-ufs-clocks");
+	struct clk *clock;
+	int i, ret;
+
+	ret = qcom_cc_probe(pdev, fifo && !storage ? &gcc_khaje_fifo_desc : &gcc_khaje_desc);
+	if (ret)
+		return dev_err_probe(&pdev->dev, ret, "Cannot register GCC clocks\n");
+	if (!fifo)
+		return 0;
+	/* This property is installed only after the Topaz input binding validation. */
+	for (i = 0; i < ARRAY_SIZE(core); i++) {
+		clock = devm_clk_hw_get_clk(&pdev->dev, core[i], NULL);
+		if (IS_ERR(clock))
+			return PTR_ERR(clock);
+		ret = clk_prepare_enable(clock);
+		if (ret)
+			return dev_err_probe(&pdev->dev, ret, "QUP core gate unavailable\n");
+		ret = devm_add_action_or_reset(&pdev->dev, gcc_khaje_release_qup, clock);
+		if (ret)
+			return ret;
+	}
+	dev_info(&pdev->dev, "Topaz QUP clocks ready\n");
+	return 0;
 }
 
 static const struct of_device_id gcc_khaje_match[] = {
@@ -619,5 +906,5 @@ static struct platform_driver gcc_khaje_driver = {
 };
 builtin_platform_driver(gcc_khaje_driver);
 
-MODULE_DESCRIPTION("Qualcomm Khaje QUPv3 and UFS clocks");
+MODULE_DESCRIPTION("Qualcomm Khaje QUPv3, USB and UFS clocks");
 MODULE_LICENSE("GPL");

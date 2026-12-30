@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 Flickable {
     id: network
+    onMovingChanged: if (network.host.frameTiming) network.host.frameTiming.scrolling(network, moving)
     required property var host
     readonly property var connection: host.connectivity
     readonly property string ethernet: connection.ethernet

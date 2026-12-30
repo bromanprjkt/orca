@@ -6,13 +6,14 @@ Jalankan perintah dari akar repositori sebagai pengguna biasa pada Linux x86_64.
 
 | Pekerjaan | Dependensi |
 |---|---|
-| Validasi dasar | Git, Python 3.12 atau lebih baru, OpenSSL 3, GNU readelf dan shell POSIX. Gunakan [actionlint 1.7.12](https://github.com/rhysd/actionlint/tree/914e7df21a07ef503a81201c76d2b11c789d3fca) dan ShellCheck untuk lint tambahan. |
+| Validasi dasar | Git, Python 3.12 atau lebih baru, OpenSSL 3, GNU readelf, XZ Utils minimal 5.4 untuk fixture ARM64 dan shell POSIX. Gunakan [actionlint 1.7.12](https://github.com/rhysd/actionlint/tree/914e7df21a07ef503a81201c76d2b11c789d3fca) dan ShellCheck untuk lint tambahan. |
 | Rootfs | Akses HTTPS atau cache paket yang cocok dengan [manifes Alpine](../build/rootfs/alpine.json). Perakit memverifikasi apk statis dan QEMU user sebelum digunakan. |
 | Kompilasi silang | Clang dan LLD sesuai [manifes toolchain](../build/toolchain/arm64-musl.json). CI memakai 18.1.3, klien ARM64 lokal memakai 23.1.7. |
 | Shell native | Kompilator C++17, make, qmake6, qmllint, Qt 6.12.1 dengan Quick Controls, Test, SVG dan dukungan Wayland. Uji Wayland memakai Weston 16.0.93. |
 | Shell ARM64 | GNU tar, bubblewrap, Weston dan alat `moc` serta `rcc` di `/usr/lib/qt6` dengan hash sesuai [manifes Qt](../build/qt/alpine.json). |
 | QEMU grafis | bsdtar, pustaka GTK dan sesi desktop. Perakit menyiapkan executable dari paket host yang dikunci di `build/qt/`. |
 | Pembandingan Topaz | Git, bubblewrap, GCC, make, flex, bison dan LLVM sesuai manifes. ADB hanya diperlukan untuk inventaris perangkat yang diizinkan. |
+| Initramfs Topaz | GNU ar dan tar untuk mengekstrak encoder AMD64 serta liblzma dari paket Ubuntu terkunci. Perakit menjalankan XZ 5.4.5 dari direktori sementara. Alat build tersebut tidak dipasang ke host atau payload ponsel. |
 
 Pemeriksa membandingkan hash executable yang dikunci. Dua paket dengan nomor versi sama dapat menghasilkan byte berbeda. Tinjau revisi dan asal paket jika pemeriksaan gagal.
 

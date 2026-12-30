@@ -6,10 +6,32 @@
 
 Bagian port kernel, header, DTS dan pengujian dekoder SM5602 yang bertanda `GPL-2.0-only` mengikuti lisensi tersebut. [Sumber Xiaomi](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/tree/345999da0be9cd37afdf87b15449d30b585a7091) menjadi acuan pinctrl Khaje, clock QUPv3 dan pengukur baterai. Berkas clock mempertahankan pemberitahuan hak cipta Qualcomm. Proses build mengambil pinctrl dari sumber yang dikunci.
 
+[Port GPUCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gpucc-khaje.c) menyesuaikan deskripsi register GPL-2.0-only Xiaomi ke API clock upstream. Domain CX/GX menggunakan register yang cocok dengan referensi perangkat dan struktur dari driver SM6115 dalam sumber Linux terkunci. Pemberitahuan Qualcomm, The Linux Foundation dan Linaro dipertahankan. [Manifes kernel](../build/kernel/linux.json) mencatat hash sumber driver, header dan referensi domain. Perubahan ini tidak menambahkan firmware GPU, shader ZAP atau kalibrasi perangkat.
+
+Driver dan pengujian FTS Topaz memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi dan SHA-256 referensi protokol sentuh serta tata letak framebuffer. Berkas acuan dipakai untuk membandingkan data perangkat. Build tidak mengambil patch komunitas atau firmware sentuh.
+
 [Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.
 
+## Probe boot Topaz
+
+Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kecilnya, ditulis untuk ORCA dengan GPL-2.0-only. Probe membandingkan hasil dengan validator framebuffer kernel yang berlisensi sama. Alur shim komunitas digunakan sebagai referensi arsitektur. Kode pemuat, XNU dan penulisan UFS dari referensi tersebut tidak masuk ke probe.
+
+[Manifes probe](../build/kernel/topaz-probe.json) mengunci sumber libfdt dari Linux 7.3.11. Probe memilih BSD-2-Clause dari lisensi ganda libfdt. [Teks lisensi](../LICENSES/BSD-2-Clause) berasal dari arsip sumber yang sama. Paket build menyertakan GPL versi 2 serta pemberitahuan hak cipta dan BSD-2-Clause untuk libfdt. Header freestanding hanya menyediakan deklarasi operasi byte yang diimplementasikan probe. Tidak ada allocator atau libc hosted di dalam image.
+
 ## Userspace dan alat uji
+
+[Daemon diagnostik USB ORCA](../system/debug/usb-debug.c) ditulis untuk protokol ORCA dengan penanda SPDX MIT dan hanya memakai antarmuka libc serta Linux standar. Komponen ini tidak mengambil kode ADB atau daemon Android. Ketentuan ini berlaku pada sumber daemon tersebut. Lisensi komponen lain tetap mengikuti pemberitahuannya masing-masing.
+
+Perakitan [rootfs ext4 Topaz](USERDEBUG.md) memakai `mke2fs`, `debugfs` dan `e2fsck` dari e2fsprogs pada host. Alat tersebut hanya digunakan selama perakitan dan verifikasi. Perakit tidak menyertakan binari host ke dalam image.
 
 [Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [aplikasi ponsel](../build/qt/phone.json), [alat Waydroid](../build/qt/waydroid.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
 
 Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.
+
+## Port GPU dan PHY Khaje
+
+Patch katalog A6xx mempertahankan lisensi GPL-2.0-only Linux. ID chip dan speedbin memakai referensi GPU SM6225 dari repositori devicetree dan modul yang dikunci pada manifes kernel. Port RPM menggunakan resource PM6125 yang dicatat dalam sumber tersebut. Header indeks power domain tersedia dengan pilihan GPL-2.0-only atau BSD-2-Clause.
+
+Port PHY memakai alur driver Femto upstream dan referensi Xiaomi berlisensi GPL-2.0-only. Dekoder tuning hanya menerima tuple register yang dibatasi dan tidak menyertakan firmware atau data kalibrasi unit.
+
+Firmware SQE dan ZAP belum menjadi bagian artefak ORCA. Lisensi kode driver tidak memberikan hak distribusi firmware. Integrasi firmware memerlukan asal, revisi, checksum dan ketentuan distribusi setiap berkas. ZAP harus sesuai dengan autentikasi perangkat. Firmware untuk OEM atau board lain tidak dianggap saling menggantikan.

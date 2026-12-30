@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 Flickable {
     id: center
+    onMovingChanged: if (center.host.frameTiming) center.host.frameTiming.scrolling(center, moving)
     required property var host
     readonly property bool compact: height < 510 || width < 310
     readonly property int pad: compact ? 12 : 16
@@ -114,7 +115,7 @@ Flickable {
             Action { key: "settings"; symbol: "settings"; text: "Pengaturan"; shortcut: true }
             Action {
                 key: "lock"; symbol: "lock"; text: "Kunci layar"; shortcut: true
-                visible: !!center.host.screenLock?.configured
+                visible: !!center.host.screenLock?.ready
             }
         }
     }

@@ -34,7 +34,15 @@ SE1 juga memperlihatkan `ovti,wl2866d-i2c` di `0x28` dan `sipa` di `0x2b`. Pemet
 
 ## Matriks driver
 
-Seluruh pengujian fungsi fisik di ORCA masih berstatus `NOT_TESTED`. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
+Uji manual run 52667701699 mencapai [antarmuka interaktif ORCA](INTEGRATION.md#build-gpio-dan-konsol-usb) pada Topaz dengan sentuhan dasar berfungsi. Respons masih lambat. Multitouch dan fungsi periferal lainnya belum terverifikasi. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
+
+Pada [uji USB fisik Topaz](INTEGRATION.md#diagnostik-usb-fisik-topaz), DWC3 dan PHY Femto v2 terikat. Protokol ORCA mengembalikan lima laporan melalui CDC ACM. USB masih terputus sesekali. Validasi PON PM6125 gagal dan probe SPMI tertunda. Profil RAM belum mengaktifkan pengukur SM5602, CPUFreq, radio, audio, kamera atau DRM MSM. Render Qt masih memakai CPU.
+
+### Layar pengganti dan jalur grafis
+
+Unit uji saat ini memakai panel IPS pengganti. Keterangan AMOLED dan mode 120 Hz dalam inventaris Android merupakan catatan konfigurasi pada saat pengambilan data. Identitas controller panel pengganti, mode aktual, scanout dan kendali backlight masih belum terverifikasi. Handoff ABL mempertahankan geometri 1080 × 2400 yang telah mencapai Beranda. Perubahan ini tidak mengirim perintah panel atau memaksakan mode 60/120 Hz.
+
+[Port GPUCC Khaje](TOPAZ.md#gpu-dan-clock-khaje) menyediakan deskripsi clock, reset dan domain lokal untuk kompilasi. Jalur akselerasi masih memerlukan OPP, rail CX/MX, speedbin Khaje, IOMMU, firmware dan runtime Mesa yang sesuai. Driver GPUCC SM6115 memakai tipe PLL berbeda dari referensi Khaje. Penggantian nama compatible saja belum mencukupi. Driver CPUFreq upstream juga memerlukan penyesuaian binding domain dan batas LUT sesuai Khaje sebelum diaktifkan. Batas kebijakan yang terlihat di Android tidak menetapkan frekuensi CPU pada ORCA.
 
 | Subsistem | Observasi dan kandidat | Bukti penerimaan pada ORCA |
 |---|---|---|

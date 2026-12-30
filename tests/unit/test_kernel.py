@@ -112,7 +112,7 @@ class KernelArtifactTest(unittest.TestCase):
                     info = self.info | dict(profile=profile, board_probe=kernel.BOARDS[profile],
                                             pin_controller=kernel.SPEC["pin_controller"],
                                             config=kernel.check_config(config, profile), image=None,
-                                            objects=dict.fromkeys(kernel.objects_for(profile).values(), "a" * 64))
+                                            objects=dict.fromkeys(kernel.object_targets(profile), "a" * 64))
                     info.update({port: kernel.SPEC[port] for port in kernel.PORTS})
                     manifest = output / "manifest.json"
                     checksums = output / "SHA256SUMS"
