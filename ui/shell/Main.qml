@@ -14,6 +14,8 @@ ApplicationWindow {
     property var screenLock: null
     property var appServices: null
     property var frameTiming: null
+    property var deviceKeys: null
+    readonly property bool screenOff: !!screenLock && screenLock.screenOff
     readonly property bool locked: !!screenLock && screenLock.locked
     readonly property bool settingDetail: about || networkPage || pinPage
     required property var inventory
@@ -31,12 +33,12 @@ ApplicationWindow {
     property string exitEdge: "bottom"
     property var recents: []
     property date now: new Date()
-    readonly property bool foreground: visible && visibility !== Window.Minimized
+    readonly property bool foreground: visible && visibility !== Window.Minimized && !screenOff
     readonly property bool dark: prefs.dark
-    readonly property bool reduced: prefs.reduceMotion || memory.low
+    readonly property bool reduced: prefs.reduceMotion
     readonly property bool opaque: prefs.reduceTransparency || memory.low
     readonly property bool animating: appMotion.running || panelMotion.running || edges.returning
-    readonly property bool motionActive: animating || edges.pulling
+    readonly property bool motionActive: animating || edges.dragging
     onMotionActiveChanged: if (frameTiming) frameTiming.track(motionActive)
     onFrameTimingChanged: if (frameTiming) frameTiming.track(motionActive)
     readonly property string clock: Qt.formatTime(now, prefs.twentyFour ? "HH:mm" : "h:mm AP")
@@ -348,8 +350,7 @@ ApplicationWindow {
             id: wallpaper
             objectName: "wallpaper"
             anchors.fill: parent
-            visible: !appFrame.visible || shell.reveal < 1 || shell.lift > 0 || edges.slide !== 0
-                     || shell.cover > 0
+            visible: !shell.page || shell.reveal < 1 || shell.lift > 0 || edges.slide !== 0 || shell.cover > 0
             source: shell.foreground && (visible || !shell.memory.low) ? "art/tide.svg" : ""
             sourceSize.width: Math.ceil(width)
             sourceSize.height: Math.ceil(height)
@@ -367,6 +368,7 @@ ApplicationWindow {
         }
         Rectangle {
             id: appFrame
+            objectName: "appSurface"
             color: shell.base
             width: parent.width
             height: parent.height
@@ -522,6 +524,41 @@ ApplicationWindow {
         z: 100
         sourceComponent: BootScreen { host: shell }
     }
+    Rectangle {
+        objectName: "screenBlank"
+        anchors.fill: parent
+        visible: shell.screenOff
+        color: "black"
+        z: 2000
+        MouseArea { anchors.fill: parent }
+    }
+    Rectangle {
+        id: volumeNotice
+        objectName: "volumeNotice"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 52
+        width: Math.min(parent.width - 36, 320)
+        height: volumeText.implicitHeight + 24
+        color: shell.surface
+        radius: 16
+        visible: volumeTimer.running && !shell.screenOff
+        z: 500
+        Label {
+            id: volumeText
+            anchors.fill: parent
+            anchors.margins: 12
+            text: shell.deviceKeys?.volumeMessage ?? ""
+            color: shell.ink
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+    }
+    Timer { id: volumeTimer; interval: 1600 }
+    Connections {
+        target: shell.deviceKeys
+        function onVolumeRequested() { volumeTimer.restart() }
+    }
     component Copy: Label {
         color: shell.ink
         textFormat: Text.PlainText
@@ -577,6 +614,7 @@ ApplicationWindow {
             }
             ListView {
                 id: results
+                onMovingChanged: if (shell.frameTiming) shell.frameTiming.scrolling(results, moving)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -839,6 +877,7 @@ ApplicationWindow {
             }
             ListView {
                 id: browser
+                onMovingChanged: if (shell.frameTiming) shell.frameTiming.scrolling(browser, moving)
                 objectName: "browser"
                 cacheBuffer: 0
                 reuseItems: true
@@ -979,6 +1018,7 @@ ApplicationWindow {
             }
             ListView {
                 id: list
+                onMovingChanged: if (shell.frameTiming) shell.frameTiming.scrolling(list, moving)
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 onModelChanged: { currentIndex = -1; positionViewAtBeginning() }

@@ -1,6 +1,8 @@
 #include "../../ui/shell/Battery.h"
 #include "../../ui/shell/AppServices.h"
 #include "../../ui/shell/Connectivity.h"
+#include "../../ui/shell/CpuAffinity.h"
+#include "../../ui/shell/DeviceKeys.h"
 #include "../../ui/shell/FrameTiming.h"
 #include "../../ui/shell/Inventory.h"
 #include "../../ui/shell/Memory.h"
@@ -32,7 +34,8 @@ class ShellTest : public QObject
     Connectivity connectivity{temp.filePath("preview"), temp.filePath("sys/class")};
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
-               PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr)
+               PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr,
+               DeviceKeys *keys = nullptr)
     {
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                      {"inventory", QVariant::fromValue(&inventory)},
@@ -42,6 +45,7 @@ class ShellTest : public QObject
                                      {"packageOps", QVariant::fromValue(packageOps)},
                                      {"terminal", QVariant::fromValue(terminal)},
                                      {"screenLock", QVariant::fromValue(lock)},
+                                     {"deviceKeys", QVariant::fromValue(keys)},
                                      {"appServices", QVariant::fromValue(apps)}});
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().size() != 1)
@@ -602,6 +606,66 @@ private slots:
         QVERIFY(closed.locked() && !closed.busy());
     }
 
+    void deviceKeys()
+    {
+        QTemporaryDir dir;
+        ScreenLock lock(dir.filePath("security"));
+        DeviceKeys keys;
+        qApp->installEventFilter(&lock);
+        qApp->installEventFilter(&keys);
+        connect(&keys, &DeviceKeys::powerPressed, &lock, &ScreenLock::toggleScreen);
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, &lock, nullptr, &keys));
+        QSignalSpy volume(&keys, &DeviceKeys::volumeRequested);
+        click("Pengaturan");
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QVERIFY(lock.screenOff() && lock.locked());
+        QTRY_VERIFY(item("screenBlank"));
+        QVERIFY(window->property("page").toString().isEmpty());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(lock.screenOff() && lock.locked());
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QVERIFY(!lock.screenOff() && lock.locked());
+        QTRY_VERIFY(item("lockScreen") && !item("pinInput"));
+        click("pinSubmit");
+        QVERIFY(!lock.locked() && !lock.configured());
+        QTest::keyClick(window, Qt::Key_VolumeUp);
+        QTest::keyClick(window, Qt::Key_VolumeDown);
+        QCOMPARE(volume.size(), 2);
+        QCOMPARE(volume.at(0).at(0).toInt(), 1);
+        QCOMPARE(volume.at(1).at(0).toInt(), -1);
+        QVERIFY(keys.volumeMessage().contains("belum tersedia"));
+        QTRY_VERIFY(item("volumeNotice"));
+        lock.setup("837205", "837205");
+        QTRY_VERIFY_WITH_TIMEOUT(!lock.busy() && lock.configured(), 30000);
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QTest::keyClick(window, Qt::Key_PowerOff);
+        QVERIFY(lock.locked() && !lock.screenOff());
+        lock.dismiss();
+        QVERIFY(lock.locked());
+        QTRY_VERIFY(item("pinInput"));
+    }
+
+    void animationsUnderPressure()
+    {
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        const auto restore = qScopeGuard([this] { memory.sample(); });
+        memory.update("MemTotal: 4194304 kB\nMemAvailable: 32768 kB\n", "VmRSS: 131072 kB\n");
+        QVERIFY(memory.low());
+        QVERIFY(window->property("opaque").toBool());
+        QVERIFY(!window->property("reduced").toBool());
+        click("Pengaturan", false);
+        QVERIFY(window->property("animating").toBool());
+        settle();
+        QCOMPARE(window->property("reveal").toReal(), qreal(1));
+        click("home");
+        settle();
+        QCOMPARE(window->property("reveal").toReal(), qreal(0));
+    }
+
     void gestures()
     {
         QTemporaryDir root;
@@ -678,7 +742,7 @@ private slots:
         click("motion");
         click("opacity");
         memory.update("MemTotal: 4194304 kB\nMemAvailable: 102400 kB\n", {});
-        QVERIFY(window->property("reduced").toBool() && window->property("opaque").toBool());
+        QVERIFY(!window->property("reduced").toBool() && window->property("opaque").toBool());
         QCOMPARE(window->property("unread").toInt(), 0);
         QVERIFY(!item("noticeBanner"));
         memory.sample();
@@ -802,14 +866,42 @@ private slots:
         timing->track(false);
         QCOMPARE(published.size(), 1);
         QVERIFY(timing->summary()["samples"].toInt() > 0);
+        QVERIFY(timing->summary()["renderSamples"].toInt() > 0);
+        QVERIFY(timing->summary()["renderMedianMs"].toDouble() > 0);
+        QVERIFY(timing->summary()["renderP95Ms"].toDouble() >=
+                timing->summary()["renderMedianMs"].toDouble());
+        QVERIFY(timing->summary().contains("processCpuPercent"));
+        QVERIFY(timing->summary()["processCpuPercent"].toDouble() >= 0);
         const auto count = timing->summary()["samples"].toInt();
+        const auto renderCount = timing->summary()["renderSamples"].toInt();
         window->contentItem()->setOpacity(1.0);
         QTest::qWait(30);
         QCOMPARE(timing->summary()["samples"].toInt(), count);
+        QCOMPARE(timing->summary()["renderSamples"].toInt(), renderCount);
+        auto *scroller = new QObject;
+        timing->scrolling(scroller, true);
+        timing->track(false); // A stationary navigation surface can still be scrolling.
+        const auto beforeScroll = presented.size();
+        window->contentItem()->setOpacity(0.97);
+        QTRY_VERIFY(presented.size() > beforeScroll);
+        const auto duringScroll = presented.size();
+        window->contentItem()->setOpacity(0.96);
+        QTRY_VERIFY(presented.size() > duringScroll);
+        delete scroller; // Unloading a page must end its measurement.
+        QCOMPARE(published.size(), 2);
+        QVERIFY(timing->summary()["samples"].toInt() > count);
+        window->contentItem()->setOpacity(1.0);
     }
 
     void deviceDetails()
     {
+        QVERIFY(CpuAffinity::preferred({}).isEmpty());
+        QVERIFY(CpuAffinity::preferred({{0, 1024}, {1, 1024}}).isEmpty());
+        QVERIFY(CpuAffinity::preferred({{0, 0}, {1, 1024}}).isEmpty());
+        QVERIFY(CpuAffinity::preferred({{0, 512}, {1, 1025}}).isEmpty());
+        QCOMPARE(CpuAffinity::preferred({{0, 512}, {1, 512}, {4, 1024}, {5, 1024}}),
+                 QList<int>({4, 5}));
+        QCOMPARE(CpuAffinity::preferred({{1, 512}, {6, 1024}}), QList<int>({6}));
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto write = [&](const QString &path, const QByteArray &data) {

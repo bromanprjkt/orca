@@ -110,7 +110,7 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
         return run(tool, *args)
 
     headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h",
-               "ScreenLock.h", "AppServices.h", "FrameTiming.h")
+               "ScreenLock.h", "AppServices.h", "FrameTiming.h", "DeviceKeys.h")
     code = b"".join(generate("moc", "-i", qt / name) for name in headers)
     code += generate("rcc", "-name", "shell", shell_host.RESOURCES)
     (work / "shell_test.moc").write_bytes(generate("moc", "-i", shell_host.TEST))

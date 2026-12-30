@@ -1,0 +1,28 @@
+--- a/drivers/clk/qcom/Kconfig
++++ b/drivers/clk/qcom/Kconfig
+@@ -1780,6 +1780,15 @@
+ 	  Say Y if you want to support graphics controller devices and
+ 	  functionality such as 3D graphics.
+ 
++config SM_GPUCC_6225
++	bool "Khaje graphics clock controller"
++	depends on ARM64 && ARCH_QCOM && PM
++	select QCOM_GDSC
++	help
++	  Compile the Khaje GPUCC register descriptions for Adreno 610.
++	  GPU OPP, rail votes and speedbins must be established separately.
++	  The standalone Topaz RAM profile does not enable this controller.
++
+ config SM_GPUCC_6350
+ 	tristate "SM6350 Graphics Clock Controller"
+ 	depends on ARM64 || COMPILE_TEST
+--- a/drivers/clk/qcom/Makefile
++++ b/drivers/clk/qcom/Makefile
+@@ -195,6 +195,7 @@
+ obj-$(CONFIG_SM_GPUCC_4450) += gpucc-sm4450.o
+ obj-$(CONFIG_SM_GPUCC_6115) += gpucc-sm6115.o
+ obj-$(CONFIG_SM_GPUCC_6125) += gpucc-sm6125.o
++obj-$(CONFIG_SM_GPUCC_6225) += gpucc-khaje.o
+ obj-$(CONFIG_SM_GPUCC_6350) += gpucc-sm6350.o
+ obj-$(CONFIG_SM_GPUCC_6375) += gpucc-sm6375.o
+ obj-$(CONFIG_SM_GPUCC_8150) += gpucc-sm8150.o

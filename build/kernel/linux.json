@@ -161,7 +161,8 @@
       "QCOM_APCS_IPC": "drivers/mailbox/qcom-apcs-ipc-mailbox.o",
       "RPMSG_QCOM_GLINK_RPM": "drivers/rpmsg/qcom_glink_rpm.o",
       "QCOM_SMD_RPM": "drivers/soc/qcom/smd-rpm.o",
-      "QCOM_CLK_SMD_RPM": "drivers/clk/qcom/clk-smd-rpm.o"
+      "QCOM_CLK_SMD_RPM": "drivers/clk/qcom/clk-smd-rpm.o",
+      "SM_GPUCC_6225": "drivers/clk/qcom/gpucc-khaje.o"
     }
   },
   "tapas_board_probe": {
@@ -232,16 +233,47 @@
       "bengal-qupv3.dtsi": "667ba9401b489b28bee42cc979bb5d96f116a8155c710aa5c565ca896948bc6c",
       "bengal-pinctrl.dtsi": "cd1fb1f63f85ce6b9361dc7a1078514a2c6fbace2de7b4a3a96ab5c015f6978f",
       "display/display/touchscreen_m7.dtsi": "b2231c4827952e92807367b29f7cde6bacd512a77e9f39103cecdd46671a4557"
+    },
+    "key_reference_sha256": {
+      "qcom/khaje-idp.dtsi": "b5e827d2b13082c621f1fa170a6627fef182ccb319b4e568fa6470d2e51f2cca",
+      "qcom/pm6125.dtsi": "e3ad35820ea0a757752a32980520a1f9a14386ed0ad18d69187bdd04b7d7cdf8"
+    },
+    "performance_reference_sha256": {
+      "MiCode/drivers/cpufreq/qcom-cpufreq-hw.c": "32c2018512c7195ca5184c5cf9305f5fcd0d436da8bb3caf29f66b42918b117c"
     }
   },
   "topaz_usb": {
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje.dtsi",
     "license": "GPL-2.0-only",
     "clock_reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
-    "phy_mode": "ABL firmware handoff, USB2 peripheral only, no voltage or reset writes",
+    "phy_mode": "Upstream Femto v2 USB2 PHY, standard link reset, firmware supply rails unchanged",
     "patched_sha256": {
-      "drivers/firmware/qcom/Kconfig": "69bb68e6cca5459e6e0fa5dd087cbdb269e74fcee2824da760a33db4f9aae7bb",
+      "drivers/firmware/qcom/Kconfig": "ba13825276ad3d1f756ff1b773e924ad58cf00c3cb57a7fbab0879e8ac44e303",
       "drivers/firmware/qcom/Makefile": "9e4bb2ee2a2d60568e1447eb986a949664af54933d233858d416a55c181fb88b"
+    },
+    "reference_sha256": {
+      "qcom/khaje-usb.dtsi": "2a7d6aed424422463395c7c5423909a222a07e0a91be67b340abafa06fd8f350",
+      "MiCode/drivers/usb/phy/phy-msm-snps-hs.c": "d87a8677bfb891f84c5ef2c703bc5e874518edf669f14eec31370d427ba70b77"
+    }
+  },
+  "gpu_clocks": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "drivers/clk/qcom/gpucc-khaje.c": "e8b86752be2d54c9435d8e9070d6d259252d4a63f727038e1de1d74144dcf34c",
+      "include/dt-bindings/clock/qcom,gpucc-khaje.h": "834874b5689de2babdbb4960490e679ccd8b912221cce1fcdbfa10c6617a1a09",
+      "qcom/bengal-gdsc.dtsi": "4f4a81ec8086424837b4baa39bd1160e7a86061e6fefacacc1dacf155e8e1027"
+    },
+    "domain_reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "patched_sha256": {
+      "drivers/clk/qcom/Kconfig": "829e821b36c920a12dc365d5ba3dc334ef474b763d4ec52ebfbb2cf69bcbef63",
+      "drivers/clk/qcom/Makefile": "efc99a59241ccb506ba7a9ec173c1053f6c2bcae0a9aecc1b0c7ed6c332f4a0b"
+    },
+    "runtime": "Not enabled by the Topaz RAM session. GPU OPP and rail vote integration pending.",
+    "upstream_reference": {
+      "path": "drivers/clk/qcom/gpucc-sm6115.c",
+      "linux_commit": "5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f",
+      "sha256": "1f0a0b01ab7bcefff1a782578f380e4a6742ed56f5f751e43a2ab9e9ee3ef657"
     }
   }
 }

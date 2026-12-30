@@ -53,8 +53,8 @@ static int __init topaz_usb_init(void)
 	const void *fdt = initial_boot_params;
 	struct topaz_usb_fdt wiring = {};
 	struct device_node *nodes[TOPAZ_USB_NODES] = {};
-	struct device_node *wrapper, *core;
-	__be32 cells[3];
+	struct device_node *wrapper, *core, *phy;
+	__be32 cells[4];
 	char path[256];
 	int i, ret = -ENODEV;
 
@@ -71,6 +71,7 @@ static int __init topaz_usb_init(void)
 	}
 	wrapper = nodes[TOPAZ_USB_WRAPPER];
 	core = nodes[TOPAZ_USB_CORE];
+	phy = nodes[TOPAZ_USB_PHY];
 	of_changeset_init(&usb_changes);
 	topaz_usb_set(wrapper, "compatible", "qcom,dwc3", sizeof("qcom,dwc3"));
 	/* QSCRATCH lies inside the verified 1 MiB Qualcomm wrapper resource. */
@@ -91,11 +92,32 @@ static int __init topaz_usb_init(void)
 	topaz_usb_set(wrapper, "qcom,select-utmi-as-pipe-clk", NULL, 0);
 	topaz_usb_remove(core, "iommus");
 	topaz_usb_remove(core, "usb-phy");
+	cells[0] = cpu_to_be32(wiring.phy);
+	topaz_usb_set(core, "phys", cells, sizeof(*cells));
+	topaz_usb_set(core, "phy-names", "usb2-phy", sizeof("usb2-phy"));
 	topaz_usb_remove(core, "usb-role-switch");
 	topaz_usb_set(core, "dr_mode", "peripheral", sizeof("peripheral"));
 	topaz_usb_set(core, "maximum-speed", "high-speed", sizeof("high-speed"));
 	topaz_usb_set(core, "snps,dis_u2_susphy_quirk", NULL, 0);
 	topaz_usb_set(core, "snps,dis_enblslpm_quirk", NULL, 0);
+	/* Matching register layout in both pinned upstream and Xiaomi Femto code. */
+	topaz_usb_set(phy, "compatible", "qcom,usb-snps-femto-v2-phy",
+		      sizeof("qcom,usb-snps-femto-v2-phy"));
+	cells[0] = cpu_to_be32(0x1613000);
+	cells[1] = cpu_to_be32(0x110);
+	topaz_usb_set(phy, "reg", cells, 2 * sizeof(*cells));
+	topaz_usb_remove(phy, "reg-names");
+	cells[0] = cpu_to_be32(wiring.gcc);
+	cells[1] = cpu_to_be32(139);
+	cells[2] = cpu_to_be32(wiring.gcc);
+	cells[3] = cpu_to_be32(1);
+	topaz_usb_set(phy, "clocks", cells, sizeof(cells));
+	topaz_usb_set(phy, "clock-names", "ref\0cfg_ahb", sizeof("ref\0cfg_ahb"));
+	cells[1] = 0;
+	topaz_usb_set(phy, "resets", cells, 2 * sizeof(*cells));
+	topaz_usb_remove(phy, "reset-names");
+	cells[0] = 0;
+	topaz_usb_set(phy, "#phy-cells", cells, sizeof(*cells));
 	ret = usb_change_error ? usb_change_error : of_changeset_apply(&usb_changes);
 	if (ret) {
 		struct of_changeset_entry *entry;
@@ -111,7 +133,7 @@ static int __init topaz_usb_init(void)
 			}
 		}
 	} else {
-		pr_info("ORCA Topaz USB2 peripheral DT ready, firmware PHY handoff\n");
+		pr_info("ORCA Topaz USB2 peripheral DT ready, upstream Femto PHY\n");
 	}
 	of_changeset_destroy(&usb_changes);
 put_nodes:

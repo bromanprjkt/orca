@@ -20,9 +20,17 @@ Kompilasi lokal menggunakan Clang dan LLD 23.1.7. [Pemeriksa objek](../scripts/v
 
 [Patch TLMM](../build/kernel/khaje.patch) menyesuaikan tabel pinctrl Khaje berlisensi GPL-2.0-only dari Xiaomi ke API pinctrl MSM. Tabel mendeskripsikan 114 GPIO dengan jalur 14 sampai 17 dicadangkan. Pemetaan MPM tetap tersedia. Dukungan register wake per bank belum tersedia.
 
-[Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 46 ID untuk PLL, enam serial engine QUPv3, bus, USB dan UFS. Tabel QUP mencakup frekuensi hingga 75 MHz. GCC juga menyediakan reset dan power domain UFS. Verifikasi DFS firmware, clock display, GPU, USB serta permintaan tegangan CX/MX masih terbuka.
+[Driver GCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gcc-khaje.c) mendefinisikan 54 ID untuk PLL, enam serial engine QUPv3, bus, USB, GPU dan UFS. Tabel QUP mencakup frekuensi hingga 75 MHz. Tambahan GPU mencakup gate AXI, MemNoC, SNOC, dua vote GPLL0, referensi dan throttle. GCC juga menyediakan reset dan power domain UFS. Verifikasi DFS firmware, clock display, GPU, USB serta permintaan tegangan CX/MX masih terbuka.
 
 Profil RAM memakai deskriptor terpisah berisi parent PLL, clock wrapper QUP, SE2 dan USB2. Deskriptor ini tidak mendaftarkan clock, reset atau domain UFS. Pemilihannya memerlukan properti yang dipasang adaptor setelah validasi DT Topaz. Runtime PM aktif untuk callback clock dan IRQ GENI, sedangkan suspend tetap nonaktif. Pada image sebelumnya, `PM=n` membuat pendaftaran domain UFS berhenti di stub `pm_genpd_init()` sebelum penyedia clock tersedia.
+
+### GPU dan clock Khaje
+
+[GPUCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gpucc-khaje.c), [header binding](../device/xiaomi/redmi-note-12-4g/kernel/include/dt-bindings/clock/qcom,gpucc-khaje.h) dan [patch build](../build/kernel/gpucc-khaje.patch) tersedia untuk profil kompilasi. Port mempertahankan PLL Zonda dan Lucid, register RCG, gate, lima reset serta domain lokal CX/GX menurut sumber terkunci. PLL tersebut berbeda dari GPUCC SM6115. API tegangan downstream belum dipindahkan ke OPP dan domain daya upstream.
+
+Objek GPUCC dan GCC lulus kompilasi AArch64 dengan Clang 23.1.7. Profil RAM belum memilih GPUCC atau DRM MSM. DTB probe belum mengaktifkan GPU dan pengujian ini belum mengirim pekerjaan GPU. Tabel frekuensi sumber tidak menjadi persetujuan frekuensi operasi unit. Rail CX/MX, interconnect, SMMU, speedbin, firmware SQE/ZAP dan runtime Freedreno tetap memerlukan integrasi. Katalog A610 upstream mencatat keterbatasan speedbin Khaje.
+
+Sesi yang telah boot masih menggunakan Qt software dan framebuffer ABL. Perubahan berikutnya menyediakan pemilihan inti berdasarkan kapasitas scheduler serta pengukuran fase render, CPU proses dan scroll. Tidak ada pemaksaan frekuensi CPU, perubahan tegangan atau mode panel. [Kriteria pengujian GPU](TESTING.md#verifikasi-akselerasi-gpu-topaz) memisahkan hasil kompilasi dari akselerasi fisik.
 
 ### Penyimpanan UFS dan regulator
 
@@ -88,11 +96,17 @@ Adaptor menerjemahkan binding SE2 menjadi pengendali GENI FIFO tanpa DMA pada XO
 
 Pengujian libfdt memakai fixture sintetis untuk menerima wiring yang sesuai dan menolak properti hilang, GPIO, IRQ, clock, SoC, board serta node nonaktif yang berbeda. Uji ini memeriksa validator. IC, polaritas IRQ, evdev, koordinat tepi, multitouch dan waktu respons tetap memerlukan pengujian fisik. Jika input tidak terikat, sesi mencatat driver TLMM, GCC, wrapper QUP dan SE2 serta menampilkan diagnosis di Beranda.
 
+## Tombol PMIC dan penguncian layar
+
+[Validator PM6125](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-keys-fdt.h) memeriksa resource SPMI, IRQ, PON, GPIO dan kode tombol sebelum adaptor mengubah binding. Power serta Volume Bawah memakai driver upstream `pm8941-pwrkey` dan `pm8941-resin`. Volume Atas memakai GPIO5 PM6125 melalui `gpio-keys`. Jalur SPMI aktif memakai GIC SPI 183 sesuai pemetaan MPM Khaje. Suspend tetap nonaktif.
+
+Shell membaca perangkat evdev tombol yang dipilih sesi. Tombol power mengunci sesi lalu menampilkan bidang hitam. Penekanan berikutnya menampilkan halaman buka layar. PIN yang sudah dikonfigurasi tetap wajib. Keadaan tanpa PIN menyediakan tombol buka layar. Bidang hitam belum mematikan backlight IPS atau menjalankan suspend. Volume memakai mixer ALSA yang benar-benar tersedia dan melaporkan ketidaktersediaan bila audio belum terikat. Profil RAM saat ini belum memiliki kartu audio. Fungsi tombol fisik masih `NOT_TESTED`.
+
 ## Diagnostik USB
 
-[Adaptor USB](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-usb.c) menyiapkan DWC3 untuk peripheral USB2 pada profil RAM. Validator memeriksa board Topaz, reservasi splash, resource wrapper dan core, lima clock GCC, IRQ GIC serta referensi PHY HS Synopsys. QSCRATCH memakai jendela `0x04ef8800` sepanjang `0x400` di dalam resource wrapper yang tervalidasi. PHY, reset dan tegangan yang ditinggalkan ABL dipertahankan. Peran host, suspend, DMA melalui binding IOMMU downstream dan perubahan regulator tidak diaktifkan. Keadaan PHY serta jalur DMA firmware masih memerlukan pengujian perangkat.
+[Adaptor USB](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-usb.c) menyiapkan DWC3 untuk peripheral USB2 pada profil RAM. Validator memeriksa board Topaz, reservasi splash, resource wrapper dan core, lima clock GCC, IRQ GIC serta referensi PHY HS Synopsys. QSCRATCH memakai jendela `0x04ef8800` sepanjang `0x400` di dalam resource wrapper yang tervalidasi. Revisi berikutnya menghubungkan driver PHY Femto v2 upstream, clock AHB2PHY dan reset PHY USB2. Rail eksternal tetap memakai konfigurasi firmware dengan `REGULATOR=n`. Peran host, suspend dan binding IOMMU downstream tetap nonaktif. Enumerasi serta jalur DMA masih memerlukan pengujian perangkat.
 
-Driver upstream `g_serial` menyediakan CDC ACM dan konsol kernel `ttyGS0`. Log boot dan snapshot perangkat dikirim melalui [skrip satu kali](../system/userland/usb-log.sh) di latar belakang. Boot tidak menunggu komputer. Tidak ada getty, login atau eksekusi perintah yang diterima dari port ini. Ini merupakan jalur diagnostik untuk image pengembangan. ADB belum disediakan.
+Driver upstream `g_serial` menyediakan CDC ACM dan konsol kernel `ttyGS0`. Log boot dan snapshot perangkat dikirim berkala melalui [layanan log](../system/userland/usb-log.sh) di latar belakang. Boot tidak menunggu komputer. Tidak ada getty, login atau eksekusi perintah yang diterima dari port ini. Ini merupakan jalur diagnostik untuk image pengembangan. ADB belum disediakan.
 
 [Perekam host](../scripts/validation/topaz_usb_log.py) membuka terminal untuk pembacaan saja, membatasi waktu dan jumlah byte, menolak penimpaan berkas serta menyamarkan pengenal dan rahasia yang dikenali sebelum menyimpan log. Pengujian pseudo-terminal hanya membuktikan perilaku alat host. Setelah image dari run `52667701699` ditulis ke `boot_a` dan reboot diminta, host tidak menemukan antarmuka CDC ACM selama 300 detik. Log kernel belum tersedia. Jalur USB target belum berfungsi dalam pengamatan ini dan status boot image baru masih memerlukan observasi layar.
 

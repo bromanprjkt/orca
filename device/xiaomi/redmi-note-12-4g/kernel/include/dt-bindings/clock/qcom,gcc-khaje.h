@@ -7,6 +7,14 @@
 #define _DT_BINDINGS_CLK_QCOM_GCC_KHAJE_H
 
 /* Clock IDs from the Khaje GCC binding. */
+#define GCC_BIMC_GPU_AXI_CLK				3
+#define GCC_GPU_GPLL0_CLK_SRC				73
+#define GCC_GPU_GPLL0_DIV_CLK_SRC				74
+#define GCC_GPU_IREF_CLK				75
+#define GCC_GPU_MEMNOC_GFX_CLK				76
+#define GCC_GPU_SNOC_DVM_GFX_CLK				77
+#define GCC_GPU_THROTTLE_CORE_CLK				78
+#define GCC_AHB2PHY_USB_CLK					1
 #define GCC_CFG_NOC_USB3_PRIM_AXI_CLK				56
 #define GCC_QUPV3_WRAP0_CORE_2X_CLK				90
 #define GCC_QUPV3_WRAP0_CORE_CLK				91
@@ -55,6 +63,7 @@
 #define GPLL6_OUT_EVEN						172
 
 /* GCC block reset and local power domain indices. */
+#define GCC_QUSB2PHY_PRIM_BCR					0
 #define GCC_UFS_PHY_BCR						4
 #define GCC_UFS_PHY_GDSC						0
 

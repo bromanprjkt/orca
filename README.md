@@ -2,11 +2,11 @@
 
 ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
 
-**Status pengujian, 29 Desember 2026.** Uji manual pada Topaz mencapai Beranda ORCA. Touchscreen belum berfungsi dan integrasi periferal masih berlangsung. Pratinjau QEMU ARM64 tersedia. Image rilis untuk pemakaian harian belum tersedia.
+**Status pengujian, 30 Desember 2026.** Uji manual pada Topaz mencapai antarmuka interaktif dengan sentuhan dasar berfungsi. Respons antarmuka masih lambat dan integrasi periferal masih berlangsung. Pratinjau QEMU ARM64 tersedia. Image rilis untuk pemakaian harian belum tersedia.
 
 ## Menjalankan ORCA
 
-Cabang `userland` menyiapkan [sesi native Topaz](documentation/USERLAND.md) melalui bootloader. Kernel ORCA membawa Alpine dan OpenRC di RAM. Profil grafis menambahkan Qt Quick melalui `linuxfb`. [Pengujian fisik](documentation/INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) mencapai Beranda. Input, periferal, pengelolaan daya dan pemulihan masih memerlukan verifikasi.
+Cabang `userland` menyiapkan [sesi native Topaz](documentation/USERLAND.md) melalui bootloader. Kernel ORCA membawa Alpine dan OpenRC di RAM. Profil grafis menambahkan Qt Quick melalui `linuxfb`. [Pengujian fisik](documentation/INTEGRATION.md#build-gpio-dan-konsol-usb) mencapai Beranda dengan sentuhan dasar. Multitouch, kelancaran, periferal, pengelolaan daya dan pemulihan masih memerlukan verifikasi.
 
 Untuk uji aplikasi selama Android berjalan, tersedia [klien X11 opsional](documentation/USERLAND_X11.md).
 
@@ -26,8 +26,10 @@ Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding 
 | Target | Hasil pengujian | Batas |
 |---|---|---|
 | QEMU `virt` | Boot, OpenRC, reboot, shutdown, input virtual, UDP, Binder dan zRAM lulus. Shell berjalan dengan rendering perangkat lunak. | Performa GPU dan konsumsi daya pada ponsel belum diukur. |
-| Topaz | Uji manual mencapai Beranda pada unit Khaje ID 518 dengan framebuffer ABL. | Touchscreen gagal merespons. Profil RAM belum mengaktifkan radio, audio, kamera atau akselerasi GPU. |
+| Topaz | Uji manual mencapai Beranda pada unit Khaje ID 518 dengan framebuffer ABL dan sentuhan dasar berfungsi. | Respons antarmuka lambat. Profil RAM belum mengaktifkan radio, audio, kamera atau akselerasi GPU. |
 | Tapas | Profil Khaje dengan ID board tersendiri dan NFC dinonaktifkan. | DTB uji. Identitas dan periferal belum diperiksa pada unit Tapas. |
+
+Perbaikan respons dan port clock GPU Khaje sedang dikerjakan. [Evaluasi terbaru](documentation/INTEGRATION.md#evaluasi-respons-dan-port-gpu-30-desember-2026) mencatat kelancaran yang masih gagal pada image fisik terakhir. GPUCC sudah lulus kompilasi objek, sementara akselerasi GPU penuh masih memerlukan integrasi dan pengujian perangkat.
 
 [Status pengembangan](documentation/ROADMAP.md) mencatat hasil setiap komponen. Lihat [port Topaz dan Tapas](documentation/TOPAZ.md) untuk detail driver dan [matriks perangkat keras](documentation/HARDWARE.md) untuk bukti yang masih diperlukan.
 

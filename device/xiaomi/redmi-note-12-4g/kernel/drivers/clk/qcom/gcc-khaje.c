@@ -189,6 +189,112 @@ QUP_GATE(gcc_qupv3_wrap_0_s_ahb_clk, 0x1f008, 7, true);
 QUP_GATE(gcc_qupv3_wrap0_core_clk, 0x1f00c, 8, false);
 QUP_GATE(gcc_qupv3_wrap0_core_2x_clk, 0x1f014, 9, false);
 
+/* Graphics gates belong to the broad profile, outside the RAM descriptor. */
+static struct clk_branch gcc_bimc_gpu_axi_clk = {
+	.halt_reg = 0x71154,
+	.halt_check = BRANCH_HALT_DELAY,
+	.hwcg_reg = 0x71154,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x71154,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_bimc_gpu_axi_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_gpll0_clk_src = {
+	.halt_check = BRANCH_HALT_DELAY,
+	.clkr = {
+		.enable_reg = 0x79004,
+		.enable_mask = BIT(15),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_gpll0_clk_src",
+			.parent_hws = (const struct clk_hw *[]){
+				&gpll0.clkr.hw,
+			},
+			.num_parents = 1,
+			.flags = CLK_SET_RATE_PARENT,
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_gpll0_div_clk_src = {
+	.halt_check = BRANCH_HALT_DELAY,
+	.clkr = {
+		.enable_reg = 0x79004,
+		.enable_mask = BIT(16),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_gpll0_div_clk_src",
+			.parent_hws = (const struct clk_hw *[]){
+				&gpll0_out_even.clkr.hw,
+			},
+			.num_parents = 1,
+			.flags = CLK_SET_RATE_PARENT,
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_iref_clk = {
+	.halt_reg = 0x36100,
+	.halt_check = BRANCH_HALT_DELAY,
+	.clkr = {
+		.enable_reg = 0x36100,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_iref_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_memnoc_gfx_clk = {
+	.halt_reg = 0x3600c,
+	.halt_check = BRANCH_HALT_VOTED,
+	.hwcg_reg = 0x3600c,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x3600c,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_memnoc_gfx_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_snoc_dvm_gfx_clk = {
+	.halt_reg = 0x36018,
+	.halt_check = BRANCH_HALT,
+	.clkr = {
+		.enable_reg = 0x36018,
+		.enable_mask = BIT(0),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_snoc_dvm_gfx_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
+static struct clk_branch gcc_gpu_throttle_core_clk = {
+	.halt_reg = 0x36048,
+	.halt_check = BRANCH_HALT_VOTED,
+	.hwcg_reg = 0x36048,
+	.hwcg_bit = 1,
+	.clkr = {
+		.enable_reg = 0x79004,
+		.enable_mask = BIT(31),
+		.hw.init = &(const struct clk_init_data){
+			.name = "gcc_gpu_throttle_core_clk",
+			.ops = &clk_branch2_ops,
+		},
+	},
+};
+
 /* UFS uses GPLL0 and TCXO. The rate tables do not cast CX voltage votes. */
 static const struct parent_map ufs_map[] = {
 	{ P_BI_TCXO, 0 },
@@ -284,6 +390,7 @@ USB_BRANCH(gcc_usb30_prim_mock_utmi_clk, 0x1a018, false,
 	   &gcc_usb30_prim_mock_utmi_postdiv_clk_src.clkr.hw);
 USB_BRANCH(gcc_usb30_prim_sleep_clk, 0x1a014, false, NULL);
 USB_BRANCH(gcc_usb3_prim_clkref_clk, 0x9f000, false, NULL);
+USB_BRANCH(gcc_ahb2phy_usb_clk, 0x1d008, true, NULL);
 
 static const struct freq_tbl ftbl_gcc_ufs_phy_axi_clk_src[] = {
 	F(25000000, P_GPLL0_OUT_EVEN, 12, 0, 0),
@@ -609,6 +716,7 @@ static struct gdsc *gcc_khaje_gdscs[] = {
 };
 
 static const struct qcom_reset_map gcc_khaje_resets[] = {
+	[GCC_QUSB2PHY_PRIM_BCR] = { 0x1c000 },
 	[GCC_UFS_PHY_BCR] = { 0x45000 },
 };
 
@@ -622,6 +730,14 @@ static const struct clk_rcg_dfs_data qup_dfs[] = {
 };
 
 static struct clk_regmap *gcc_khaje_clocks[] = {
+	[GCC_BIMC_GPU_AXI_CLK] = &gcc_bimc_gpu_axi_clk.clkr,
+	[GCC_GPU_GPLL0_CLK_SRC] = &gcc_gpu_gpll0_clk_src.clkr,
+	[GCC_GPU_GPLL0_DIV_CLK_SRC] = &gcc_gpu_gpll0_div_clk_src.clkr,
+	[GCC_GPU_IREF_CLK] = &gcc_gpu_iref_clk.clkr,
+	[GCC_GPU_MEMNOC_GFX_CLK] = &gcc_gpu_memnoc_gfx_clk.clkr,
+	[GCC_GPU_SNOC_DVM_GFX_CLK] = &gcc_gpu_snoc_dvm_gfx_clk.clkr,
+	[GCC_GPU_THROTTLE_CORE_CLK] = &gcc_gpu_throttle_core_clk.clkr,
+	[GCC_AHB2PHY_USB_CLK] = &gcc_ahb2phy_usb_clk.clkr,
 	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
 	[GCC_SYS_NOC_USB3_PRIM_AXI_CLK] = &gcc_sys_noc_usb3_prim_axi_clk.clkr,
 	[GCC_USB30_PRIM_MASTER_CLK] = &gcc_usb30_prim_master_clk.clkr,
@@ -696,6 +812,7 @@ static const struct qcom_cc_desc gcc_khaje_desc = {
 
 /* The RAM session has no storage consumers or UFS power sequencing. */
 static struct clk_regmap *gcc_khaje_ram_clocks[] = {
+	[GCC_AHB2PHY_USB_CLK] = &gcc_ahb2phy_usb_clk.clkr,
 	[GCC_CFG_NOC_USB3_PRIM_AXI_CLK] = &gcc_cfg_noc_usb3_prim_axi_clk.clkr,
 	[GCC_SYS_NOC_USB3_PRIM_AXI_CLK] = &gcc_sys_noc_usb3_prim_axi_clk.clkr,
 	[GCC_USB30_PRIM_MASTER_CLK] = &gcc_usb30_prim_master_clk.clkr,
@@ -726,10 +843,16 @@ static const struct qcom_cc_driver_data gcc_khaje_ram_data = {
 	.num_dfs_rcgs = ARRAY_SIZE(ram_qup_dfs),
 };
 
+static const struct qcom_reset_map gcc_khaje_ram_resets[] = {
+	[GCC_QUSB2PHY_PRIM_BCR] = { 0x1c000 },
+};
+
 static const struct qcom_cc_desc gcc_khaje_ram_desc = {
 	.config = &gcc_khaje_regmap_config,
 	.clks = gcc_khaje_ram_clocks,
 	.num_clks = ARRAY_SIZE(gcc_khaje_ram_clocks),
+	.resets = gcc_khaje_ram_resets,
+	.num_resets = ARRAY_SIZE(gcc_khaje_ram_resets),
 	.driver_data = &gcc_khaje_ram_data,
 };
 

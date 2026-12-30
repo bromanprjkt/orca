@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 
 Flickable {
     id: about
+    onMovingChanged: if (about.host.frameTiming) about.host.frameTiming.scrolling(about, moving)
     required property var host
     readonly property var info: host.systemInfo
     readonly property var timing: host.frameTiming ? host.frameTiming.summary : ({samples: 0})
@@ -94,7 +95,12 @@ Flickable {
                        + "\nMedian " + about.timing.medianMs.toFixed(1) + " ms"
                        + " · P95 " + about.timing.p95Ms.toFixed(1) + " ms"
                        + "\nDi atas 16,67 ms · " + about.timing.overBudget + " interval"
-                     : "\nBelum ada sampel transisi.")
+                     : "\nBelum ada sampel gerakan.")
+                  + (about.timing.renderSamples > 0
+                     ? "\nWaktu render Qt, median " + about.timing.renderMedianMs.toFixed(1)
+                       + " ms · P95 " + about.timing.renderP95Ms.toFixed(1) + " ms" : "")
+                  + (about.timing.processCpuPercent !== undefined
+                     ? "\nCPU proses saat gerakan · " + about.timing.processCpuPercent.toFixed(0) + "%" : "")
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             color: about.host.ink; font.pixelSize: 14
             background: Rectangle { radius: 16; color: about.host.surface }
@@ -103,6 +109,14 @@ Flickable {
             visible: !!about.info.bootLog
             text: "Log boot sesi ini"; color: about.host.ink
             font.pixelSize: about.host.font.pixelSize; font.bold: true
+        }
+        Label {
+            objectName: "deviceDiagnostics"; visible: !!text
+            width: parent.width; padding: 14
+            text: about.info.debugStatus || ""
+            color: about.host.ink; font.pixelSize: 14
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            background: Rectangle { radius: 16; color: about.host.surface }
         }
         Label {
             objectName: "bootHistory"; visible: !!text

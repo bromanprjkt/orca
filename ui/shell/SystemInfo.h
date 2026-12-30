@@ -97,6 +97,7 @@ inline QVariantMap collect(const QString &root = {})
             {"qt", QString::fromLatin1(qVersion())}, {"bootLog", read(root + "/run/orca/boot.log", 4096)},
             {"cpuOnline", field({"/sys/devices/system/cpu/online"})},
             {"cpuPossible", field({"/sys/devices/system/cpu/possible"})},
+            {"debugStatus", read(root + "/run/orca/device-status", 4096)},
             {"inputStatus", read(root + "/run/orca/input-status", 512)}};
 }
 } // namespace SystemInfo

@@ -8,6 +8,7 @@
 #include <linux/string.h>
 
 #include "topaz-input-fdt.h"
+#include "topaz-keys-fdt.h"
 
 /* Applied properties live as long as the built-in devices. */
 static struct of_changeset changes;
@@ -47,6 +48,66 @@ static void __init topaz_input_remove(struct device_node *node, const char *name
 
 	if (prop && !change_error)
 		change_error = of_changeset_remove_property(&changes, node, prop);
+}
+
+static void __init topaz_keys_prepare(const void *fdt)
+{
+	struct topaz_keys_fdt wiring = {};
+	struct device_node *nodes[TOPAZ_KEY_NODES] = {};
+	__be32 cells[4], value;
+	char path[256];
+	int i;
+
+	if (!topaz_keys_fdt_check(fdt, &wiring)) {
+		pr_warn("ORCA Topaz key binding rejected; preserving key DT\n");
+		return;
+	}
+	for (i = 0; i < TOPAZ_KEY_NODES; i++) {
+		if (fdt_get_path(fdt, wiring.node[i], path, sizeof(path)))
+			goto put_nodes;
+		nodes[i] = of_find_node_by_path(path);
+		if (!nodes[i])
+			goto put_nodes;
+	}
+	/* Khaje MPM input 86 forwards the active SPMI IRQ to GIC SPI 183. */
+	cells[0] = cpu_to_be32(wiring.gic);
+	cells[1] = 0;
+	cells[2] = cpu_to_be32(183);
+	cells[3] = cpu_to_be32(4);
+	topaz_input_set(nodes[TOPAZ_KEY_SPMI], "interrupts-extended", cells, sizeof(cells));
+	value = cpu_to_be32(2);
+	topaz_input_set(nodes[TOPAZ_KEY_SPMI], "#address-cells", &value, sizeof(value));
+	value = 0;
+	topaz_input_set(nodes[TOPAZ_KEY_SPMI], "#size-cells", &value, sizeof(value));
+	value = cpu_to_be32(wiring.spmi);
+	topaz_input_set(nodes[TOPAZ_KEY_PMIC], "interrupt-parent", &value, sizeof(value));
+	/* Reuse the PON address while the upstream drivers bind to its two keys. */
+	topaz_input_set(nodes[TOPAZ_KEY_PON], "compatible", "simple-mfd", sizeof("simple-mfd"));
+	topaz_input_remove(nodes[TOPAZ_KEY_PON], "interrupts");
+	topaz_input_remove(nodes[TOPAZ_KEY_PON], "interrupt-names");
+	for (i = 0; i < 2; i++) {
+		struct device_node *key = nodes[i ? TOPAZ_KEY_RESIN : TOPAZ_KEY_POWER];
+		const char *compatible = i ? "qcom,pm8941-resin" : "qcom,pm8941-pwrkey";
+
+		topaz_input_set(key, "compatible", compatible, strlen(compatible) + 1);
+		cells[0] = 0;
+		cells[1] = cpu_to_be32(8);
+		cells[2] = cpu_to_be32(i);
+		cells[3] = cpu_to_be32(3);
+		topaz_input_set(key, "interrupts", cells, sizeof(cells));
+		topaz_input_set(key, "bias-pull-up", NULL, 0);
+	}
+	value = cpu_to_be32(wiring.spmi);
+	topaz_input_set(nodes[TOPAZ_KEY_GPIO], "interrupt-parent", &value, sizeof(value));
+	cells[0] = cpu_to_be32(wiring.gpio);
+	cells[1] = 0;
+	cells[2] = 0;
+	cells[3] = cpu_to_be32(9);
+	topaz_input_set(nodes[TOPAZ_KEY_GPIO], "gpio-ranges", cells, sizeof(cells));
+	pr_info("ORCA Topaz key DT prepared, PM6125 power/resin/GPIO5\n");
+put_nodes:
+	for (i = 0; i < TOPAZ_KEY_NODES; i++)
+		of_node_put(nodes[i]);
 }
 
 static int __init topaz_input_init(void)
@@ -133,6 +194,7 @@ static int __init topaz_input_init(void)
 	topaz_input_set(touch, "touchscreen-size-x", &value, sizeof(value));
 	value = cpu_to_be32(24000);
 	topaz_input_set(touch, "touchscreen-size-y", &value, sizeof(value));
+	topaz_keys_prepare(fdt);
 	ret = change_error ? change_error : of_changeset_apply(&changes);
 	if (ret) {
 		pr_err("ORCA Topaz input DT adaptation failed (%d)\n", ret);

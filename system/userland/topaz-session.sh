@@ -3,7 +3,13 @@
 set -eu
 [ "$PPID" = 1 ] && [ "$(id -u)" = 0 ] && [ -f /etc/orca-topaz ] || exit 1
 stage=OpenRC
-trap 'printf "ORCA halted at %s (exit %s)\n" "$stage" "$?"' EXIT
+restore_console=0
+session_exit() {
+    result=$?
+    [ "$restore_console" = 0 ] || dmesg -n 7 || :
+    printf 'ORCA halted at %s (exit %s)\n' "$stage" "$result"
+}
+trap session_exit EXIT
 [ "$(uname -m)" = aarch64 ]
 [ "$(uname -r)" = "$(cat /etc/orca-topaz)" ]
 [ "$(rc-status --runlevel)" = default ]
@@ -43,6 +49,20 @@ stage='RAM profile'
 zcat /proc/config.gz | grep -qx '# CONFIG_BLOCK is not set'
 log 'Topaz | RAM'
 log "CPU online $(cat /sys/devices/system/cpu/online)"
+export ORCA_KEY_DEVICES=''
+for event in /sys/class/input/event*; do
+    [ -r "$event/device/name" ] || continue
+    case $(cat "$event/device/name") in
+        pm8941_pwrkey|pm8941_resin|gpio-keys) ;;
+        *) continue ;;
+    esac
+    device=/dev/input/$(basename "$event")
+    [ -c "$device" ] || continue
+    chmod 600 "$device"
+    chown nobody "$device"
+    ORCA_KEY_DEVICES=${ORCA_KEY_DEVICES:+$ORCA_KEY_DEVICES:}$device
+    log "Key $(cat "$event/device/name")"
+done
 if [ ! -x /opt/orca/bin/orca-shell ]; then
     log 'Console session ready'
     /bin/sh /sbin/orca-usb-log &
@@ -99,7 +119,6 @@ if [ -n "$touch" ]; then
     export QT_QPA_EVDEV_TOUCHSCREEN_PARAMETERS="$touch"
     log "Touch $touch"
 else
-    export QT_QPA_FB_DISABLE_INPUT=1
     log 'Touch unavailable'
     {
         printf 'Touchscreen belum tersedia\n'
@@ -117,6 +136,7 @@ if [ -f /run/orca/input-status ]; then
         tail -n 2 | cut -c1-128 >>/run/orca/input-status || :
 fi
 stage='Qt Quick'
+/bin/sh /sbin/orca-usb-log --status
 /bin/sh /sbin/orca-usb-log &
 chmod 600 /dev/tty1 /dev/fb0
 chown nobody /dev/tty1 /dev/fb0
@@ -130,7 +150,13 @@ export QT_QUICK_BACKEND=software QSG_RENDER_LOOP=basic QML_DISABLE_DISK_CACHE=1
 export QT_PLUGIN_PATH=/opt/orca/lib/qt6/plugins QML_IMPORT_PATH=/opt/orca/lib/qt6/qml
 export QT_QUICK_CONTROLS_STYLE=Basic FONTCONFIG_FILE=/opt/orca/fonts.conf ICU_DATA=/opt/orca/icu
 log 'Qt Quick | linuxfb'
+# Preserve the full boot log while keeping console text off the active UI.
+restore_console=1
+dmesg -n 1
 start-stop-daemon --start --user nobody --no-new-privs --exec /opt/orca/lib/ld-musl-aarch64.so.1 -- \
-    --library-path /opt/orca/lib /opt/orca/bin/orca-shell --boot --files "$HOME/Berkas"
+    --library-path /opt/orca/lib /opt/orca/bin/orca-shell --boot --performance-cores --files "$HOME/Berkas" \
+    >"$HOME/shell.log" 2>&1
+dmesg -n 7
+restore_console=0
 trap - EXIT
 log 'Qt session ended'

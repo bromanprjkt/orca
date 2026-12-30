@@ -34,9 +34,15 @@ SE1 juga memperlihatkan `ovti,wl2866d-i2c` di `0x28` dan `sipa` di `0x2b`. Pemet
 
 ## Matriks driver
 
-Uji manual mencapai [Beranda ORCA](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) pada Topaz. Touchscreen tidak merespons dan fungsi periferal lainnya belum terverifikasi. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
+Uji manual run 52667701699 mencapai [antarmuka interaktif ORCA](INTEGRATION.md#build-gpio-dan-konsol-usb) pada Topaz dengan sentuhan dasar berfungsi. Respons masih lambat. Multitouch dan fungsi periferal lainnya belum terverifikasi. Kolom tengah menggabungkan observasi Android dan kandidat dari sumber. [Port Topaz dan Tapas](TOPAZ.md) mencatat komponen yang sudah dikompilasi.
 
-Profil RAM yang sedang diuji berbeda dari profil kompilasi driver. Konfigurasi efektif belum menyertakan pengukur SM5602, tombol PMIC, USB, radio, audio, kamera atau DRM MSM. Driver yang lulus kompilasi pada profil lain belum otomatis tersedia di image fisik ini. Render Qt masih memakai CPU dan belum ada pengukuran 60 Hz.
+Profil RAM yang sudah diuji berbeda dari profil kompilasi driver. Image fisik terakhir belum menyertakan pengukur SM5602, tombol PMIC, CPUFreq, radio, audio, kamera atau DRM MSM. Perbaikan berikutnya menambahkan jalur tombol PM6125 dan PHY USB upstream, dengan fungsi fisik yang masih perlu diuji. CDC ACM belum muncul pada pemeriksaan sesi ORCA. Driver yang lulus kompilasi pada profil lain belum otomatis tersedia di image fisik. Render Qt masih memakai CPU dan penerimaan kelancaran belum tercapai.
+
+### Layar pengganti dan jalur grafis
+
+Unit uji saat ini memakai panel IPS pengganti. Keterangan AMOLED dan mode 120 Hz dalam inventaris Android merupakan catatan konfigurasi pada saat pengambilan data. Identitas controller panel pengganti, mode aktual, scanout dan kendali backlight masih belum terverifikasi. Handoff ABL mempertahankan geometri 1080 × 2400 yang telah mencapai Beranda. Perubahan ini tidak mengirim perintah panel atau memaksakan mode 60/120 Hz.
+
+[Port GPUCC Khaje](TOPAZ.md#gpu-dan-clock-khaje) menyediakan deskripsi clock, reset dan domain lokal untuk kompilasi. Jalur akselerasi masih memerlukan OPP, rail CX/MX, speedbin Khaje, IOMMU, firmware dan runtime Mesa yang sesuai. Driver GPUCC SM6115 memakai tipe PLL berbeda dari referensi Khaje. Penggantian nama compatible saja belum mencukupi. Driver CPUFreq upstream juga memerlukan penyesuaian binding domain dan batas LUT sesuai Khaje sebelum diaktifkan. Batas kebijakan yang terlihat di Android tidak menetapkan frekuensi CPU pada ORCA.
 
 | Subsistem | Observasi dan kandidat | Bukti penerimaan pada ORCA |
 |---|---|---|

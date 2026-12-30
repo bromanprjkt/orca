@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 Flickable {
     id: pinPage
+    onMovingChanged: if (pinPage.host.frameTiming) pinPage.host.frameTiming.scrolling(pinPage, moving)
     required property var host
     property bool unlocking: false
     readonly property var lock: host.screenLock
@@ -73,7 +74,7 @@ Flickable {
         Secret {
             id: pin
             objectName: "pinInput"
-            visible: pinPage.lock.ready && (pinPage.unlocking || !pinPage.lock.configured)
+            visible: pinPage.lock.ready && (pinPage.unlocking ? pinPage.lock.configured : !pinPage.lock.configured)
             enabled: pinPage.submitting
             placeholderText: pinPage.unlocking ? "Masukkan PIN" : "PIN baru"
             onAccepted: pinPage.unlocking ? pinPage.submit() : confirmation.forceActiveFocus()
@@ -132,11 +133,13 @@ Flickable {
             objectName: "pinSubmit"
             Layout.fillWidth: true
             Layout.preferredHeight: 46
-            visible: pin.visible || (!pinPage.unlocking && pinPage.lock.configured)
-            enabled: visible && (pinPage.lock.configured && !pinPage.unlocking
+            visible: pin.visible || pinPage.lock.ready
+            enabled: visible && (!pinPage.lock.configured && pinPage.unlocking
+                     || pinPage.lock.configured && !pinPage.unlocking
                      || pinPage.submitting && pin.text.length >= 6
                         && (pinPage.unlocking || confirmation.text.length >= 6))
-            text: pinPage.unlocking ? "Buka" : pinPage.lock.configured ? "Kunci sekarang" : "Aktifkan PIN"
+            text: pinPage.unlocking ? (pinPage.lock.configured ? "Buka" : "Buka layar")
+                  : pinPage.lock.configured ? "Kunci sekarang" : "Aktifkan PIN"
             palette.buttonText: enabled ? (pinPage.unlocking ? "#082540" : "white") : pinPage.secondary
             background: Rectangle {
                 radius: 12
@@ -145,7 +148,11 @@ Flickable {
                 border.width: submit.visualFocus ? 2 : 0
                 border.color: pinPage.host.accent
             }
-            onClicked: pinPage.lock.configured && !pinPage.unlocking ? pinPage.lock.lock() : pinPage.submit()
+            onClicked: {
+                if (pinPage.unlocking && !pinPage.lock.configured) pinPage.lock.dismiss()
+                else if (pinPage.lock.configured && !pinPage.unlocking) pinPage.lock.lock()
+                else pinPage.submit()
+            }
             Keys.onReturnPressed: click()
         }
         Copy {

@@ -1,6 +1,6 @@
 # Rantai boot
 
-Profil virtual menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil Topaz dan Tapas menghasilkan bukti kompilasi objek serta DTB uji. Uji manual 29 Desember 2026 mencapai [Beranda fisik Topaz](INTEGRATION.md#beranda-fisik-topaz-29-desember-2026) dari run 52551457727. Touchscreen gagal merespons. Percobaan sebelumnya yang menghasilkan bootloop tetap dicatat sebagai riwayat. Kedua partisi boot kini berisi ORCA setelah pengujian. Cadangan boot Android belum tersedia.
+Profil virtual menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil Topaz dan Tapas menghasilkan bukti kompilasi objek serta DTB uji. Uji manual 30 Desember 2026 mencapai [antarmuka interaktif Topaz](INTEGRATION.md#build-gpio-dan-konsol-usb) dari run 52667701699 dengan sentuhan dasar berfungsi. Respons masih lambat. Percobaan sebelumnya yang menghasilkan bootloop tetap dicatat sebagai riwayat. Kedua partisi boot kini berisi ORCA setelah pengujian. Cadangan boot Android belum tersedia.
 
 ## Boot virtual ARM64
 

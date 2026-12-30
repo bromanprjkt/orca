@@ -30,13 +30,17 @@ DEVICE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel"
 TREE = DEVICE.parent / "device-tree"
 GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_battery.c")]
 CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
+GPU_CLOCKS = [DEVICE / "drivers/clk/qcom/gpucc-khaje.c",
+              DEVICE / "include/dt-bindings/clock/qcom,gpucc-khaje.h"]
 UFS_PHY = [DEVICE / "drivers/phy/qualcomm/phy-qcom-qmp-ufs-khaje.h"]
 FINGERPRINT_IRQ = [DEVICE / "drivers/misc/topaz-fingerprint-irq.c"]
 TOUCH = [DEVICE / "drivers/input/touchscreen" / name for name in ("topaz-fts.c", "topaz-fts-report.h")]
 BOOTFB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-bootfb.c", "topaz-bootfb-fdt.h")]
-TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-input.c", "topaz-input-fdt.h")]
+TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name
+               for name in ("topaz-input.c", "topaz-input-fdt.h", "topaz-keys-fdt.h")]
 TOPAZ_USB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-usb.c", "topaz-usb-fdt.h")]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
+         "gpu_clocks": (GPU_CLOCKS, "gpucc-khaje.patch"),
          "ufs_phy": (UFS_PHY, "ufs-khaje.patch"), "rpm": ((), "rpm-khaje.patch"),
          "fingerprint_irq": (FINGERPRINT_IRQ, "fingerprint.patch"), "topaz_fts": (TOUCH, "topaz-fts.patch"),
          "boot_display": (BOOTFB, "topaz-bootfb.patch"),

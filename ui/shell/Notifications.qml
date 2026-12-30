@@ -59,6 +59,7 @@ ColumnLayout {
     }
     ListView {
         id: list
+        onMovingChanged: if (inbox.host.frameTiming) inbox.host.frameTiming.scrolling(list, moving)
         objectName: "noticeList"
         Layout.fillHeight: true; Layout.fillWidth: true
         clip: true; spacing: 9

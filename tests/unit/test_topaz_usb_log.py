@@ -94,9 +94,15 @@ class TopazUsbLogTests(unittest.TestCase):
                     sysfs / "class/input/input0/name": "Topaz FTS\n",
                     sysfs / "class/input/input0/uniq": "private-input\n",
                     sysfs / "bus/i2c/devices/1-0038/stats": "irq=17 reports=16 errors=1\n",
+                    sysfs / "devices/system/cpu/online": "0-7\n",
+                    sysfs / "devices/system/cpu/cpufreq/policy0/scaling_driver": "qcom-cpufreq-hw\n",
+                    sysfs / "devices/system/cpu/cpufreq/policy0/scaling_cur_freq": "1900800\n",
+                    sysfs / "class/graphics/fb0/virtual_size": "1080,2400\n",
+                    sysfs / "class/drm/renderD128/device/serial": "private-gpu\n",
                     sysfs / "kernel/debug/devices_deferred": "example-device supplier unavailable\n",
                     procfs / "sys/kernel/osrelease": "7.3.11-orca\n",
-                    state / "boot.log": "Topaz | RAM\n"}
+                    state / "boot.log": "Topaz | RAM\n",
+                    state / "session/shell.log": "private-shell\nORCA frames: test sample\n"}
         for path, content in fixtures.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
@@ -107,9 +113,13 @@ class TopazUsbLogTests(unittest.TestCase):
                                 check=True, capture_output=True, text=True, timeout=10)
         self.assertTrue(result.stdout.startswith("ORCA_USB_LOG_BEGIN\n"))
         self.assertTrue(result.stdout.endswith("ORCA_USB_LOG_END\n"))
-        for expected in ("7.3.11-orca", "configured", "Topaz FTS", "irq=17", "supplier unavailable"):
+        for expected in ("7.3.11-orca", "configured", "Topaz FTS", "irq=17", "supplier unavailable",
+                         "0-7", "qcom-cpufreq-hw", "scaling_cur_freq=1900800", "1080,2400",
+                         "renderD128", "ORCA frames: test sample"):
             self.assertIn(expected, result.stdout)
         self.assertNotIn("private-unit", result.stdout)
         self.assertNotIn("private-input", result.stdout)
+        self.assertNotIn("private-gpu", result.stdout)
+        self.assertNotIn("private-shell", result.stdout)
         self.assertNotIn("getty", source)
         self.assertNotIn("/bin/login", source)

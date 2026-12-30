@@ -18,6 +18,8 @@ Buka **Setelan → Keamanan → PIN layar**, masukkan 6–12 digit dan konfirmas
 
 Batas perlindungan mencakup jendela ORCA. Aplikasi Wayland lain termasuk Firefox, konsol, isi penyimpanan dan proses dengan UID sama berada di luar cakupan. Penghapusan profil, manipulasi jam dan serangan terhadap salinan data belum ditangani oleh penyimpanan tepercaya. Penguncian seluruh sesi memerlukan dukungan compositor, enkripsi penyimpanan, perlindungan percobaan di perangkat keras dan kebijakan pemulihan yang teruji. [Sidik jari](TOPAZ.md#sidik-jari) belum dapat digunakan.
 
+Tombol power pada sesi Topaz mengunci shell dan menampilkan bidang hitam. Penekanan berikutnya kembali ke halaman penguncian. Ketika PIN belum diatur, tersedia tombol buka layar tanpa autentikasi. PIN yang sudah diatur tetap wajib sesudah siklus tersebut. Bidang hitam belum mematikan backlight IPS atau menjalankan suspend. Profil RAM kehilangan PIN saat reboot dan belum menyediakan enkripsi penyimpanan permanen.
+
 ## Profil kernel ponsel
 
 [Konfigurasi Khaje](../build/kernel/khaje.config) memilih proteksi stack, inisialisasi stack nol, KASLR, pemeriksaan salinan userspace, FORTIFY, seccomp dan Yama. Opsi tersebut memungkinkan penerapan kebijakan proses. Uji perangkat masih harus memeriksa sumber entropi awal, daftar LSM aktif, kebijakan `ptrace`, filter seccomp serta isolasi user namespace sebelum mengizinkan aplikasi yang tidak dipercaya.

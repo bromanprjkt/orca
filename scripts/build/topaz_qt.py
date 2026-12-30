@@ -18,7 +18,8 @@ import shell_arm64 as shell
 import topaz_userland as session
 import userland
 
-CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", "frameTiming")
+CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", "frameTiming",
+         "deviceKeys", "animationsUnderPressure")
 
 
 def identity():

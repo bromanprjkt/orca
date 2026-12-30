@@ -1,6 +1,8 @@
 #include "AppServices.h"
 #include "Battery.h"
 #include "Connectivity.h"
+#include "CpuAffinity.h"
+#include "DeviceKeys.h"
 #include "FrameTiming.h"
 #include "SystemInfo.h"
 #include "Inventory.h"
@@ -14,6 +16,7 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QLibrary>
 #include <csignal>
 
 int main(int argc, char **argv)
@@ -24,6 +27,7 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"boot", "Show the boot screen during startup"});
+    parser.addOption({"performance-cores", "Use the highest scheduler-capacity CPUs allowed to the GUI thread"});
     parser.addOption({"preview-network", "Enable the isolated QEMU virtual Ethernet control"});
     parser.addOption({"terminal", "Enable local commands on this computer as the current user"});
     parser.addOption({"files", "Directory to browse", "path",
@@ -31,6 +35,7 @@ int main(int argc, char **argv)
     parser.addOption({"database", "Alpine installed database", "path", "/lib/apk/db/installed"});
     parser.addOption({"package-root", "Manage an offline, disposable Alpine ARM64 tree", "path"});
     parser.process(app);
+    if (parser.isSet("performance-cores")) CpuAffinity::apply();
     if (parser.isSet("terminal") && geteuid() == 0) {
         qCritical("Terminal requires a non-root user.");
         return 1;
@@ -58,6 +63,9 @@ int main(int argc, char **argv)
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     ScreenLock screenLock(config.isEmpty() ? QString{} : config + "/security");
     app.installEventFilter(&screenLock);
+    DeviceKeys deviceKeys(QGuiApplication::platformName() == "linuxfb", qEnvironmentVariable("ORCA_KEY_DEVICES"));
+    QObject::connect(&deviceKeys, &DeviceKeys::powerPressed, &screenLock, &ScreenLock::toggleScreen);
+    app.installEventFilter(&deviceKeys);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &screenLock,
                      [&screenLock](Qt::ApplicationState state) {
         if (state == Qt::ApplicationSuspended || state == Qt::ApplicationHidden) screenLock.lock();
@@ -68,6 +76,7 @@ int main(int argc, char **argv)
                                  {"inventory", QVariant::fromValue(&inventory)},
                                  {"battery", QVariant::fromValue(&battery)},
                                  {"screenLock", QVariant::fromValue(&screenLock)},
+                                 {"deviceKeys", QVariant::fromValue(&deviceKeys)},
                                  {"appServices", QVariant::fromValue(&services)},
                                  {"connectivity", QVariant::fromValue(&connectivity)},
                                  {"memory", QVariant::fromValue(&memory)},
@@ -78,14 +87,30 @@ int main(int argc, char **argv)
         return 1;
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
         window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
-        QObject::connect(window, &QQuickWindow::sceneGraphInitialized, window, [window] {
+        const auto refresh = window->screen() ? window->screen()->refreshRate() : 0.0;
+        QObject::connect(window, &QQuickWindow::sceneGraphInitialized, window, [window, refresh] {
             const auto api = window->rendererInterface()->graphicsApi();
             const char *renderer = api == QSGRendererInterface::OpenGL ? "OpenGL"
                                  : api == QSGRendererInterface::Vulkan ? "Vulkan"
                                  : api == QSGRendererInterface::Software ? "software" : "other";
-            qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz", renderer,
-                  window->screen() ? window->screen()->refreshRate() : 0.0);
-        }, Qt::QueuedConnection);
+            qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz", renderer, refresh);
+            if (api == QSGRendererInterface::OpenGL) {
+                // Query the active GLES implementation on the render thread.
+                // Loading is conditional so the CPU-only payload stays unchanged.
+                QLibrary gles(QStringLiteral("GLESv2"), 2);
+                using GetString = const unsigned char *(*)(unsigned int);
+                const auto getString = reinterpret_cast<GetString>(gles.resolve("glGetString"));
+                if (getString) {
+                    const auto text = [getString](unsigned int field) {
+                        const auto *value = getString(field);
+                        return QByteArray(reinterpret_cast<const char *>(value)).left(160)
+                            .replace('\n', ' ').replace('\r', ' ');
+                    };
+                    qInfo("ORCA graphics: GL vendor %s, renderer %s, version %s",
+                          text(0x1f00).constData(), text(0x1f01).constData(), text(0x1f02).constData());
+                }
+            }
+        }, Qt::DirectConnection);
     }
     if (parser.isSet("boot"))
         qInfo("ORCA Qt shell loaded");

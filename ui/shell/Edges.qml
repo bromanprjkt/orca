@@ -8,6 +8,7 @@ Item {
     property real slide: 0
     property real pull: 0
     property bool pulling: false
+    readonly property bool dragging: bar.pressed || leftEdge.pressed || pulling
     readonly property bool returning: settleLift.running || settleSlide.running
     readonly property int threshold: Math.round(Math.min(76, height * 0.14))
     Behavior on lift {
@@ -15,13 +16,13 @@ Item {
         NumberAnimation { id: settleLift; duration: 170; easing.type: Easing.OutCubic }
     }
     Behavior on slide {
-        enabled: !bar.pressed && !left.pressed && !edges.host.reduced
+        enabled: !bar.pressed && !leftEdge.pressed && !edges.host.reduced
         NumberAnimation { id: settleSlide; duration: 190; easing.type: Easing.OutCubic }
     }
 
     // Only claim the edges. The middle of the screen stays available to lists and text fields.
     MouseArea {
-        id: left
+        id: leftEdge
         enabled: !!edges.host.page && !edges.host.panel
         width: 14
         anchors.top: parent.top

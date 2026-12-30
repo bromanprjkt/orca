@@ -46,7 +46,11 @@ python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 
 ## Interval frame antarmuka
 
-Halaman Tentang ponsel membaca CPU online dari sysfs dan API rendering dari Qt. Setelah membuka atau menutup aplikasi dan panel, periksa jumlah sampel, median, P95 serta jumlah interval melebihi 16,67 ms. Pengumpul menyimpan maksimal 240 interval `frameSwapped` saat transisi navigasi. Jeda antargerakan tidak masuk ke sampel. Data hilang ketika shell berakhir.
+Halaman Tentang ponsel membaca CPU online dari sysfs dan API rendering dari Qt. Setelah navigasi, gestur tepi dan scroll, periksa jumlah sampel, median, P95 serta jumlah interval melebihi 16,67 ms. Pengumpul menyimpan maksimal 240 interval `frameSwapped` dan 240 durasi fase render Qt. Scroll yang masih bergerak sesudah jari dilepas tetap diukur. Jeda antargerakan tidak masuk ke sampel. Data hilang ketika shell berakhir.
+
+Durasi render memakai sinyal `beforeRendering` sampai `afterRendering`. Pemakaian CPU proses membandingkan waktu CPU dengan waktu nyata selama pengumpulan. Nilai 100% berarti pemakaian satu inti penuh dan dapat melebihi 100% bila beberapa thread berjalan. Waktu salin framebuffer, scanout panel, frekuensi CPU dan suhu perlu dinilai melalui bukti tersendiri.
+
+Sesi Topaz mengaktifkan `--performance-cores`. Pemilihan membaca `cpu_capacity` untuk setiap CPU dalam affinity yang diizinkan scheduler. Hanya CPU berkapasitas tertinggi yang dipilih ketika seluruh nilai tersedia dan heterogen. Data hilang, kapasitas seragam atau penolakan scheduler mempertahankan affinity semula. Bandingkan sesi dengan dan tanpa opsi ini pada image yang sama sebelum menyimpulkan perbaikan. Tidak ada perubahan governor, frekuensi atau tegangan oleh opsi tersebut.
 
 `frameTiming` pada Qt Test memeriksa statistik, penerimaan sinyal frame dan penghentian pengumpulan. `previewWithoutTerminal` memeriksa ukuran sumber wallpaper dalam koordinat logis, termasuk ketika pengujian memakai skala 3. `navigationSample` menjalankan sepuluh siklus buka-tutup dan melaporkan RSS serta interval. Hasil offscreen berlaku pada target dan backend pengujian.
 
@@ -54,7 +58,7 @@ Penerimaan 60 Hz memerlukan pengukuran fisik yang berulang pada Topaz, termasuk 
 
 ## Log USB sesi RAM Topaz
 
-Profil pengembangan menyediakan CDC ACM untuk konsol kernel dan snapshot boot. Sebelum uji fisik, pemeriksaan host memakai pseudo-terminal dan fixture sysfs. Pemeriksaan tersebut tidak membuktikan enumerasi USB di ponsel.
+Profil pengembangan menyediakan CDC ACM untuk konsol kernel dan snapshot berkala. Layanan ini hanya mengirim log. ADB dan shell USB belum disediakan. Sebelum uji fisik, pemeriksaan host memakai pseudo-terminal dan fixture sysfs. Pemeriksaan tersebut tidak membuktikan enumerasi USB di ponsel.
 
 Jalankan perekam sebelum perangkat memulai image diagnostik. Pilih nama berkas keluaran baru. Perintah ini tidak mengirim instruksi ke perangkat, mengubah slot atau menghapus data.
 
@@ -65,6 +69,20 @@ python3 -B scripts/validation/topaz_usb_log.py --wait 180 --seconds 60 --output 
 Perekam memilih satu terminal CDC ACM dengan ID pengembangan `0525:a4a7` milik `g_serial`. Gunakan `--device /dev/ttyACM0` bila terdapat lebih dari satu kandidat. Batas data 8 MiB dan durasi maksimal satu jam. Berkas dibuat dengan mode `0600` tanpa menimpa hasil sebelumnya. Baris disaring untuk escape terminal, MAC serta nilai serial, IMEI, token dan password yang dikenali. Tinjau hasil penyaringan sebelum menerbitkan log.
 
 Keberhasilan memerlukan enumerasi USB fisik, penanda `ORCA_USB_LOG_BEGIN` atau pesan kernel ORCA, lalu keluaran tanpa error transfer. `ORCA_KERNEL_LOG_BEGIN` dan `ORCA_KERNEL_LOG_END` menandai snapshot dmesg. Keberhasilan capture tidak membuktikan driver lain berfungsi. Untuk sentuhan, cocokkan probe FTS, kenaikan penghitung IRQ dan laporan sah, gestur, koordinat tepi serta multitouch pada layar.
+
+Snapshot mencakup CPU online, kebijakan frekuensi yang tersedia, geometri framebuffer, driver DRM, node render, penghitung FTS serta baris diagnostik Qt terpilih. `/run/orca/device-status` berisi ringkasan startup untuk Tentang ponsel. `/run/orca/session/shell.log` menyimpan keluaran Qt di RAM. Setelah UI dimulai, keluaran konsol kernel dibatasi agar teks log tidak menimpa framebuffer. Log awal tetap terlihat dan ring buffer kernel tetap tersedia.
+
+## Verifikasi akselerasi GPU Topaz
+
+Port clock `gpucc-khaje` diuji sebagai objek pada profil kompilasi Topaz. Profil RAM belum mengaktifkan DRM MSM atau GPUCC. Pengujian GPU berikutnya memerlukan rangkaian bukti berikut.
+
+1. Cocokkan GPUCC Zonda/Lucid, clock GCC, domain CX/GX, rail CX/MX, interconnect, IOMMU serta speedbin dengan Khaje. Pertahankan konfigurasi panel IPS pengganti selama jalur panel belum dikenal.
+2. Verifikasi asal, checksum dan lisensi firmware SQE serta ZAP sebelum menambahkannya ke payload. Periksa kembali anggaran pemuatan ABL sesudah setiap perubahan runtime.
+3. Pastikan driver `msm` menyediakan node render dan dapat mengirim pekerjaan GPU melalui Mesa Freedreno. Rekam nama renderer, hasil rendering dan penyelesaian pekerjaan GPU. Keberadaan node saja belum membuktikan pekerjaan berhasil.
+4. Jalankan shell memakai jalur EGL/GLES yang telah diuji. Log `ORCA graphics` mencatat API Qt serta string vendor, renderer dan versi dari implementasi GLES aktif bila tersedia. Renderer `llvmpipe`, `softpipe` atau software perlu dilaporkan sebagai rendering CPU.
+5. Ukur interval frame, presentasi panel, latensi input, suhu dan daya pada gerakan berulang. Nilai pengujian render dan pengujian panel secara terpisah.
+
+Hasil kompilasi GPUCC berstatus `COMPILED`. Akselerasi GPU dan 60 Hz stabil memerlukan pengujian fisik yang lengkap.
 
 ## Identitas perangkat
 

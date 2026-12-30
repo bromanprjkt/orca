@@ -4,12 +4,12 @@
 
 #include "topaz-input-fdt.h"
 
-/* Debugging inherits ABL's powered USB2 PHY. No supply or PHY reset changes. */
-enum topaz_usb_node { TOPAZ_USB_WRAPPER, TOPAZ_USB_CORE, TOPAZ_USB_NODES };
+/* Power rails remain owned by ABL. The upstream PHY controls USB2 link reset. */
+enum topaz_usb_node { TOPAZ_USB_WRAPPER, TOPAZ_USB_CORE, TOPAZ_USB_PHY, TOPAZ_USB_NODES };
 
 struct topaz_usb_fdt {
 	int node[TOPAZ_USB_NODES];
-	unsigned int gcc, gic;
+	unsigned int gcc, gic, phy;
 };
 
 static inline int topaz_usb_fdt_check(const void *fdt, struct topaz_usb_fdt *out)
@@ -54,6 +54,10 @@ static inline int topaz_usb_fdt_check(const void *fdt, struct topaz_usb_fdt *out
 	if (phy < 0 || !topaz_input_available(fdt, phy) ||
 	    fdt_node_check_compatible(fdt, phy, "qcom,usb-hsphy-snps-femto") ||
 	    !topaz_input_cells(fdt, phy, "reg", reg, 4))
+		return 0;
+	out->node[TOPAZ_USB_PHY] = phy;
+	out->phy = fdt_get_phandle(fdt, phy);
+	if (!out->phy)
 		return 0;
 	/* No generic PHY binding is overwritten by this legacy handoff. */
 	if (fdt_getprop(fdt, out->node[1], "phys", NULL))

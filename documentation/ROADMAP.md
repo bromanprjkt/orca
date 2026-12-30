@@ -24,6 +24,18 @@ Pembaruan 30 Desember 2026. Uji manual Topaz pada run 52667701699 mengonfirmasi 
 | 8 | [Validasi tanda tangan](SECURITY.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Satu rootfs laboratorium dan kunci uji sementara. |
 | 8 | [Pemulihan dan rilis](RELEASE.md) | `BLOCKED` | `NOT_TESTED` | Jalur pemulihan perangkat dan pengelolaan kunci produksi masih terbuka. |
 
+## Respons antarmuka dan GPU
+
+Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuhan, dengan kelancaran yang masih gagal. Unit memakai panel IPS pengganti. [Catatan evaluasi](INTEGRATION.md#evaluasi-respons-dan-port-gpu-30-desember-2026) mempertahankan hasil tersebut sebagai regresi performa yang belum terisolasi.
+
+| Komponen | Implementasi | Verifikasi | Batas |
+|---|---|---|---|
+| GPUCC Khaje dan gate GPU GCC | `IN_PROGRESS` | `COMPILED` | Objek AArch64 lulus. OPP, rail, speedbin, SMMU, firmware dan runtime belum terintegrasi. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | Profil RAM masih memakai CPU. DRM MSM belum diaktifkan. |
+| Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `INTEGRATION_TESTED` | Statistik dan fixture kapasitas diuji lokal. Perbaikan respons fisik belum diukur. |
+| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `COMPILED` | Jalur kernel terkompilasi, alur Qt diuji. Tombol fisik, backlight dan suspend belum terverifikasi. |
+| PHY USB Femto v2 dan log CDC ACM | `IN_PROGRESS` | `COMPILED` | Kompilasi dan fixture log lulus. Enumerasi fisik revisi baru belum diuji. |
+
 ## Prioritas berikutnya
 
 1. Cocokkan board, panel dan overlay dengan sumber yang dapat diverifikasi. Lengkapi dependensi daya, clock, interconnect, IOMMU, proteksi suhu dan akses media awal. Pertahankan batas kompilasi sampai [prasyarat fisik](RELEASE.md#prasyarat-uji-fisik) terpenuhi.

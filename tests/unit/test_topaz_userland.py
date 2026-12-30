@@ -97,7 +97,8 @@ class TopazUserlandTests(unittest.TestCase):
     def test_usb_debug_profile_keeps_host_and_storage_disabled(self):
         values = kernel.parse_config(self.options)
         for name in ("QCOM_TOPAZ_USB", "USB_GADGET", "USB_DWC3", "USB_DWC3_GADGET",
-                     "USB_DWC3_QCOM", "USB_G_SERIAL", "U_SERIAL_CONSOLE", "DEBUG_FS"):
+                     "USB_DWC3_QCOM", "USB_G_SERIAL", "U_SERIAL_CONSOLE", "DEBUG_FS",
+                     "PHY_QCOM_USB_SNPS_FEMTO_V2"):
             self.assertEqual(values[name], "y")
             self.config.write_text(self.options + f"CONFIG_{name}=n\n")
             with self.assertRaises(ValueError):
@@ -106,9 +107,29 @@ class TopazUserlandTests(unittest.TestCase):
         self.assertEqual(values["USB"], "n")
         self.assertEqual(values["BLOCK"], "n")
         self.assertEqual(values["SUSPEND"], "n")
+        self.assertEqual(values["REGULATOR"], "n")
         self.assertEqual({name for name, value in values.items()
                           if name.startswith("PINCTRL_") and value == "y"},
-                         {"PINCTRL_MSM", "PINCTRL_KHAJE"})
+                         {"PINCTRL_MSM", "PINCTRL_KHAJE", "PINCTRL_QCOM_SPMI_PMIC"})
+
+    def test_native_keys_require_pmic_gpio_and_input_drivers(self):
+        values = kernel.parse_config(self.options)
+        for name in ("SPMI", "SPMI_MSM_PMIC_ARB", "MFD_SPMI_PMIC", "PINCTRL_QCOM_SPMI_PMIC",
+                     "INPUT_PM8941_PWRKEY", "INPUT_KEYBOARD", "KEYBOARD_GPIO", "INPUT_EVDEV"):
+            self.assertEqual(values[name], "y")
+            self.config.write_text(self.options + f"CONFIG_{name}=n\n")
+            with self.assertRaises(ValueError):
+                session.check_config(self.config)
+        self.assertNotIn("ignore_loglevel", values["CMDLINE"])
+
+    def test_gpucc_port_is_separate_from_the_ram_session(self):
+        self.assertNotEqual(kernel.parse_config(self.options).get("SM_GPUCC_6225"), "y")
+        self.assertIn(kernel.GPU_CLOCKS[0], kernel.SOURCES)
+        self.assertIn(kernel.GPU_CLOCKS[1], kernel.SOURCES)
+        for profile in ("topaz", "tapas"):
+            self.assertEqual(kernel.parse_config(kernel.inputs(profile))["SM_GPUCC_6225"], "y")
+            self.assertEqual(kernel.objects_for(profile)["SM_GPUCC_6225"],
+                             "drivers/clk/qcom/gpucc-khaje.o")
 
     def archive(self, client=None):
         base = io.BytesIO()
