@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MobileRadio.h"
+
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -21,9 +23,15 @@ class Connectivity : public QObject
     Q_PROPERTY(QString wifi READ wifi NOTIFY changed)
     Q_PROPERTY(int cellular READ cellular NOTIFY changed)
     Q_PROPERTY(QString bluetooth READ bluetooth NOTIFY changed)
+    Q_PROPERTY(QString sim READ sim NOTIFY changed)
+    Q_PROPERTY(bool simReady READ simReady NOTIFY changed)
+    Q_PROPERTY(MobileRadio *radios READ radios CONSTANT)
 
     const QDir m_sys;
     const QString m_preview;
+    MobileRadio services;
+    QString m_sim;
+    bool m_simReady = false;
     QString m_ethernet, m_ipv4, m_wifi, m_bluetooth;
     QByteArray m_stateBeforeRequest;
     std::optional<QByteArray> m_failedState;
@@ -35,9 +43,12 @@ class Connectivity : public QObject
     QElapsedTimer lastProbe;
     QString modemPath;
 
-    void signalQuality(int percent)
+    void signalQuality(int percent, const QByteArray &data = {})
     {
-        if (m_cellular == percent) return;
+        const auto status = simStatus(data);
+        if (m_cellular == percent && m_sim == status.first && m_simReady == status.second) return;
+        m_sim = status.first;
+        m_simReady = status.second;
         m_cellular = percent;
         emit changed();
     }
@@ -94,7 +105,8 @@ class Connectivity : public QObject
 
 public:
     explicit Connectivity(QString preview = {}, const QString &sys = QStringLiteral("/sys/class"))
-        : m_sys(sys), m_preview(std::move(preview))
+        : m_sys(sys), m_preview(std::move(preview)),
+          services(m_sys.path() == "/sys/class" && read("/etc/orca-profile") == "topaz-userdebug")
     {
         timeout.setSingleShot(true);
         modem.setStandardErrorFile(QProcess::nullDevice());
@@ -113,7 +125,7 @@ public:
                 if (!modemPath.isEmpty()) probe();
                 else signalQuality(-1);
             } else {
-                signalQuality(parseQuality(data));
+                signalQuality(parseQuality(data), data);
             }
         });
         refresh();
@@ -146,6 +158,33 @@ public:
         return ok && percent >= 0 && percent <= 100 ? percent : -1;
     }
 
+    static std::pair<QString, bool> simStatus(const QByteArray &data)
+    {
+        QByteArray path, unlock, state, failure;
+        for (const auto &line : data.split('\n')) {
+            const auto colon = line.indexOf(':');
+            if (colon < 0) continue;
+            const auto key = line.left(colon).trimmed();
+            const auto value = line.mid(colon + 1).trimmed();
+            if (key == "modem.generic.sim") path = value;
+            if (key == "modem.generic.unlock-required") unlock = value;
+            if (key == "modem.generic.state") state = value;
+            if (key == "modem.generic.state-failed-reason") failure = value;
+        }
+        if (failure == "sim-missing") return {tr("Kartu SIM tidak terpasang"), false};
+        if (failure == "sim-error" || failure == "sim-wrong") return {tr("Kartu SIM bermasalah"), false};
+        if (unlock == "sim-puk") return {tr("SIM memerlukan PUK"), false};
+        if (unlock == "sim-pin" || state == "locked") return {tr("SIM terkunci"), false};
+        if (!path.startsWith("/org/freedesktop/ModemManager1/SIM/")) return {tr("SIM belum terbaca"), false};
+        if (state == "registered" || state == "connecting" || state == "connected")
+            return {tr("SIM terdaftar di jaringan"), true};
+        if (state == "searching") return {tr("SIM mencari jaringan"), false};
+        return {tr("SIM terdeteksi"), false};
+    }
+
+    MobileRadio *radios() { return &services; }
+    QString sim() const { return m_sim.isEmpty() ? tr("Modem belum terdeteksi") : m_sim; }
+    bool simReady() const { return m_simReady; }
     int cellular() const { return m_cellular; }
 
     QString ethernet() const { return m_ethernet; }
@@ -155,6 +194,7 @@ public:
 
     Q_INVOKABLE void refresh()
     {
+        services.refresh();
         if (m_sys.path() == "/sys/class" && modem.state() == QProcess::NotRunning
             && (!lastProbe.isValid() || lastProbe.hasExpired(14000))) {
             lastProbe.start();

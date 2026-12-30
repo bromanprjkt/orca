@@ -26,7 +26,7 @@ import arm64_wayland
 SOURCES = [SPEC, LOCK, Path(__file__).resolve(), ROOT / "tests/ui/arm64_wayland.py",
            *rootfs.SOURCES, *shell_host.SOURCES]
 HOST_QT = Path("/usr/lib/qt6")
-MODULES = ("Core", "Gui", "Qml", "Quick", "Test")
+MODULES = ("Core", "DBus", "Gui", "Qml", "Quick", "Test")
 
 
 def profile(extra=()):
@@ -110,7 +110,8 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
         return run(tool, *args)
 
     headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h",
-               "ScreenLock.h", "AppServices.h", "FrameTiming.h", "DeviceKeys.h")
+               "ScreenLock.h", "AppServices.h", "FrameTiming.h", "DeviceKeys.h", "ZoneClock.h", "MobileRadio.h",
+               "Fingerprint.h")
     code = b"".join(generate("moc", "-i", qt / name) for name in headers)
     code += generate("rcc", "-name", "shell", shell_host.RESOURCES)
     (work / "shell_test.moc").write_bytes(generate("moc", "-i", shell_host.TEST))
@@ -123,14 +124,15 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
         (work / "unit.cpp").write_bytes(f'#include "{entry.name}"\n'.encode() + code)
         run(clang, "--no-default-config", "--target=" + tc["target"], "--sysroot=" + str(work / "sdk"),
             "-nostdinc", "-std=c++17", "-fPIC", "-Os", "-DQT_GUI_LIB", "-DQT_CORE_LIB", "-DQT_NO_DEBUG",
-            "-DORCA_BUILD_ID=" + build_id, "-I", entry.parent, "-I", work, *flags, "-c", "unit.cpp", "-o", "unit.o")
+            "-DORCA_TOPAZ_GPU", "-DORCA_BUILD_ID=" + build_id, "-I", entry.parent, "-I", work,
+            *flags, "-c", "unit.cpp", "-o", "unit.o")
         program = stage / name
         modules = MODULES if entry == shell_host.TEST else MODULES[:-1]
         # Qt Quick is imported from QML. Keep it in DT_NEEDED even without a C++ reference.
         run(linker, "-m", "aarch64elf", "-pie", "-z", "relro", "-z", "now",
             "--dynamic-linker=/lib/ld-musl-aarch64.so.1", "-o", program, crt / "Scrt1.o", crt / "crti.o", "unit.o",
             *(lib / f"libQt6{mod}.so.6" for mod in reversed(modules)), lib / "libstdc++.so.6", lib / "libgcc_s.so.1",
-            runtime / "lib/libc.musl-aarch64.so.1", crt / "crtn.o")
+            lib / "libEGL.so.1", lib / "libGLESv2.so.2", runtime / "lib/libc.musl-aarch64.so.1", crt / "crtn.o")
         elf = run("readelf", "-hldW", program).decode()
         require(re.search(r"Machine:\s+AArch64", elf) and "/lib/ld-musl-aarch64.so.1]" in elf
                 and "[libQt6Quick.so.6]" in elf and "[libc.musl-aarch64.so.1]" in elf

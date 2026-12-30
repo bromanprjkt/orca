@@ -37,7 +37,7 @@
     },
     "patched_sha256": {
       "drivers/power/supply/Kconfig": "8ce5ae343e3214a7f6ad25a1a8a80f3e842ddea3da8047ace1cff35d6d718f34",
-      "drivers/power/supply/Makefile": "cd21f95949e392cf53a38eb29d421876b7bf15e0c9f531159b49620c8fa3d7e3"
+      "drivers/power/supply/Makefile": "eb9586a1586ae026707d98ecfcf2094a470649dea8f02f4ea91b097853d34e37"
     }
   },
   "fingerprint_irq": {
@@ -257,6 +257,14 @@
       "MiCode/drivers/usb/phy/phy-msm-snps-hs.c": "d87a8677bfb891f84c5ef2c703bc5e874518edf669f14eec31370d427ba70b77"
     }
   },
+  "topaz_gpu": {
+    "license": "GPL-2.0-only",
+    "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje.dtsi",
+    "patched_sha256": {
+      "drivers/firmware/qcom/Kconfig": "946e44d336cda914162879258b044f35588cc55c04aec99829778c7a9f647785",
+      "drivers/firmware/qcom/Makefile": "f59e5906fef36ebe20181a8f3b2bd0c4e24fb9fd9b1969a1e1b46da14c92fdb8"
+    }
+  },
   "gpu_clocks": {
     "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
     "license": "GPL-2.0-only",
@@ -270,7 +278,7 @@
       "drivers/clk/qcom/Kconfig": "829e821b36c920a12dc365d5ba3dc334ef474b763d4ec52ebfbb2cf69bcbef63",
       "drivers/clk/qcom/Makefile": "efc99a59241ccb506ba7a9ec173c1053f6c2bcae0a9aecc1b0c7ed6c332f4a0b"
     },
-    "runtime": "Not enabled by the Topaz RAM session. GPU OPP and rail vote integration pending.",
+    "runtime": "Built into Topaz userdebug. The firmware device tree must provide GPU power domains and validated clock parents.",
     "upstream_reference": {
       "path": "drivers/clk/qcom/gpucc-sm6115.c",
       "linux_commit": "5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f",

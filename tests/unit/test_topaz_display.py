@@ -11,6 +11,42 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TopazDisplayTests(unittest.TestCase):
+    def test_adreno_requires_matching_device_and_firmware_and_keeps_cpu_fallback(self):
+        source = (ROOT / "system/userdebug/topaz-session.sh").read_text()
+        block = source[source.index("find_adreno() {"):source.index("\nif find_adreno;")]
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            drm = base / "drm"
+            node = drm / "renderD128"
+            gpu = base / "5900000.gpu"
+            fw = base / "fw/qcom"
+            for folder in (node, base / "dev", gpu, base / "adreno", fw / "xiaomi/topaz"):
+                folder.mkdir(parents=True)
+            (node / "device").symlink_to(gpu)
+            (gpu / "driver").symlink_to(base / "adreno")
+            (base / "dev/renderD128").symlink_to("/dev/null")
+            for name, target in (("/sys/class/drm", drm), ("/lib/firmware", base / "fw"), ("/dev/dri", base / "dev")):
+                block = block.replace(name, str(target))
+            command = '''set -eu
+log() { echo "$*"; }
+export ORCA_DISPLAY_BACKEND=drm-dumb QT_QUICK_BACKEND=software QT_QPA_FB_DRM=1 kms_card=card0
+run_shell() { echo "$ORCA_DISPLAY_BACKEND $QSG_RHI_BACKEND $ORCA_KMS_CARD"; return 1; }
+''' + block + '''
+if find_adreno; then run_adreno || :; fi
+echo "$ORCA_DISPLAY_BACKEND $QT_QUICK_BACKEND $QT_QPA_FB_DRM"
+'''
+
+            def attempt():
+                return subprocess.check_output(["sh", "-c", command], text=True, timeout=5)
+
+            self.assertIn("missing a630_sqe.fw", attempt())
+            (fw / "a630_sqe.fw").write_text("fixture")
+            self.assertIn("missing a610_zap.mdt", attempt())
+            (fw / "xiaomi/topaz/a610_zap.mdt").write_text("fixture")
+            self.assertEqual(attempt(), "adreno-simpledrm opengl card0\ndrm-dumb software 1\n")
+            (gpu / "driver").unlink()
+            self.assertIn("no Adreno render node", attempt())
+
     def select(self, driver=None):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
@@ -43,7 +79,7 @@ class TopazDisplayTests(unittest.TestCase):
         output, config = self.select("simple-framebuffer")
         self.assertIn("backend=drm-dumb\ndrm=1\n", output)
         self.assertIn("chmod 600", output)
-        self.assertIn("chown nobody", output)
+        self.assertIn("chown orca", output)
         self.assertTrue(config["device"].endswith("/dev/card0"))
         self.assertEqual(set(config), {"device"})
 

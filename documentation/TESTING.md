@@ -50,7 +50,7 @@ python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-netw
 python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 ```
 
-[Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta delapan tangkapan layar. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut. Kode keluar yang teramati pada kedua paket adalah 255.
+[Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta sembilan tangkapan layar, termasuk layar kunci sebelum usapan pertama. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut.
 
 ## Interval frame antarmuka
 
@@ -99,9 +99,32 @@ Uji unit menjalankan daemon C dan klien Python melalui terminal virtual. Fixture
 
 Keberhasilan memerlukan enumerasi fisik, handshake `HELLO` yang cocok, serta balasan `STATUS` dan `SNAPSHOT` tanpa error transfer. `ORCA_USB_LOG_BEGIN` dan `ORCA_USB_LOG_END` membatasi isi snapshot. Untuk layar, cocokkan `presentation drm-dumb`, ikatan simpledrm dan statistik render. Untuk input, cocokkan perangkat PMIC, IRQ dan penghitung FTS dengan gerakan serta penekanan fisik. Kenaikan penghitung atau nilai refresh Qt belum membuktikan 60 Hz maupun scanout tanpa tearing.
 
+## Layanan perangkat dan layar kunci
+
+Jalankan [uji D-Bus](../tests/ui/mobile_bus.cpp) dari root repositori dengan Qt 6, `qmake6` dan `dbus-run-session`. Alamat sistem hanya diganti untuk proses uji di bus privat. Endpoint pengujian memeriksa bentuk pesan, profil jaringan sementara, konfirmasi Bluetooth, pembatalan dan respons sidik jari.
+
+```sh
+mkdir -p out/mobile-test
+(
+    set -e
+    cd out/mobile-test
+    qmake6 ../../tests/ui/mobile_bus.pro
+    make -j2
+    dbus-run-session -- sh -c 'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+        exec ./orca-mobile-test'
+)
+```
+
+Untuk pengujian fisik setelah [prasyarat](RELEASE.md#prasyarat-uji-fisik) terpenuhi, periksa setiap fungsi secara terpisah.
+
+1. Sesudah log boot, pastikan Beranda, daftar notifikasi dan Pusat Kontrol tidak dapat diakses sebelum membuka kunci. Uji PIN keliru, jeda, PIN benar dan persistensi setelah reboot. Coba sidik jari sesudah autentikasi PIN pertama hanya jika sensor tersedia.
+2. Bandingkan tanggal, jam dan notifikasi pada `Asia/Jakarta`, `Asia/Kathmandu`, zona dengan waktu musiman serta offset negatif. Uji format 12 dan 24 jam.
+3. Bandingkan `./orca-debug snapshot` dengan jumlah adaptor yang terlihat di Setelan. Untuk Wi-Fi pisahkan deteksi, asosiasi, DHCP dan akses jaringan. Untuk seluler periksa SIM, registrasi dan koneksi data dengan izin operator. Untuk Bluetooth uji penolakan kode, persetujuan, pembatalan saat terkunci dan penyambungan ulang. Hindari pencatatan alamat radio atau identitas SIM.
+4. Cocokkan persentase, tegangan, siklus, daya USB dan fase pengisian dengan pembacaan independen. Verifikasi batas arus dan proteksi suhu secara terpisah sebelum menguji pengisian berkepanjangan.
+
 ## Verifikasi akselerasi GPU Topaz
 
-Port clock `gpucc-khaje` diuji sebagai objek pada profil kompilasi Topaz. Profil `userdebug` belum mengaktifkan DRM MSM atau GPUCC. Pengujian GPU berikutnya memerlukan rangkaian bukti berikut.
+Profil `userdebug` memilih DRM MSM dan GPUCC. Pemeriksaan objek serta pemuatan pustaka ARM64 tidak mengukur eksekusi GPU. Kumpulkan bukti berikut.
 
 1. Cocokkan GPUCC Zonda/Lucid, clock GCC, domain CX/GX, rail CX/MX, interconnect, IOMMU serta speedbin dengan Khaje. Pertahankan konfigurasi panel IPS pengganti selama jalur panel belum dikenal.
 2. Verifikasi asal, checksum dan lisensi firmware SQE serta ZAP sebelum menambahkannya ke payload. Periksa kembali anggaran pemuatan ABL sesudah setiap perubahan runtime.

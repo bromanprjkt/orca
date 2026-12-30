@@ -5,8 +5,8 @@
  * Copyright (c) 2023, Linaro Limited
  *
  * Upstream API adaptation for ORCA. Clock and reset register descriptions
- * follow the pinned Xiaomi Khaje source. The RAM session does not enable
- * this controller. GPU OPP, rail votes and speedbin integration are pending.
+ * follow the pinned Xiaomi Khaje source. The firmware adapter supplies
+ * upstream power domains and clock parents before this driver can bind.
  */
 
 #include <linux/clk.h>
@@ -438,7 +438,12 @@ MODULE_DEVICE_TABLE(of, gpu_cc_khaje_match_table);
 static int gpu_cc_khaje_probe(struct platform_device *pdev)
 {
 	struct regmap *regmap;
+	u32 cells;
 	int ret;
+
+	/* Downstream GPUCC has the same compatible but a different supply ABI. */
+	if (of_property_read_u32(pdev->dev.of_node, "#power-domain-cells", &cells) || cells != 1)
+		return dev_err_probe(&pdev->dev, -EINVAL, "Missing GPU clock domain binding\n");
 
 	regmap = qcom_cc_map(pdev, &gpu_cc_khaje_desc);
 	if (IS_ERR(regmap))

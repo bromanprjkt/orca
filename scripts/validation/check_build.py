@@ -60,7 +60,7 @@ def check_qt_log(log, backends, version):
         require(f'"{backend}" {version}' in run, "missing Qt platform")
         for case in ("rejectInvalidInputs", "workingSet", "memoryPressure", "batteryTelemetry", "commandLimits",
                      "packageOperations", "previewWithoutTerminal", "fileActions", "androidDispatch", "screenPin",
-                     "gestures", "networkSettings", "deviceDetails", "systemPanels", "backgroundAndPaging",
+                     "bootLockAndZones", "radioProtocol", "gestures", "networkSettings", "deviceDetails", "systemPanels", "backgroundAndPaging",
                      "navigationSample", "mobile"):
             require(f"PASS   : ShellTest::{case}()" in run, f"missing Qt test {case}")
         require(re.search(r"^Totals: [1-9]\d* passed, 0 failed, 0 skipped, 0 blacklisted,", run, re.M)

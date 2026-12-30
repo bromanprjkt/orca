@@ -9,6 +9,7 @@
 #include "../../ui/shell/SystemInfo.h"
 #include "../../ui/shell/PackageOps.h"
 #include "../../ui/shell/ScreenLock.h"
+#include "../../ui/shell/ZoneClock.h"
 #include "../../ui/shell/Terminal.h"
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -31,13 +32,16 @@ class ShellTest : public QObject
     QTemporaryDir temp;
     Battery battery{temp.filePath("power_supply")};
     Memory memory;
+    ZoneClock zones;
     Connectivity connectivity{temp.filePath("preview"), temp.filePath("sys/class")};
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
                PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr,
-               DeviceKeys *keys = nullptr)
+               DeviceKeys *keys = nullptr, bool boot = false)
     {
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
+                                     {"booting", boot},
+                                     {"zones", QVariant::fromValue(&zones)},
                                      {"inventory", QVariant::fromValue(&inventory)},
                                      {"battery", QVariant::fromValue(&battery)},
                                      {"connectivity", QVariant::fromValue(&connectivity)},
@@ -242,7 +246,7 @@ private slots:
         QTRY_VERIFY(item("batteryLevel"));
         auto *level = item("batteryLevel");
         QCOMPARE(level->property("text").toString(), "100%");
-        QVERIFY(level->x() > 110 && level->x() + level->width() < item("openControls")->x());
+        QVERIFY(level->x() > 110 && level->x() + level->width() < item("batteryIcon")->x());
         capture("battery-fixture");
         QSignalSpy done(&battery, &Battery::sampled);
         const auto refresh = [&] {
@@ -253,6 +257,24 @@ private slots:
         write("cell/capacity", "0");
         QVERIFY(supplies.remove("cell/status"));
         refresh();
+        QVERIFY(!battery.charging());
+        QVERIFY(supplies.mkpath("topaz-usb"));
+        write("topaz-usb/type", "USB");
+        write("topaz-usb/online", "1");
+        write("topaz-usb/status", "Not charging");
+        write("cell/voltage_now", "4143012");
+        write("cell/cycle_count", "104");
+        refresh();
+        QVERIFY(!battery.charging());
+        QCOMPARE(battery.millivolts(), 4143);
+        QCOMPARE(battery.cycles(), 104);
+        write("topaz-usb/status", "Charging");
+        refresh();
+        QVERIFY(battery.charging());
+        write("topaz-usb/online", "0");
+        refresh();
+        QVERIFY(!battery.charging());
+        QVERIFY(supplies.remove("topaz-usb/type"));
         QCOMPARE(level->property("text").toString(), "0%");
         QCOMPARE(window->property("unread").toInt(), 1);
         click("openNotifications");
@@ -541,6 +563,78 @@ private slots:
         QVERIFY(services.androidMessage().contains("berubah"));
     }
 
+    void bootLockAndZones()
+    {
+        QTemporaryDir home;
+        ScreenLock lock(home.filePath("security"));
+        lock.lock();
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, &lock, nullptr, nullptr, true));
+        QVERIFY(!item("Pengaturan") && !item("openControls"));
+        window->setProperty("booting", false);
+        QTRY_VERIFY(item("lockScreen") && item("lockTime") && !item("statusStrip"));
+        lock.setup("675420", "675420");
+        lock.scanFinger();
+        QVERIFY(lock.locked() && !lock.configured() && !lock.biometricUnlock());
+        if (QGuiApplication::platformName() == "offscreen") window->resize(300, 380);
+        capture("locked-compact");
+        swipe({150, 110}, {150, 225});
+        QVERIFY(lock.locked());
+        swipe({150, 325}, {150, 175});
+        QTRY_VERIFY(!lock.locked() && item("statusTime"));
+        const auto winter = QDateTime::fromString("2026-01-01T00:00:00Z", Qt::ISODate).toMSecsSinceEpoch();
+        const auto summer = QDateTime::fromString("2026-07-01T00:00:00Z", Qt::ISODate).toMSecsSinceEpoch();
+        QCOMPARE(zones.format(winter, "Asia/Kathmandu", "HH:mm"), "05:45");
+        QCOMPARE(zones.format(winter, "UTC-03:30", "HH:mm"), "20:30");
+        QCOMPARE(zones.format(winter, "+0545", "HH:mm"), "05:45");
+        QCOMPARE(zones.format(winter, "America/New_York", "HH:mm"), "19:00");
+        QCOMPARE(zones.format(summer, "America/New_York", "h:mm AP"), "8:00 PM");
+        QCOMPARE(zones.format(winter, "Asia/Jakarta", "offset"), "UTC+07:00");
+        QVERIFY(!zones.zone("UTC+14:15").isValid() && !zones.zone("UTC+02:65").isValid());
+        QVERIFY(zones.search("new york").contains("America/New_York"));
+        QVERIFY(zones.search("jakarta").contains("Asia/Jakarta"));
+        if (QGuiApplication::platformName() == "offscreen") window->resize(360, 800);
+        click("Pengaturan");
+        QTRY_VERIFY(item("settingsSearch"));
+        item("settingsSearch")->setProperty("text", "zona");
+        click("zoneSettings");
+        QTRY_VERIFY(item("zoneSearch"));
+        capture("zones");
+        item("zoneSearch")->setProperty("text", "katHmandu");
+        click("zone-Asia/Kathmandu");
+        QTRY_COMPARE(window->property("timezone").toString(), "Asia/Kathmandu");
+        QCOMPARE(QSettings().value("display/timezone").toString(), "Asia/Kathmandu");
+        lock.lock();
+        QTRY_VERIFY(item("lockTime"));
+        QCOMPARE(item("lockTime")->property("text").toString(), window->property("clock").toString());
+        capture("locked-topaz");
+    }
+
+    void radioProtocol()
+    {
+        QVERIFY(!Connectivity::simStatus("modem.generic.state : registered").second);
+        const auto sim = QByteArray("modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0\n");
+        QVERIFY(Connectivity::simStatus(sim + "modem.generic.state : registered").second);
+        QVERIFY(!Connectivity::simStatus(sim + "modem.generic.unlock-required : sim-puk").second);
+        QVERIFY(!Connectivity::simStatus(sim + "modem.generic.state-failed-reason : sim-missing").second);
+        QCOMPARE(MobileRadio::security(1, 0x100, 0), "wpa-psk");
+        QCOMPARE(MobileRadio::security(1, 0x500, 0), "sae");
+        QCOMPARE(MobileRadio::security(1, 0x200, 0), "unsupported");
+        QCOMPARE(MobileRadio::security(0, 0, 0), "open");
+        QVERIFY(!MobileRadio::validKey("wpa-psk", "short"));
+        QVERIFY(!MobileRadio::validKey("open", "nonempty"));
+        QVERIFY(!MobileRadio::validKey("unsupported", ""));
+        QVERIFY(MobileRadio::validKey("wpa-psk", QString(8, 'x')));
+        MobileRadio disabled(false);
+        disabled.inspect(true);
+        disabled.power("cell", true);
+        disabled.accessory(-1);
+        disabled.scan(true);
+        disabled.join({});
+        QVERIFY(disabled.state().isEmpty() && !disabled.busy());
+    }
+
     void screenPin()
     {
         QTemporaryDir dir;
@@ -578,6 +672,9 @@ private slots:
             QTest::keyClick(window, Qt::Key_N, Qt::AltModifier);
             QVERIFY(lock.locked() && window->property("panel").toString().isEmpty());
             capture("locked");
+            swipe({160, 470}, {160, 240});
+            QTRY_VERIFY(item("pinInput"));
+            capture("locked-pad");
             item("pinInput")->setProperty("text", "372058");
             click("pinSubmit");
             QTRY_VERIFY_WITH_TIMEOUT(!lock.busy(), 30000);
@@ -628,7 +725,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_PowerOff);
         QVERIFY(!lock.screenOff() && lock.locked());
         QTRY_VERIFY(item("lockScreen") && !item("pinInput"));
-        click("pinSubmit");
+        click("unlockAction");
         QVERIFY(!lock.locked() && !lock.configured());
         QTest::keyClick(window, Qt::Key_VolumeUp);
         QTest::keyClick(window, Qt::Key_VolumeDown);
@@ -644,6 +741,7 @@ private slots:
         QVERIFY(lock.locked() && !lock.screenOff());
         lock.dismiss();
         QVERIFY(lock.locked());
+        click("unlockAction");
         QTRY_VERIFY(item("pinInput"));
     }
 
@@ -949,10 +1047,18 @@ private slots:
         QVERIFY(window->setProperty("booting", true));
         QTRY_VERIFY(item("bootScreen"));
         QTRY_VERIFY(item("bootPulse") && item("bootContinue"));
+        // Observe the animation before capture() yields to the event loop.
+        // A slow offscreen run can finish the entire boot screen in that call.
+        auto *pulse = item("bootPulse");
+        bool moved = pulse->x() > 1;
+        QObject observer;
+        connect(pulse, &QQuickItem::xChanged, &observer, [pulse, &moved] {
+            moved |= pulse->x() > 1;
+        });
         QTRY_VERIFY(item("bootContinue") && item("bootContinue")->mapToScene(
             item("bootContinue")->boundingRect().bottomLeft()).y() <= window->height());
         capture("boot");
-        QTRY_VERIFY(item("bootPulse") && item("bootPulse")->x() > 1);
+        QTRY_VERIFY(moved);
         QTRY_VERIFY_WITH_TIMEOUT(!item("bootScreen"), 6000);
         auto diagnosticInfo = SystemInfo::collect();
         QVERIFY(!item("inputDiagnostic"));

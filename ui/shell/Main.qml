@@ -11,13 +11,15 @@ ApplicationWindow {
     property bool about: false
     property bool networkPage: false
     property bool pinPage: false
+    property bool zonePage: false
+    required property var zones
     property var screenLock: null
     property var appServices: null
     property var frameTiming: null
     property var deviceKeys: null
     readonly property bool screenOff: !!screenLock && screenLock.screenOff
     readonly property bool locked: !!screenLock && screenLock.locked
-    readonly property bool settingDetail: about || networkPage || pinPage
+    readonly property bool settingDetail: about || networkPage || pinPage || zonePage
     required property var inventory
     required property var battery
     required property var connectivity
@@ -41,7 +43,20 @@ ApplicationWindow {
     readonly property bool motionActive: animating || edges.dragging
     onMotionActiveChanged: if (frameTiming) frameTiming.track(motionActive)
     onFrameTimingChanged: if (frameTiming) frameTiming.track(motionActive)
-    readonly property string clock: Qt.formatTime(now, prefs.twentyFour ? "HH:mm" : "h:mm AP")
+    readonly property string timezone: prefs.timezone
+    readonly property string clock: timeAt(now.getTime())
+    readonly property string today: zones.format(now.getTime(), timezone, "date")
+    readonly property string zoneName: (timezone ? timezone.replace(/_/g, " ") : "Sistem") + " · " + zones.format(now.getTime(), timezone, "offset")
+    function timeAt(ms: double): string {
+        return zones.format(ms, timezone, twentyFour ? "HH:mm" : "h:mm AP")
+    }
+    function chooseZone(name: string): void {
+        if (locked || !zonePage) return
+        prefs.timezone = name
+        prefs.setValue("timezone", name)
+        prefs.sync()
+        zonePage = false
+    }
     readonly property int gutter: width < 360 ? 16 : 22
     readonly property color ink: dark ? "#f3f7ff" : "#0a1e3b"
     readonly property color muted: dark ? "#b6c9e5" : "#415975"
@@ -52,8 +67,9 @@ ApplicationWindow {
     readonly property real lift: edges.lift
     property real reveal: page && !locked ? 1 : 0
     property real cover: locked ? 0 : panel ? 1 : edges.pull
-    width: Qt.platform.pluginName === "linuxfb" ? Screen.width : 390
-    height: Qt.platform.pluginName === "linuxfb" ? Screen.height : 760
+    readonly property bool fullscreen: ["linuxfb", "eglfs"].includes(Qt.platform.pluginName)
+    width: fullscreen ? Screen.width : 390
+    height: fullscreen ? Screen.height : 760
     minimumWidth: 300
     minimumHeight: 380
     visible: true
@@ -91,6 +107,7 @@ ApplicationWindow {
         category: "display"
         property bool dark: false
         property bool twentyFour: true
+        property string timezone: ""
         property bool reduceMotion: false
         property bool reduceTransparency: false
         property bool quiet: false
@@ -147,8 +164,8 @@ ApplicationWindow {
         target: shell.battery
         function onChanged() {
             const percent = shell.battery.percent
-            if (shell.battery.charging || percent > 25) shell.lowBattery = false
-            else if (!shell.lowBattery && percent >= 0 && percent <= 20) {
+            if (percent > 25) shell.lowBattery = false
+            else if (!shell.battery.charging && !shell.lowBattery && percent >= 0 && percent <= 20) {
                 shell.lowBattery = true
                 shell.notify("Baterai", "Daya tersisa " + percent + "%. Sambungkan pengisi daya.", "Pusat Kontrol")
             }
@@ -204,6 +221,7 @@ ApplicationWindow {
     }
     function showAbout(): void {
         if (locked) return
+        zonePage = false
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
         pinPage = false
@@ -213,6 +231,7 @@ ApplicationWindow {
     }
     function showNetwork(): void {
         if (locked) return
+        zonePage = false
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
         pinPage = false
@@ -222,6 +241,7 @@ ApplicationWindow {
     }
     function showPin(): void {
         if (locked || !screenLock) return
+        zonePage = false
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
         about = false
@@ -242,6 +262,7 @@ ApplicationWindow {
         else if (about) about = false
         else if (networkPage) networkPage = false
         else if (pinPage) pinPage = false
+        else if (zonePage) zonePage = false
         else if (page !== "Berkas" || inventory.folder === "." || !inventory.navigate("..")) goHome(edge)
     }
     function quickSwitch(direction: int): void {
@@ -271,7 +292,7 @@ ApplicationWindow {
         else inventory.unload()
     }
     onPanelChanged: { showingBanner = false; now = new Date() }
-    onPageChanged: { about = false; networkPage = false; pinPage = false; showingBanner = false; if (page) syncInventory() }
+    onPageChanged: { about = false; networkPage = false; pinPage = false; zonePage = false; showingBanner = false; if (page) syncInventory() }
     onLockedChanged: {
         if (locked) {
             page = ""
@@ -319,7 +340,7 @@ ApplicationWindow {
         onTriggered: shell.now = new Date()
     }
     Timer {
-        interval: 60000
+        interval: 10000
         repeat: true
         triggeredOnStart: true
         running: shell.foreground
@@ -416,7 +437,7 @@ ApplicationWindow {
                         }
                     }
                     Copy {
-                        text: shell.about ? "Tentang ponsel" : shell.networkPage ? "Jaringan" : shell.pinPage ? "PIN layar" : shell.shownPage
+                        text: shell.about ? "Tentang ponsel" : shell.networkPage ? "Jaringan" : shell.pinPage ? "Kunci layar" : shell.zonePage ? "Zona waktu" : shell.shownPage
                         font.weight: Font.Bold
                         font.pixelSize: shell.font.pixelSize + 3
                         Layout.fillWidth: true
@@ -432,7 +453,7 @@ ApplicationWindow {
                     focus: true
                     sourceComponent: {
                         switch (shell.shownPage) {
-                        case "Pengaturan": return shell.about ? aboutPage : shell.networkPage ? networkDetail : shell.pinPage ? pinDetail : settings
+                        case "Pengaturan": return shell.about ? aboutPage : shell.networkPage ? networkDetail : shell.pinPage ? pinDetail : shell.zonePage ? zoneDetail : settings
                         case "Berkas": return files
                         case "Kamera": return cameraPage
                         case "Paket Alpine": return packages
@@ -499,24 +520,14 @@ ApplicationWindow {
     Component { id: aboutPage; AboutPhone { host: shell } }
     Component { id: networkDetail; NetworkSettings { host: shell } }
     Component { id: pinDetail; PinPage { host: shell } }
+    Component { id: zoneDetail; ZoneSettings { host: shell } }
     Component { id: cameraPage; CameraPage { host: shell } }
     Loader {
         anchors.fill: parent
-        active: shell.locked
+        active: shell.locked && !shell.booting && !shell.screenOff
+        focus: active
         z: 110
-        sourceComponent: Rectangle {
-            color: "#071e3b"
-            Image {
-                anchors.fill: parent
-                visible: !shell.opaque && shell.foreground
-                source: visible ? "art/tide.svg" : ""
-                sourceSize.width: Math.max(1, Math.round(width))
-                sourceSize.height: Math.max(1, Math.round(height))
-                fillMode: Image.PreserveAspectCrop
-                opacity: 0.38
-            }
-            PinPage { anchors.fill: parent; host: shell; unlocking: true }
-        }
+        sourceComponent: LockScreen { host: shell }
     }
     Loader {
         anchors.fill: parent

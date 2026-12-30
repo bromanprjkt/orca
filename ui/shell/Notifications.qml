@@ -105,7 +105,7 @@ ColumnLayout {
                     }
                     Label {
                         color: inbox.host.muted; font.pixelSize: 12
-                        text: Qt.formatTime(new Date(notice.created), inbox.host.twentyFour ? "HH:mm" : "h:mm AP")
+                        text: inbox.host.timeAt(notice.created)
                     }
                 }
                 Label {

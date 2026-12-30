@@ -16,6 +16,7 @@ import kernel
 import qt_runtime
 import rootfs
 import topaz_debug
+import topaz_mobile as mobile
 
 CONFIG = ROOT / "build/kernel/topaz-userdebug.config"
 RUNTIME = ROOT / "system/userdebug"
@@ -27,7 +28,11 @@ LABEL = "ORCA_DEBUG"
 SIZE = 512 * 1024 ** 2
 RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
+           "platforms/libqeglfs.so", "egldeviceintegrations/libqeglfs-kms-integration.so",
            "imageformats/libqsvg.so", "iconengines/libqsvgicon.so")
+GPU_DRIVERS = ("dri/msm_dri.so", "gbm/dri_gbm.so")
+GPU_LIBS = (*GPU_DRIVERS, "libEGL.so.1", "libGLESv2.so.2", "libgbm.so.1", "libdrm.so.2")
+GRAPHICS = dict(platform="eglfs", renderer="opengl", fallback="linuxfb/software", gpu="NOT_TESTED")
 SOURCES = [Path(__file__).resolve(), CONFIG, INIT, SESSION, USB_LOG, *topaz_debug.SOURCES, *rootfs.SOURCES,
            kernel.KERNEL / "linux.json", Path(kernel.__file__), ROOT / "scripts/validation/kernel_config.py"]
 
@@ -41,7 +46,7 @@ def check_config(path):
                     SERIAL_EARLYCON="y", FONT_8x16="y")
     actual = kernel.parse_config(path.read_text())
     wrong = [key for key, value in expected.items() if actual.get(key) != value]
-    for name in ("MMC_BLOCK", "REMOTEPROC", "BOOT_CONFIG", "INITRAMFS_FORCE"):
+    for name in ("MMC_BLOCK", "BOOT_CONFIG", "INITRAMFS_FORCE"):
         if actual.get(name, "n") != "n":
             wrong.append(name)
     require(actual.get("INITRAMFS_SOURCE", '""') == '""', "unexpected initramfs")
@@ -50,12 +55,18 @@ def check_config(path):
 
 def prepare_client(folder, dest):
     with tarfile.open(folder / qt_runtime.RUNTIME, "r:") as runtime:
+        # GBM and DRI open their backends at run time, outside DT_NEEDED.
+        for name in GPU_DRIVERS:
+            qt_runtime.copy_member(runtime, "usr/lib/" + name, dest / "lib" / name)
         qt_runtime.select_files(runtime, dest, PLUGINS)
     require(kernel.digest(dest / "bin/orca-shell") == kernel.digest(folder / "orca-shell"),
             "mixed shell and runtime")
     require(b"QT_QPA_FB_DRM" in (dest / "lib/qt6/plugins/platforms/libqlinuxfb.so").read_bytes()
             and (dest / "lib/libdrm.so.2").is_file(),
             "Topaz requires linuxfb with DRM dumb buffer support and libdrm")
+    require(all((dest / "lib" / name).is_file() for name in GPU_LIBS), "missing Adreno runtime")
+    gallium = list((dest / "lib").glob("libgallium-*.so"))
+    require(len(gallium) == 1 and b"FD610" in gallium[0].read_bytes(), "Mesa lacks Freedreno A610")
     (dest / "bin/qt.conf").write_text("[Paths]\nPrefix=../lib/qt6\nPlugins=plugins\nQmlImports=qml\n")
     (dest / "fonts.conf").write_text('<fontconfig><dir>/opt/orca/fonts</dir>'
                                      '<cachedir prefix="xdg">fontconfig</cachedir></fontconfig>\n')
@@ -125,8 +136,10 @@ def make_ext4(tree, image):
     for path in sorted(tree.rglob("*")):
         name = path.relative_to(tree).as_posix()
         require(re.fullmatch(r"[a-zA-Z0-9_./:+@\[\]-]+", name), "unsupported ext4 path")
-        owner = 65534 if name == "home/orca" or name.startswith("home/orca/") else 0
+        owner = mobile.ACCOUNTS["orca"] if name == "home/orca" or name.startswith("home/orca/") else 0
         group = 42 if name == "etc/shadow" else owner
+        if name == "etc/polkit-1/rules.d":
+            group = mobile.ACCOUNTS["polkitd"]
         commands.extend((f"sif /{name} uid {owner}", f"sif /{name} gid {group}"))
     tool("debugfs", "-w", "-f", "-", image, commands="\n".join(commands) + "\n")
 
@@ -146,11 +159,30 @@ def check_ext4(image, info):
                            ("/etc/inittab", rootfs.INITTAB.read_text() + "\n::once:/bin/sh /sbin/orca-session\n")):
         require(tool("debugfs", "-R", f"cat {name}", image) == contents, f"wrong {name} in ext4")
     expected = {"sbin/orca-" + n: (0o100700, 0, 0) for n in ("init", "session", "usb-log", "usb-debug")}
-    expected.update({"home/orca" + suffix: (0o40700, 65534, 65534) for suffix in ("", "/Berkas", "/.config")})
+    uid = mobile.ACCOUNTS["orca"]
+    expected.update({"home/orca" + suffix: (0o40700, uid, uid) for suffix in ("", "/Berkas", "/.config")})
     expected["etc/shadow"] = (0o100640, 0, 42)
     expected["bin/busybox"] = (0o100755, 0, 0)
     if info["shell"]:
+        for name in mobile.BINARIES:
+            expected[name] = (0o100755, 0, 0)
+        for script in mobile.INIT_SCRIPTS:
+            name = "etc/init.d/" + script.name
+            require(tool("debugfs", "-R", f"cat /{name}", image) == script.read_text(), f"wrong service {name}")
+            expected[name] = (0o100755, 0, 0)
+        require(tool("debugfs", "-R", "cat /etc/polkit-1/rules.d/10-orca.rules", image) == mobile.RULE.read_text(),
+                "wrong permissions for mobile services")
+        for name in ("usr/share/zoneinfo/Asia/Jakarta", "usr/share/zoneinfo/Asia/Kathmandu",
+                     "etc/polkit-1/rules.d/10-orca.rules"):
+            expected[name] = (0o100644, 0, 0)
+        expected["usr/share/zoneinfo/zone.tab"] = (0o100444, 0, 0)
+        expected["etc/polkit-1/rules.d"] = (0o40750, 0, mobile.ACCOUNTS["polkitd"])
+        for level, services in mobile.SERVICES.items():
+            for name in services:
+                expected[f"etc/runlevels/{level}/{name}"] = (0o120777, 0, 0)
         expected["opt/orca/bin/orca-shell"] = expected["opt/orca/lib/" + qt_runtime.LOADER] = (0o100755, 0, 0)
+        for name in (*GPU_LIBS, *("qt6/plugins/" + plugin for plugin in PLUGINS)):
+            expected["opt/orca/lib/" + name] = (0o100644, 0, 0)
     for folder in {str(Path(name).parent) for name in expected} | {"opt"}:
         for entry in tool("debugfs", "-R", f"ls -p /{folder}", image).splitlines():
             if not entry.startswith("/"):
@@ -178,7 +210,9 @@ def inputs(base, shell, *, qt=None):
                 "expected the tested phone client with the matching rootfs")
         sources.append(Path(qt_runtime.__file__))
         app = dict(build_id=info["build_id"], qt=info["qt"], source_sha256=info["source_sha256"],
-                   runtime_sha256=kernel.digest(shell / qt_runtime.RUNTIME), renderer="software", platform="linuxfb")
+                   runtime_sha256=kernel.digest(shell / qt_runtime.RUNTIME), **GRAPHICS)
+    if app:
+        sources.extend(mobile.SOURCES)
     source = digest_files(ROOT, sources)
     tag = "topaz-userdebug-" + source[:12] + ("-" + app["build_id"] if app else "-console")
     return dict(project="ORCA", profile="topaz-userdebug", target="aarch64-linux-musl", build_id=tag,
@@ -215,6 +249,8 @@ def build(output, base, shell, info, *, prepared_client=None, profile="ubuntu-24
             prepare_client(shell, client)
         debug_binary = topaz_debug.build(work / "debug-build", profile=profile)
         populate(base / rootfs.TAR, tree, info["build_id"], client, debug_binary)
+        if client:
+            mobile.install(work / "mobile", tree)
         make_ext4(tree, stage / IMAGE)
         app = info["shell"] if prepared_client else None
         require(inputs(base, shell, qt=app) == info, "userdebug inputs changed during assembly")

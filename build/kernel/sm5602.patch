@@ -12,4 +12,4 @@
 --- a/drivers/power/supply/Makefile
 +++ b/drivers/power/supply/Makefile
 @@ -3,0 +4 @@
-+obj-$(CONFIG_BATTERY_SM5602)	+= sm5602_battery.o
++obj-$(CONFIG_BATTERY_SM5602)	+= sm5602_battery.o topaz_bq2589x.o

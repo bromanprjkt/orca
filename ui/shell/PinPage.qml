@@ -8,18 +8,24 @@ Flickable {
     onMovingChanged: if (pinPage.host.frameTiming) pinPage.host.frameTiming.scrolling(pinPage, moving)
     required property var host
     property bool unlocking: false
+    signal cancel()
     readonly property var lock: host.screenLock
     readonly property color ink: unlocking ? "white" : host.ink
     readonly property color secondary: unlocking ? "#d4e7fa" : host.muted
     readonly property color surface: unlocking ? "#e51a3a5d" : host.surface
     readonly property bool submitting: lock.ready && !lock.busy && lock.remaining === 0
-    objectName: unlocking ? "lockScreen" : "pinSettings"
+    objectName: unlocking ? "lockPad" : "pinSettings"
     contentWidth: width
     contentHeight: form.y + form.implicitHeight + 20
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
-    Component.onCompleted: if (unlocking && lock.ready) pin.forceActiveFocus()
+    Component.onCompleted: {
+        if (unlocking && lock.ready) pin.forceActiveFocus()
+        if (!unlocking) lock.checkSensor()
+    }
+    Component.onDestruction: if (lock && (!unlocking || lock.locked)) lock.cancelFinger()
+    property bool removing: false
     function submit(): void {
         if (!submitting || pin.text.length < 6) return
         if (unlocking) lock.unlock(pin.text)
@@ -54,14 +60,7 @@ Flickable {
         width: pinPage.width - x * 2
         spacing: pinPage.unlocking ? 12 : 8
         Copy {
-            visible: pinPage.unlocking
-            text: pinPage.host.clock
-            font.pixelSize: pinPage.height > 570 ? 68 : 48
-            font.weight: Font.DemiBold
-            horizontalAlignment: Text.AlignHCenter
-        }
-        Copy {
-            text: pinPage.unlocking ? "ORCA terkunci" : pinPage.lock.configured ? "PIN aktif" : "Buat PIN layar"
+            text: pinPage.unlocking ? "Masukkan PIN" : pinPage.lock.configured ? "PIN aktif" : "Buat PIN layar"
             font.pixelSize: pinPage.host.font.pixelSize + 2
             font.weight: Font.DemiBold
             horizontalAlignment: pinPage.unlocking ? Text.AlignHCenter : Text.AlignLeft
@@ -108,8 +107,12 @@ Flickable {
                     font.pixelSize: pinPage.unlocking && modelData.length === 1 ? 23 : pinPage.host.font.pixelSize
                     palette.buttonText: pinPage.ink
                     background: Rectangle {
-                        radius: pinPage.unlocking ? 20 : 12
-                        color: digit.down ? (pinPage.unlocking ? "#396489" : pinPage.host.pressed) : pinPage.surface
+                        anchors.centerIn: parent
+                        width: pinPage.unlocking && digit.modelData.length === 1 ? height : parent.width
+                        height: parent.height
+                        radius: pinPage.unlocking ? height / 2 : 12
+                        color: digit.down ? (pinPage.unlocking ? "#7288a4" : pinPage.host.pressed)
+                               : pinPage.unlocking ? (digit.modelData.length === 1 ? "#34ffffff" : "transparent") : pinPage.surface
                     }
                     onClicked: {
                         const target = confirmation.visible && confirmation.activeFocus ? confirmation : pin
@@ -164,10 +167,46 @@ Flickable {
             color: pinPage.secondary
             horizontalAlignment: pinPage.unlocking ? Text.AlignHCenter : Text.AlignLeft
         }
+        Button {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.minimumHeight: 44
+            visible: pinPage.unlocking && pinPage.lock.ready
+            enabled: !pinPage.lock.busy
+            onClicked: pinPage.cancel()
+            flat: true
+            text: "Batal"
+            contentItem: Label {
+                text: "Batal"; color: "white"
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            }
+        }
+        Button {
+            Layout.fillWidth: true; Layout.minimumHeight: 46
+            visible: pinPage.unlocking && pinPage.lock.biometricUnlock
+            text: pinPage.lock.sensorBusy ? "Batalkan pemindaian" : "Gunakan sidik jari"
+            onClicked: pinPage.lock.sensorBusy ? pinPage.lock.cancelFinger() : pinPage.lock.scanFinger()
+        }
         Copy {
-            visible: !pinPage.unlocking
-            text: "Fingerprint belum tersedia. Simpan PIN dengan aman. Belum ada pemulihan PIN dari layar ini."
+            visible: !pinPage.unlocking || !!pinPage.lock.biometricMessage && pinPage.lock.enrolled
+            text: pinPage.lock.biometricMessage || (pinPage.lock.sensorBusy ? "Memeriksa sensor…" : "Sensor sidik jari belum tersedia.")
+            color: pinPage.secondary
+        }
+        Copy {
+            visible: !pinPage.unlocking && pinPage.lock.sensor && !pinPage.lock.canManage
+            text: pinPage.lock.configured ? "Kunci dan buka kembali dengan PIN untuk mengelola sidik jari." : "Buat PIN sebelum mendaftarkan sidik jari."
             color: pinPage.host.muted
+        }
+        Button {
+            Layout.fillWidth: true; Layout.minimumHeight: 46
+            visible: !pinPage.unlocking && pinPage.lock.sensor && (pinPage.lock.canManage || pinPage.lock.sensorBusy)
+            text: pinPage.lock.sensorBusy ? "Batal" : !pinPage.lock.enrolled ? "Daftarkan telunjuk kanan"
+                  : pinPage.removing ? "Konfirmasi hapus semua sidik jari" : "Hapus sidik jari"
+            onClicked: {
+                if (pinPage.lock.sensorBusy) pinPage.lock.cancelFinger()
+                else if (!pinPage.lock.enrolled) pinPage.lock.registerFinger()
+                else if (!pinPage.removing) pinPage.removing = true
+                else { pinPage.removing = false; pinPage.lock.removeFingers() }
+            }
         }
     }
 }

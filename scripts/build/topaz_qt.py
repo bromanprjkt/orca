@@ -19,13 +19,13 @@ import topaz_userdebug as session
 import qt_runtime
 
 CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", "frameTiming",
-         "deviceKeys", "animationsUnderPressure")
+         "deviceKeys", "animationsUnderPressure", "bootLockAndZones", "radioProtocol", "networkSettings", "batteryTelemetry")
 
 
 def identity():
     source = digest_files(ROOT, shell.SOURCES)
     return dict(build_id="qt-arm64-" + source[:12], source_sha256=source,
-                qt=shell.profile()["qt_version"], platform="linuxfb", renderer="software")
+                qt=shell.profile()["qt_version"], **session.GRAPHICS)
 
 
 def check_log(text, version):
@@ -59,8 +59,9 @@ def test_client(work, stage, client, base):
                FONTCONFIG_FILE=str(extra / "fonts.conf"), ORCA_DATABASE=str(extra / "installed"),
                QT_PLUGIN_PATH=f"{lib}/qt6/plugins:{extra}", QML_IMPORT_PATH=str(lib / "qt6/qml"))
     command = [work / "qemu-aarch64", lib / qt_runtime.LOADER, "--library-path", f"{lib}:{extra}"]
-    for plugin in session.PLUGINS[:2]:
-        subprocess.run([*command, "--list", lib / "qt6/plugins" / plugin], cwd=extra, env=env,
+    for path in [*(lib / "qt6/plugins" / plugin for plugin in session.PLUGINS),
+                 *(lib / name for name in session.GPU_DRIVERS)]:
+        subprocess.run([*command, "--list", path], cwd=extra, env=env,
                        stdout=subprocess.DEVNULL, check=True, timeout=60)
     with (stage / "test.log").open("x") as log:
         for args in ((client / "bin/orca-shell", "--help"), (stage / "orca-shell-test", *CASES)):
@@ -92,7 +93,8 @@ def report(base, output, evidence, profile, tools, run):
                 shell=app, rootfs_sha256=kernel.digest(base / rootfs.TAR),
                 userdata_sha256=kernel.digest(output / session.IMAGE),
                 test_sha256=kernel.digest(evidence / "test.log"), cases=list(CASES),
-                test_platform="offscreen", verification="EMULATOR_TESTED", device="NOT_TESTED", boot="NOT_TESTED")
+                test_platform="offscreen", test_renderer="software", verification="EMULATOR_TESTED",
+                device="NOT_TESTED", boot="NOT_TESTED")
 
 
 def verify(base, output, evidence):

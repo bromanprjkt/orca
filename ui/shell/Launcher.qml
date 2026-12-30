@@ -15,7 +15,7 @@ FocusScope {
         spacing: home.compact ? -3 : -8
         Label {
             width: parent.width
-            text: Qt.locale("id_ID").toString(home.host.now, "dddd, d MMMM")
+            text: home.host.today
             color: "#e4faff"
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: home.compact ? 17 : 20

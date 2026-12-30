@@ -1,0 +1,585 @@
+{
+  "world": [
+    "tzdata",
+    "eudev",
+    "dbus",
+    "wpa_supplicant",
+    "networkmanager",
+    "networkmanager-wifi",
+    "networkmanager-wwan",
+    "modemmanager",
+    "modemmanager-udev",
+    "bluez",
+    "fprintd",
+    "polkit"
+  ],
+  "packages": {
+    "basu": {
+      "aports_commit": "6bd45b53fb316dc01bda59f5feaf1e127eb64f22",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "fb210104b6a8c299b1a0f440b1a3b0664584902f825d5894ddf4f7a08bc13ac4",
+      "version": "0.2.1-r2"
+    },
+    "bluez": {
+      "aports_commit": "6c568a2c6c258e5f1f55e547c8e9755916656875",
+      "license": "GPL-2.0-or-later AND BSD-2-Clause AND MIT",
+      "repo": "main",
+      "sha256": "e3566cce7da4ffe5e67208fa1295b36294e1e05d8f815d0e4f3594e1101be2c5",
+      "version": "5.88-r0"
+    },
+    "bluez-openrc": {
+      "aports_commit": "6c568a2c6c258e5f1f55e547c8e9755916656875",
+      "license": "GPL-2.0-or-later AND BSD-2-Clause AND MIT",
+      "repo": "main",
+      "sha256": "3296eb60939145004ff7b5e6b1e7a79698fd7c75e5cf9dbec434638ea2484a3c",
+      "version": "5.88-r0"
+    },
+    "brotli-libs": {
+      "aports_commit": "e3aa9d35acbcb4c1f595629ed44299f586ccca59",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "9f485a46db3e67d0a624f0c5962af08766726cab2c88df7faa0efdfd2f619ac3",
+      "version": "1.2.1-r0"
+    },
+    "c-ares": {
+      "aports_commit": "863067b6a03960f8a8c52f4b8f668f71601ea706",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "078f3ce0ca803a75446be9bdd00330dc53bb9aba9153d70dfc58858600920103",
+      "version": "1.34.9-r0"
+    },
+    "dbus": {
+      "aports_commit": "19c6067a3b54b9859e1fd782a265a12d8e74f037",
+      "license": "AFL-2.1 OR GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "0db5bc7bb7e6927bcce66ef1a5cd608385e47263adcd163aae30e7fd7e38adf3",
+      "version": "1.16.6-r0"
+    },
+    "dbus-daemon-launch-helper": {
+      "aports_commit": "19c6067a3b54b9859e1fd782a265a12d8e74f037",
+      "license": "AFL-2.1 OR GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "15d4f5094f7eed338700c620c9a359f37f54c6a12c581efc08d5a0b1d7bae271",
+      "version": "1.16.6-r0"
+    },
+    "dbus-libs": {
+      "aports_commit": "19c6067a3b54b9859e1fd782a265a12d8e74f037",
+      "license": "AFL-2.1 OR GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "5bbf09fc955a2f0af7daa29ea1c84b10d936cf55a948c40ee6091e1d4c2bba62",
+      "version": "1.16.6-r0"
+    },
+    "dbus-openrc": {
+      "aports_commit": "19c6067a3b54b9859e1fd782a265a12d8e74f037",
+      "license": "AFL-2.1 OR GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "9ef00cb9da102de12a08f03d29c1d11c8b22b4793ad1e73ab70583915074e949",
+      "version": "1.16.6-r0"
+    },
+    "duktape-libs": {
+      "aports_commit": "a9e2a2dc46f377eb25884f7fea9834492de7f518",
+      "license": "MIT",
+      "repo": "community",
+      "sha256": "2f9a5518cab1909f38fa303e77ba80e336806bb9e141fa8b6bbbf698862bb785",
+      "version": "2.7.0-r3"
+    },
+    "eudev": {
+      "aports_commit": "0a6c89a0bf3ff60d301007f1ad7366d985da3283",
+      "license": "GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "1dbcfee71755fd1f758e9d06ad178e8e536b1a842878e083a783764992d0dfec",
+      "version": "3.2.15-r1"
+    },
+    "eudev-libs": {
+      "aports_commit": "0a6c89a0bf3ff60d301007f1ad7366d985da3283",
+      "license": "GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "db268daadcd30475e68d51360d1a77be58148eecbcf40fd698cbc2eac385061c",
+      "version": "3.2.15-r1"
+    },
+    "eudev-openrc": {
+      "aports_commit": "0a6c89a0bf3ff60d301007f1ad7366d985da3283",
+      "license": "GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "7de93cac22546ea041eba272f571951b3eb594ca82d0b4b408963a893a749da0",
+      "version": "3.2.15-r1"
+    },
+    "fprintd": {
+      "aports_commit": "4dd64eb5a6309c1310a595c3021b1b5906e10c46",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "08ae75f8b7efbfea897bfbe1358390b04644f2ea4b8c958b67788a24e94d6c35",
+      "version": "1.94.5-r1"
+    },
+    "fprintd-pam": {
+      "aports_commit": "4dd64eb5a6309c1310a595c3021b1b5906e10c46",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "f27608ad5e00bc5bd2d412d46ffde18dccd75953f3d313a415a5f101253fae18",
+      "version": "1.94.5-r1"
+    },
+    "glib": {
+      "aports_commit": "fa4232ca1f91623a9a0ddc8c22818f2b38c5895d",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "d3ec88221047146884832095b62cce14815842b9b3ceb302626a182b6a2ac2e3",
+      "version": "2.90.2-r0"
+    },
+    "ifupdown-ng-wifi": {
+      "aports_commit": "2c26ffc5e83fc3bc626f2516235b465e67606bf9",
+      "license": "ISC",
+      "repo": "main",
+      "sha256": "270e09765350a14f0c5b6ab1203bd621bf4c0470d8dec36a2d65c11ee99ae714",
+      "version": "0.13.0-r0"
+    },
+    "jansson": {
+      "aports_commit": "71e8557e8e44bbe04bffec34b6b2693798611f62",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "2ad849490f081ad84a008070fa351343a17ab82f0b83a795b08f6826d4e4c33c",
+      "version": "2.15.1-r0"
+    },
+    "json-c": {
+      "aports_commit": "1db62b9c8587ddc66a5d404ebc4ddb139f161416",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "656d8b22248a1fb87da98710d559dc927892a00088e9e9b46341045ea3767ec0",
+      "version": "0.19-r1"
+    },
+    "json-glib": {
+      "aports_commit": "2941f70a86453446dd4b7c66c09f9aea5aa7c402",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "498cd22e6c2acb911d9942f59ad75de0e5cd311753f32260026d8f6396382dad",
+      "version": "1.10.8-r0"
+    },
+    "kmod-libs": {
+      "aports_commit": "a535a9c07f310bf25aef7f958c0d334b648263eb",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "6a174be66ead263d90bd0b96abb2757dc0085b583fae0de2132b288d55132966",
+      "version": "34.4-r0"
+    },
+    "libblkid": {
+      "aports_commit": "087ea48145e24307010ba91f403c5ff8f402568c",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "6533b671a5eaa5c2ff6403c3ebaf4ee58edfda3ac2dff2273aa201103b89be14",
+      "version": "2.42.4-r3"
+    },
+    "libbpf": {
+      "aports_commit": "adc0f75478561a818c7e0d1b79002a7acedf2d2b",
+      "license": "LGPL-2.1-only OR BSD-2-Clause",
+      "repo": "main",
+      "sha256": "b97ce33faba40fee422976c1456212fc9c2df862a336e421a7050cc5d22cf57f",
+      "version": "1.8.0-r0"
+    },
+    "libcurl": {
+      "aports_commit": "12256f18f979810fd867a920ef3c2b3262c0f15f",
+      "license": "curl",
+      "repo": "main",
+      "sha256": "734c16c44e72b6ef69508211f62d60aa5888ddf8fbc492d71d4790a7ccfb4ccc",
+      "version": "8.24.0-r0"
+    },
+    "libeconf": {
+      "aports_commit": "5eca3b0c3affd6256661bd6c5e1ba83e705b4f9a",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "9fc6f6a163a84104a09cea3bf2b482ccf011dd891ee181d5dba3d0288de50360",
+      "version": "0.8.8-r0"
+    },
+    "libelf": {
+      "aports_commit": "8f13294206888f3dd44ed74a8eb3dd9934499e81",
+      "license": "GPL-3.0-or-later AND ( GPL-2.0-or-later OR LGPL-3.0-or-later )",
+      "repo": "main",
+      "sha256": "f779928a2af51c4d93d3a0c549b55d1119a198836b6ea0cd385afc08e6471c6b",
+      "version": "0.195-r0"
+    },
+    "libelogind": {
+      "aports_commit": "3e01beb006cd2a86729f26a17a7544bf788d53f9",
+      "license": "GPL-2.0-or-later LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "2664f9e134c6801e83d6e1fc807f418d6d6d477e77c8fdb33048d68cf2a4e6ac",
+      "version": "255.24-r2"
+    },
+    "libexpat": {
+      "aports_commit": "17a850105cb64f89503b8f0735b3330a65830387",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "1de19ead6e129c911efdee98b13ef20c1fd18cc6d331401a706fb4c09d6c4de8",
+      "version": "2.11.0-r0"
+    },
+    "libffi": {
+      "aports_commit": "d99c3fd8c7f7a57b42ca1d1dca5638879aac924c",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "85c50043a8715625e008c2f1ee84d60797b8dcadc3be467dfe21c36be27567d5",
+      "version": "3.8.3-r0"
+    },
+    "libfprint": {
+      "aports_commit": "7831ef13a9d4ad46cbf4962aa573f81225e8220d",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "d98695e7412f07348ff91df716eb8b9e25cfcc21011716fe430b17aa44385f42",
+      "version": "1.94.9-r1"
+    },
+    "libfprint-udev": {
+      "aports_commit": "7831ef13a9d4ad46cbf4962aa573f81225e8220d",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "07ed9ea87cdbd35cafca7b2e5738ed06cf38bd847a07e0928342bbe9931a3212",
+      "version": "1.94.9-r1"
+    },
+    "libgudev": {
+      "aports_commit": "c97799aa548f601eb43cfd276ba52f1a9da85d48",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "478c98545709fd07b56e8cabc4394fc3de6438423893621cd6924eabfe94880b",
+      "version": "238-r1"
+    },
+    "libgusb": {
+      "aports_commit": "485a588713bef3f5766842121aba78282220b01f",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "d480263d630f699177242769bd087b6314da6758d87f7518c28df45f2db1593d",
+      "version": "0.4.9-r1"
+    },
+    "libidn2": {
+      "aports_commit": "8240e09aa2fdd8f9979b2016be082273965aff0c",
+      "license": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+      "repo": "main",
+      "sha256": "8d2e2970cbfa3476dfbcd2c22f5989d558bb6964606a01fd601e13014fe39a4f",
+      "version": "2.3.8-r0"
+    },
+    "libintl": {
+      "aports_commit": "a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "2494e90c936d5902c33e938841f7211c6fcf2f1557e81e5aab633ae4cea7ebb9",
+      "version": "1.0-r0"
+    },
+    "libmbim": {
+      "aports_commit": "fe23dc0458c5ddb03514e2cb75f3c5e8fa919115",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "45702f8966242b38d4970f317e96beb073062a50dd64b3994699fc2bd6d2c4d6",
+      "version": "1.34.0-r1"
+    },
+    "libmbim-udev": {
+      "aports_commit": "fe23dc0458c5ddb03514e2cb75f3c5e8fa919115",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "4534e4221ca640ede1f9569bda3e1d03c6797b9be953d6e867ea9e28c9bf2dd1",
+      "version": "1.34.0-r1"
+    },
+    "libmm-glib": {
+      "aports_commit": "0a419c9ce02d95989b7b909919d66daf203dea93",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "9a46669fdadbdb0c4c0e86a3cac5a011c9fba4b11148023d306bedd9401c84fb",
+      "version": "1.25.95_git20261117-r0"
+    },
+    "libmount": {
+      "aports_commit": "087ea48145e24307010ba91f403c5ff8f402568c",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "1bf855470db4d8d7c2e0ecc64481fee827b84b4f690a9d249a7b87ef4b96a2cf",
+      "version": "2.42.4-r3"
+    },
+    "libncursesw": {
+      "aports_commit": "ab3642382454a22a21319ef99ee271d18233b069",
+      "license": "X11",
+      "repo": "main",
+      "sha256": "33a6a5597ced274e2db7de049b19a186444e166b405037646bf69e2280caa170",
+      "version": "6.6_p20261114-r0"
+    },
+    "libndp": {
+      "aports_commit": "00406a9c697d88f531962cb63e5343488a959b93",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "0b8445c1845cccb1d267be61a2f6a9f4f184e31d292a2f458f7c8ca01a64df09",
+      "version": "1.9-r1"
+    },
+    "libnl3": {
+      "aports_commit": "63678f40f591c3b449786e8a3121645af2a44b22",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "fc38892ec1ceaf4838e6a814f60a4ea217d5267e67a94fca0c6617f00b9d19ad",
+      "version": "3.12.0-r0"
+    },
+    "libnm": {
+      "aports_commit": "5aa3692c67327edee605b006eb1a4f7ed953d407",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "4d9374830cc6a1066bd6653c59d512e6723ae5fdeeeeaa738338d1b26d50f198",
+      "version": "1.58.1-r1"
+    },
+    "libpsl": {
+      "aports_commit": "6bd45b53fb316dc01bda59f5feaf1e127eb64f22",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "1fe08cbf8c39359b30b08bbf79b26a8e3c8c09314401241c7ddede39d83967b8",
+      "version": "0.21.5-r3"
+    },
+    "libqmi": {
+      "aports_commit": "0b4b575488aa31cdeabaac17a3c6ac4db339750a",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "5738ee3765cd833578682dd0636c8f657551af396d16150426e22801dd17ff21",
+      "version": "1.38.0_git20261115-r0"
+    },
+    "libqrtr-glib": {
+      "aports_commit": "2e7f17adb91f65d9dd620f699e46d59de744fd93",
+      "license": "LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "c00b4dfc75a9255aee2fd0128fc90e4052698958d8050281cc9ea4e590d373ff",
+      "version": "1.4.0-r0"
+    },
+    "libunistring": {
+      "aports_commit": "30d9f19340385b2cd16eaf1cc6a9a8b30c4afe1c",
+      "license": "GPL-2.0-or-later OR LGPL-3.0-or-later",
+      "repo": "main",
+      "sha256": "801fc51e2b6dcdbff14b2a0617598cea071473517710e2fafa6b021cb269503b",
+      "version": "1.4.2-r0"
+    },
+    "libusb": {
+      "aports_commit": "01432283613d87d80efdd9f78362a4c58c895439",
+      "license": "LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "dabb854428d736ea17bebf65b82b87e322fac0eb3703553daf8df48deca22e7b",
+      "version": "1.0.30-r0"
+    },
+    "linux-pam": {
+      "aports_commit": "bb820a40fff5138bf6fe1e0d366635a82aab18ee",
+      "license": "BSD-3-Clause",
+      "repo": "main",
+      "sha256": "2296f3926aaf06f2f5cba7b4bce02d6aad210a1d27c559e7c3e8173385b4b7d6",
+      "version": "1.7.3-r0"
+    },
+    "mobile-broadband-provider-info": {
+      "aports_commit": "b7418f2307ec54108a64155f4fe747e1e33d6bfe",
+      "license": "CC-PDDC",
+      "repo": "community",
+      "sha256": "d143e88dd492cc435cb5108608f884c20c65f482289337ccd0375262bd04dbc9",
+      "version": "20261111-r0"
+    },
+    "modemmanager": {
+      "aports_commit": "0a419c9ce02d95989b7b909919d66daf203dea93",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "ea3683615ddb9e3e9471ee8804861d70fbc31e8c3626ebeeb5ff3f8d94a0cf4f",
+      "version": "1.25.95_git20261117-r0"
+    },
+    "modemmanager-openrc": {
+      "aports_commit": "0a419c9ce02d95989b7b909919d66daf203dea93",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "44e1b758740ce576ea76e3b2b5e2e47cf2f6f7ebaa775140aedb057f71020a45",
+      "version": "1.25.95_git20261117-r0"
+    },
+    "modemmanager-udev": {
+      "aports_commit": "0a419c9ce02d95989b7b909919d66daf203dea93",
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "repo": "community",
+      "sha256": "23821ceeda101baa0383524cc6b4bb0925d689a45590a7903bebf051d77af6c3",
+      "version": "1.25.95_git20261117-r0"
+    },
+    "ncurses-terminfo-base": {
+      "aports_commit": "ab3642382454a22a21319ef99ee271d18233b069",
+      "license": "X11",
+      "repo": "main",
+      "sha256": "cd4968a52a48151b77f4b836dfe66e0126f84d8291c7253e2de8df69095cf478",
+      "version": "6.6_p20261114-r0"
+    },
+    "networkmanager": {
+      "aports_commit": "5aa3692c67327edee605b006eb1a4f7ed953d407",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "2fdb2b799313764bd7267d367e08529a014e64ee6b8aec49d85fbf82fc95d452",
+      "version": "1.58.1-r1"
+    },
+    "networkmanager-bluetooth": {
+      "aports_commit": "5aa3692c67327edee605b006eb1a4f7ed953d407",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "d30d1a66b7bafa099ed25f44214eee75bae0bb46070e7253b3a32c76b09dbd16",
+      "version": "1.58.1-r1"
+    },
+    "networkmanager-openrc": {
+      "aports_commit": "5aa3692c67327edee605b006eb1a4f7ed953d407",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "4cec626e09b5eb83666b61d3eb324de258d2a8aeab3a31ae5822088f7223daae",
+      "version": "1.58.1-r1"
+    },
+    "networkmanager-wifi": {
+      "aports_commit": "5aa3692c67327edee605b006eb1a4f7ed953d407",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "db8a1d9ce1e81cccd46a1912fe4b81cf84b79f488356a60df7af3ec112f97407",
+      "version": "1.58.1-r1"
+    },
+    "networkmanager-wwan": {
+      "aports_commit": "5aa3692c67327edee605b006eb1a4f7ed953d407",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "f8d93d2592e62e073e7790ff8d8872492a9837903fd9ad1a1da5173ea1312eef",
+      "version": "1.58.1-r1"
+    },
+    "nghttp2-libs": {
+      "aports_commit": "f1de02360edd4c640f0661262a930f4cad6c2c2f",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "62b8eaab0521a92640c77afaeef1316a3e1a78b76ae5dc47678df625183cd228",
+      "version": "1.71.0-r0"
+    },
+    "nspr": {
+      "aports_commit": "4e10628e0ece580cd8f88bec18b55ddbd0be249a",
+      "license": "MPL-2.0",
+      "repo": "main",
+      "sha256": "672faeb3c6f32f955f2b55a94a5eb4b753955d80e8a4e6b52a3040604167b7c4",
+      "version": "4.38.2-r0"
+    },
+    "nss": {
+      "aports_commit": "ffffa37590fc3fcaf45ce95ba1c08503b4ae24e7",
+      "license": "MPL-2.0",
+      "repo": "main",
+      "sha256": "b414a277fbe53dc60aa6608f592ed4338795653803e643e738fe46a948bd26a6",
+      "version": "3.134-r0"
+    },
+    "pcre2": {
+      "aports_commit": "da48785f59e5dda94cfe8e5017f13499dbde6e8d",
+      "license": "BSD-3-Clause",
+      "repo": "main",
+      "sha256": "7d05ae7554ef131759c854469af8229ee9ba23ce0cd6f382f1b91a1ec1781430",
+      "version": "10.49-r0"
+    },
+    "pcsc-lite-libs": {
+      "aports_commit": "2db26b3af5964ba2443197037b94181d8ce78574",
+      "license": "BSD-3-Clause AND BSD-2-Clause AND ISC",
+      "repo": "main",
+      "sha256": "f302a8ce3fdcbed260c0a58803f7d23e5a5f4d39ca212f798d2721bcb82c6d57",
+      "version": "2.5.2-r0"
+    },
+    "pixman": {
+      "aports_commit": "9337ac809a431f004386ea3e279e3d55f770e7d3",
+      "license": "MIT",
+      "repo": "main",
+      "sha256": "64c6f3069d5603290e5fc6145d4f3a0845e4a74b8d90ae9de973ee36192684a2",
+      "version": "0.46.4-r0"
+    },
+    "pkgconf": {
+      "aports_commit": "6de79cdf14142580a42903059dc55f32fcec8ece",
+      "license": "ISC",
+      "repo": "main",
+      "sha256": "4a83f0101015201d65c2e2a48a3c5996b08a9060f5c024656c3196d8e26131c2",
+      "version": "3.0.11-r0"
+    },
+    "polkit": {
+      "aports_commit": "e7a0c88e8cce50ab1838b92d13c1d9ba3672484a",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "b532d6cb859ae7ce8d62fe6f04ff74d86ea0c0ec84e472df64073a85237556e8",
+      "version": "128-r0"
+    },
+    "polkit-common": {
+      "aports_commit": "e7a0c88e8cce50ab1838b92d13c1d9ba3672484a",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "50db9f3a1d3692ca89e6b3c098ef0240f0bf308b306d43829684ca3a3cd0ad5a",
+      "version": "128-r0"
+    },
+    "polkit-noelogind-libs": {
+      "aports_commit": "e7a0c88e8cce50ab1838b92d13c1d9ba3672484a",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "ede30cd7d9f051b48d5dcccd3c6e623804f60216de6a38939f9a09ea4004d740",
+      "version": "128-r0"
+    },
+    "polkit-openrc": {
+      "aports_commit": "e7a0c88e8cce50ab1838b92d13c1d9ba3672484a",
+      "license": "GPL-2.0-or-later",
+      "repo": "community",
+      "sha256": "1d4b580f5577c40b8352ced8b7328fc8ba95d21a370751ab6815772813fea77a",
+      "version": "128-r0"
+    },
+    "readline": {
+      "aports_commit": "a854c03acdac188901fb012f7acbee70a36e8041",
+      "license": "GPL-3.0-or-later",
+      "repo": "main",
+      "sha256": "cb6835c250e155df7dc6a183e676a01c7e8858c08119769c167dd64a397e79da",
+      "version": "8.3.3-r1"
+    },
+    "skalibs-libs": {
+      "aports_commit": "b37afefa12a610b37018c8e62e5f52bd57951932",
+      "license": "ISC",
+      "repo": "main",
+      "sha256": "2fc1050e751a5f302862205a12056bc802a6ddda95dd3d19ca6373677e4468a8",
+      "version": "2.16.0.0-r0"
+    },
+    "sqlite-libs": {
+      "aports_commit": "eb623da36d9671a3ad661a25d452ce217787c614",
+      "license": "blessing",
+      "repo": "main",
+      "sha256": "29bcaa0def7dc8d9ccce1f0c69e6a89bf2ef5ea036b814400715a4b3e8fcb948",
+      "version": "3.54.1-r2"
+    },
+    "tzdata": {
+      "aports_commit": "99b2eee03e7395355bbab078555618a88b3c47b9",
+      "license": "Public-Domain",
+      "repo": "main",
+      "sha256": "4b936fb2ea16e2e4b2b33776e6d1f9b5da17796b84960f270692717feaed552e",
+      "version": "2026f-r0"
+    },
+    "udev-init-scripts": {
+      "aports_commit": "7501172a312403cb494042f8aa8f9faf7b354790",
+      "license": "GPL-2.0-only",
+      "repo": "main",
+      "sha256": "5d7116ecc335d2e78b8b39bbdd9fe14dbd4a67f9793c78c6670d33560f50430f",
+      "version": "35-r1"
+    },
+    "udev-init-scripts-openrc": {
+      "aports_commit": "7501172a312403cb494042f8aa8f9faf7b354790",
+      "license": "GPL-2.0-only",
+      "repo": "main",
+      "sha256": "19cc5de308afcedc99c9bff9a70a60d5e25f28f4e3a05b9911e769698b885b33",
+      "version": "35-r1"
+    },
+    "utmps-libs": {
+      "aports_commit": "70e2e5769c11eff1784e7dc16be166c23f0c13e2",
+      "license": "ISC",
+      "repo": "main",
+      "sha256": "a9ce20305ac2fd890979becc568f18759903736382bcf812435b1c06b3005e41",
+      "version": "0.1.3.4-r1"
+    },
+    "wpa_supplicant": {
+      "aports_commit": "6cd08816d5618c9e2bd36b2bc4d9df0a318003d2",
+      "license": "BSD-3-Clause",
+      "repo": "main",
+      "sha256": "b515a3340452cf028c8000ae60600ca02e7bb03258d1d15b1873e9bdd78bbf31",
+      "version": "2.12.2-r0"
+    },
+    "wpa_supplicant-openrc": {
+      "aports_commit": "6cd08816d5618c9e2bd36b2bc4d9df0a318003d2",
+      "license": "BSD-3-Clause",
+      "repo": "main",
+      "sha256": "89ec79c888e6bfc64ec0c3069f5eb0c7b483a94ef96a177e5ebafc9bf2bfdbbb",
+      "version": "2.12.2-r0"
+    },
+    "xz-libs": {
+      "aports_commit": "9d880e4d52b41141cc81ecd3e4ad39d7eb607923",
+      "license": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later",
+      "repo": "main",
+      "sha256": "0027edbb58efe14f964de95a2fdda496b34abd195c3ba3c32254f768688a0200",
+      "version": "5.8.5-r0"
+    },
+    "zstd-libs": {
+      "aports_commit": "feb6f46f38c5a25cb9b9cebb594733e9edea6be1",
+      "license": "BSD-3-Clause OR GPL-2.0-or-later",
+      "repo": "main",
+      "sha256": "550368c84713ae0b199e2acdeb2151310b97688f2c8cc89f71ffa8870dc03d30",
+      "version": "1.6.0-r1"
+    }
+  }
+}

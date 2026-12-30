@@ -1,0 +1,9 @@
+#!/sbin/openrc-run
+# The userdebug root is nosuid. Start the system service without a setuid D-Bus helper.
+command=/usr/libexec/fprintd
+command_args=--no-timeout
+supervisor=supervise-daemon
+depend() {
+    need dbus polkit
+    after udev-trigger
+}

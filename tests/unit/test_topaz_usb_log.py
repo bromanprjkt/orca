@@ -110,6 +110,13 @@ class TopazUsbLogTests(unittest.TestCase):
                     sysfs / "class/udc/4e00000.dwc3/serial": "private-unit\n",
                     sysfs / "class/input/input0/name": "Topaz FTS\n",
                     sysfs / "class/input/input0/uniq": "private-input\n",
+                    sysfs / "class/ieee80211/phy0/address": "private-radio\n",
+                    sysfs / "class/bluetooth/hci0/address": "private-radio\n",
+                    sysfs / "class/wwan/wwan0/serial": "private-modem\n",
+                    sysfs / "class/power_supply/sm5602/capacity": "63\n",
+                    sysfs / "class/power_supply/sm5602/voltage_now": "private-voltage\n",
+                    sysfs / "class/power_supply/topaz-usb/online": "1\n",
+                    sysfs / "class/power_supply/topaz-usb/status": "Not charging\n",
                     sysfs / "bus/i2c/devices/1-0038/stats": "irq=17 reports=16 errors=1\n",
                     sysfs / "devices/system/cpu/online": "0-7\n",
                     sysfs / "devices/system/cpu/cpufreq/policy0/scaling_driver": "qcom-cpufreq-hw\n",
@@ -139,10 +146,15 @@ class TopazUsbLogTests(unittest.TestCase):
         for expected in ("7.3.11-orca", "configured", "Topaz FTS", "irq=17", "supplier unavailable",
                          "0-7", "qcom-cpufreq-hw", "scaling_cur_freq=1900800", "1080,2400",
                          "renderD128", "ORCA frames: test sample", "root=ext4 rw",
+                         "ieee80211=1", "bluetooth=1", "wwan=1", "remoteproc=0", "sm5602/capacity=63",
+                         "topaz-usb/online=1", "topaz-usb/status=Not charging",
                          "4804000 ufshcd-qcom", "4807000 qmp-ufs"):
             self.assertIn(expected, result.stdout)
         self.assertNotIn("private-unit", result.stdout)
         self.assertNotIn("private-input", result.stdout)
+        self.assertNotIn("private-radio", result.stdout)
+        self.assertNotIn("private-modem", result.stdout)
+        self.assertNotIn("private-voltage", result.stdout)
         self.assertNotIn("private-gpu", result.stdout)
         self.assertNotIn("private-shell", result.stdout)
         self.assertNotIn("private-disk", result.stdout)

@@ -31,7 +31,10 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
 | GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
-| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | Profil grafis masih memakai CPU. DRM MSM belum diaktifkan. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | DRM MSM, GPUCC dan jalur EGLFS tersedia. Eksekusi Adreno memerlukan SQE, ZAP bertanda tangan, penyedia daya dan SMMU. |
+| Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
+| Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Modem, radio, sensor dan layanan di perangkat belum diuji. |
+| Baterai dan pengisian | `IN_PROGRESS` | `COMPILED` | SM5602 dan BQ2589x memakai I²C SE1. Verifikasi telemetri dan proteksi termal fisik masih terbuka. |
 | Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Statistik Qt terbaca lewat USB. P95 interval mencapai 150,81 ms pada salah satu jendela 240 sampel. Dampak pemilihan inti belum diisolasi. |
 | Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Validasi PON gagal pada run 52754572086. Shell mendeteksi nol perangkat evdev tombol. Penguncian Qt diuji terpisah. |
 | PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | `HELLO` dan kelima laporan berhasil melalui USBFS. Pengulangan masih mengalami putus koneksi dan `EPROTO`. |
@@ -41,6 +44,6 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 
 1. Cocokkan board, panel dan overlay dengan sumber yang dapat diverifikasi. Lengkapi dependensi daya, clock, interconnect, IOMMU, proteksi suhu dan akses media awal. Pertahankan batas kompilasi sampai [prasyarat fisik](RELEASE.md#prasyarat-uji-fisik) terpenuhi.
 2. Nilai setiap subsistem dalam [matriks perangkat](HARDWARE.md). Prioritaskan tampilan, sentuhan, pengisian, suhu dan shutdown. Ukur renderer, latensi dan daya sebelum menetapkan compositor.
-3. Lengkapi kontrol Wi-Fi dan Bluetooth setelah driver serta transport kedua radio terverifikasi di perangkat.
+3. Verifikasi transport radio, firmware yang diizinkan, pengikatan driver, registrasi SIM dan akses jaringan melalui layanan pada [profil grafis](USERDEBUG.md#layanan-profil-grafis).
 4. Lengkapi penguncian seluruh sesi, notifikasi lintas proses, izin aplikasi dan pengelolaan paket permanen. Evaluasi Android setelah sistem native dan isolasi container teruji.
 5. Uji pemulihan, verifikasi versi dan penandatanganan produksi sebelum membuka distribusi atau pembaruan OTA.

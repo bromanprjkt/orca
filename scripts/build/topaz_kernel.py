@@ -212,11 +212,22 @@ def build(folder, userdata):
                     check_bootfb(src, out, env, log)
             for key in ("SCSI_UFS_QCOM", "PHY_QCOM_QMP_UFS", "ARM_SMMU",
                         "TOUCHSCREEN_TOPAZ_FTS", "I2C_QCOM_GENI", "DRM_SIMPLEDRM",
+                        "SM_GPUCC_6225", "QCOM_RPMPD", "DRM_MSM",
+                        "BATTERY_SM5602", "XIAOMI_TOPAZ_FINGERPRINT_IRQ", "ATH10K_SNOC",
+                        "BT_QCOMSMD", "BT_HCIUART_QCA", "QCOM_Q6V5_PAS",
                         "SPMI_MSM_PMIC_ARB", "MFD_SPMI_PMIC", "POWER_RESET_QCOM_PON",
                         "PINCTRL_QCOM_SPMI_PMIC", "INPUT_PM8941_PWRKEY", "KEYBOARD_GPIO"):
                 obj = kernel.objects_for("topaz")[key]
                 print("Checked", obj, kernel.check_object(out / obj, env), file=log)
-            for obj in ("drivers/scsi/sd.o", "fs/ext4/super.o", "block/early-lookup.o", "block/partitions/efi.o"):
+            for obj in ("drivers/scsi/sd.o", "fs/ext4/super.o", "block/early-lookup.o", "block/partitions/efi.o",
+                        "drivers/net/ipa/ipa_main.o", "drivers/net/ethernet/qualcomm/rmnet/rmnet_config.o",
+                        "drivers/net/wwan/wwan_core.o", "drivers/net/wwan/rpmsg_wwan_ctrl.o",
+                        "drivers/power/supply/topaz_bq2589x.o",
+                        "net/qrtr/af_qrtr.o", "net/qrtr/smd.o", "drivers/rtc/rtc-pm8xxx.o",
+                        "drivers/gpu/drm/msm/adreno/a6xx_gpu.o", "drivers/gpu/drm/msm/adreno/a6xx_gmu.o",
+                        "drivers/gpu/drm/msm/adreno/a6xx_catalog.o", "drivers/nvmem/qfprom.o",
+                        "drivers/soc/qcom/mdt_loader.o", "drivers/firmware/qcom/qcom_pas.o",
+                        "drivers/firmware/qcom/topaz-gpu.o", "drivers/firmware/qcom/topaz-adreno.dtbo.o"):
                 print("Checked", obj, kernel.check_object(out / obj, env), file=log)
             obj = "drivers/firmware/qcom/topaz-bootfb.o"
             print("Checked", obj, kernel.check_object(out / obj, env), file=log)

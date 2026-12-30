@@ -175,8 +175,8 @@ Flickable {
             }
             Option {
                 key: "networkSettings"; symbol: "network"; text: "Jaringan"; toggle: false; tint: "#00796f"
-                keywords: "wi-fi wifi ethernet bluetooth koneksi seluler sinyal"
-                detail: "Wi-Fi, seluler, dan Bluetooth"
+                keywords: "wi-fi wifi ethernet bluetooth koneksi seluler sinyal sim kartu data"
+                detail: "Wi-Fi, Bluetooth, data seluler dan SIM"
                 onClicked: settings.host.showNetwork()
             }
         }
@@ -184,7 +184,7 @@ Flickable {
         Group {
             id: securityGroup
             Option {
-                key: "pinSettingsLink"; symbol: "lock"; text: "PIN layar"; toggle: false; tint: "#425b8a"
+                key: "pinSettingsLink"; symbol: "lock"; text: "PIN dan sidik jari"; toggle: false; tint: "#425b8a"
                 available: !!settings.host.screenLock
                 keywords: "kunci sesi fingerprint sidik jari keamanan privasi"
                 detail: settings.host.screenLock?.configured ? "Aktif" : "Atur kunci layar ORCA"
@@ -196,6 +196,12 @@ Flickable {
             id: displayGroup
             Option { key: "theme"; symbol: "contrast"; text: "Tema gelap"; selected: settings.host.dark; keywords: "layar terang tampilan"; tint: "#385482" }
             Option { key: "format"; symbol: "clock"; text: "Format 24 jam"; selected: settings.host.twentyFour; keywords: "tampilan waktu 12 jam" }
+            Option {
+                key: "zoneSettings"; symbol: "clock"; text: "Zona waktu"; toggle: false; tint: "#375777"
+                keywords: "lokasi jam waktu utc gmt kota wib wita wit"
+                detail: settings.host.zoneName
+                onClicked: settings.host.zonePage = true
+            }
             Option { key: "largeText"; symbol: "banner"; text: "Perbesar teks"; selected: settings.host.largeText; keywords: "aksesibilitas ukuran huruf" }
         }
         Heading { text: "Aksesibilitas"; visible: effectsGroup.visible }
@@ -221,6 +227,17 @@ Flickable {
         Heading { text: "Sistem"; visible: guideGroup.visible }
         Group {
             id: guideGroup
+            Option {
+                id: batteryOption
+                key: "batteryDetails"; symbol: "sun"; text: "Baterai dan pengisian"; toggle: false; tint: "#097563"
+                keywords: "daya baterai pengisian charging persentase voltase siklus"
+                property bool expanded: false
+                readonly property var cell: settings.host.battery
+                detail: (cell.percent >= 0 ? cell.percent + "% · " : "") + cell.status
+                        + (expanded ? "\nTegangan " + (cell.millivolts >= 0 ? cell.millivolts + " mV" : "belum terbaca")
+                         + "\nSiklus " + (cell.cycles >= 0 ? String(cell.cycles) : "belum terbaca") : "")
+                onClicked: { expanded = !expanded; cell.sample(); Qt.callLater(() => settings.reveal(batteryOption)) }
+            }
             Option {
                 key: "controlsLink"; symbol: "sliders"; text: "Pusat Kontrol"; toggle: false; tint: "#156a86"
                 keywords: "sistem akses cepat jaringan jangan ganggu"

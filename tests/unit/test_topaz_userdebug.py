@@ -42,6 +42,38 @@ def read_newc(data):
 
 
 class TopazUserdebugTests(unittest.TestCase):
+    def test_mobile_services_are_pinned_and_limited_to_the_graphical_account(self):
+        mobile = session.mobile
+        dependencies = mobile.specification()["packages"]
+        self.assertFalse(dependencies.keys() & json.loads(session.rootfs.LOCK.read_text())["packages"].keys())
+        self.assertFalse(any("firmware" in name for name in dependencies))
+        for name in ("tzdata", "eudev", "dbus", "polkit", "modemmanager", "bluez", "networkmanager-wifi",
+                     "networkmanager-wwan", "libfprint", "fprintd", "wpa_supplicant"):
+            self.assertIn(name, dependencies)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            etc = root / "etc"
+            for name in ("polkit-1/rules.d", "NetworkManager/conf.d", "init.d"):
+                (etc / name).mkdir(parents=True)
+            for name in ("passwd", "group", "shadow"):
+                (etc / name).touch()
+            for level, names in mobile.SERVICES.items():
+                (etc / "runlevels" / level).mkdir(parents=True)
+                for name in names:
+                    (etc / "init.d" / name).touch()
+            mobile.configure(root)
+            self.assertIn("orca:x:1000:1000:orca:/home/orca:/sbin/nologin", (etc / "passwd").read_text())
+            self.assertIn("orca:!:", (etc / "shadow").read_text())
+            for service in mobile.INIT_SCRIPTS:
+                path = etc / "runlevels/default" / service.name
+                self.assertTrue(path.is_symlink())
+                self.assertEqual(path.read_bytes(), service.read_bytes())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+            self.assertFalse((etc / "machine-id").exists())
+            self.assertNotIn('"org.freedesktop.NetworkManager.settings.modify.system"', mobile.RULE.read_text())
+            with self.assertRaisesRegex(ValueError, "conflicting passwd"):
+                mobile.configure(root)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -137,8 +169,18 @@ class TopazUserdebugTests(unittest.TestCase):
                 session.check_config(self.config)
         self.assertNotIn("ignore_loglevel", values["CMDLINE"])
 
-    def test_gpucc_port_is_separate_from_userdebug(self):
-        self.assertNotEqual(kernel.parse_config(self.options).get("SM_GPUCC_6225"), "y")
+    def test_adreno_is_built_in_and_separate_from_abl_scanout(self):
+        values = kernel.parse_config(self.options)
+        self.assertIn("msm.separate_gpu_kms=1", values["CMDLINE"].strip('"').split())
+        for key in ("SM_GPUCC_6225", "DRM_MSM", "QCOM_RPMPD", "ARM_SMMU", "QCOM_MDT_LOADER",
+                    "QCOM_TOPAZ_GPU", "OF_OVERLAY", "ARM_SMMU_QCOM",
+                    "NVMEM_QCOM_QFPROM", "QCOM_PAS", "FW_LOADER", "SYNC_FILE", "DRM_SIMPLEDRM"):
+            self.assertEqual(values[key], "y")
+            self.config.write_text(self.options.replace(f"CONFIG_{key}=y", f"CONFIG_{key}=n"))
+            with self.assertRaisesRegex(ValueError, key):
+                session.check_config(self.config)
+        for key in ("DRM_MSM_GPU_SUDO", "DRM_MSM_DPU", "DRM_MSM_MDP4", "DRM_MSM_MDP5"):
+            self.assertEqual(values[key], "n")
         self.assertIn(kernel.GPU_CLOCKS[0], kernel.SOURCES)
         self.assertIn(kernel.GPU_CLOCKS[1], kernel.SOURCES)
         for profile in ("topaz", "tapas"):

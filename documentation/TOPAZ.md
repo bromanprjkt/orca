@@ -28,7 +28,7 @@ GCC menyediakan clock PLL, QUP, SE2 dan USB2. Jika [validasi UFS](#penyimpanan-u
 
 [GPUCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gpucc-khaje.c), [header binding](../device/xiaomi/redmi-note-12-4g/kernel/include/dt-bindings/clock/qcom,gpucc-khaje.h) dan [patch build](../build/kernel/gpucc-khaje.patch) tersedia untuk profil kompilasi. Port mempertahankan PLL Zonda dan Lucid, register RCG, gate, lima reset serta domain lokal CX/GX menurut sumber terkunci. PLL tersebut berbeda dari GPUCC SM6115. API tegangan downstream belum dipindahkan ke OPP dan domain daya upstream.
 
-Objek GPUCC dan GCC lulus kompilasi AArch64 dengan Clang 23.1.7. Profil `userdebug` belum memilih GPUCC atau DRM MSM. DTB probe belum mengaktifkan GPU dan pengujian ini belum mengirim pekerjaan GPU. Tabel frekuensi sumber tidak menjadi persetujuan frekuensi operasi unit. Rail CX/MX, interconnect, SMMU, speedbin, firmware SQE/ZAP dan runtime Freedreno tetap memerlukan integrasi. Katalog A610 upstream mencatat keterbatasan speedbin Khaje.
+Objek GPUCC dan GCC lulus kompilasi AArch64. Profil `userdebug` memilih GPUCC dan DRM MSM. Kesesuaian PLL, speedbin dan rail Khaje pada unit fisik tetap memerlukan [verifikasi](TESTING.md#verifikasi-akselerasi-gpu-topaz).
 
 Sesi yang telah boot masih menggunakan Qt software dan framebuffer ABL. Perubahan berikutnya menyediakan pemilihan inti berdasarkan kapasitas scheduler serta pengukuran fase render, CPU proses dan scroll. Tidak ada pemaksaan frekuensi CPU, perubahan tegangan atau mode panel. [Kriteria pengujian GPU](TESTING.md#verifikasi-akselerasi-gpu-topaz) memisahkan hasil kompilasi dari akselerasi fisik.
 
@@ -45,6 +45,8 @@ Pencocokan properti DTB belum menjamin driver penyedia berhasil terdaftar. Pada 
 ### Baterai dan periferal
 
 [SM5602](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/sm5602_battery.c) menggunakan transaksi baca SMBus pada `0x71`. Driver memeriksa ID, status inisialisasi serta dua bagian versi parameter dengan batas minimum 6 dan 2. [Dekoder](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/sm5602_data.h) menolak nilai tidak valid. Antarmuka `power_supply` menyediakan kapasitas, tegangan dalam µV dan siklus baterai. [Uji C](../tests/unit/sm5602_test.c) memeriksa nilai batas. Driver tidak menulis register, mengatur pengisian, mengganti kalibrasi atau mengendalikan suhu.
+
+Pada profil `userdebug`, [validator SE1](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-input-fdt.h) memeriksa pengendali GENI `0x04a84000`, IRQ, clock, SM5602 pada `0x71` dan BQ2589x pada `0x6a` sebelum adaptasi FIFO 100 kHz. [Monitor BQ2589x](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/topaz_bq2589x.c) memeriksa identitas IC melalui REG14 dan membaca REG0B untuk melaporkan daya eksternal serta status pengisian `topaz-usb`. Register kesalahan REG0C tidak dibaca. Pengaturan batas arus dan perlindungan termal belum diuji.
 
 Kompilasi mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm dan WCD937x beserta transport SDW. Profil Topaz menambahkan inti ST NCI dan transport I²C. Cocokkan varian IC serta parameter board dengan [ikatan Android](HARDWARE.md#jalur-pengendali) sebelum mengaktifkan driver.
 
@@ -71,7 +73,7 @@ Pada Topaz, `chosen/framebuffer@5c000000` dan reservasinya tetap `disabled`. Uku
 
 ## Radio
 
-Profil Khaje mengompilasi objek inti rfkill, cfg80211, mac80211 dan Bluetooth HCI. Driver radio masih memerlukan identifikasi perangkat. Android pada Topaz mencantumkan `wlan` serta `icnss2`. Bluetooth belum diamati dalam keadaan aktif. Lihat [matriks driver](HARDWARE.md#matriks-driver).
+Profil `userdebug` mengompilasi kandidat ath10k SNOC, HCI Qualcomm UART dan SMD, remoteproc Q6V5 PAS, QRTR, IPA dan RMNET. [Layanan grafis](USERDEBUG.md#layanan-profil-grafis) memakai NetworkManager, ModemManager dan BlueZ. Android pada Topaz mencantumkan `wlan` serta `icnss2`. Kecocokan firmware, transport, kalibrasi dan binding pada unit masih terbuka. Lihat [matriks driver](HARDWARE.md#matriks-driver).
 
 1. Cocokkan identitas radio, transport Wi-Fi dan HCI, jalur regulator dan clock, serta dependensi IOMMU, interconnect, remoteproc dan QRTR dari board aktual. Catat firmware dan data kalibrasi sesuai [hak distribusi](NOTICE.md).
 2. Verifikasi deteksi perangkat dan transisi rfkill. Untuk Wi-Fi, uji pemindaian nl80211, asosiasi, DHCP, DNS dan sambung ulang. Setelah driver lulus, integrasikan `wpa_supplicant` lewat OpenRC dengan penyimpanan kredensial terbatas.
@@ -104,7 +106,7 @@ Pengujian libfdt memakai fixture sintetis untuk menerima wiring yang sesuai dan 
 
 Qt linuxfb sebelumnya menulis ke pemetaan fbdev shmem. Pada Linux yang dikunci, `drivers/gpu/drm/drm_fbdev_shmem.c` menetapkan penundaan deferred I/O sebesar `HZ / 20`. Batas pembaruan ini terpisah dari laju rasterisasi Qt dan dapat menunda tampilan hingga sekitar 50 ms. Perubahan sesi memakai backend DRM dumb buffer upstream Qt melalui `QT_QPA_FB_DRM=1` bila kartu terikat ke `simple-framebuffer`. Dua buffer disiapkan Qt, lalu perubahan dipresentasikan lewat KMS tanpa batching mmap fbdev tersebut.
 
-Mode tetap berasal dari framebuffer ABL. Implementasi tidak mengirim urutan inisialisasi panel, mengganti timing panel IPS, menaikkan frekuensi CPU atau mengaktifkan Adreno. Bila sesi DRM keluar dengan kegagalan, log disimpan dan sesi mencoba fbdev sekali. Pengujian fixture memeriksa pemilihan kartu, izin terbatas dan jalur pemulihan. Simpledrm tetap menyalin ke buffer scanout firmware dan tidak menyediakan sinkronisasi vblank panel yang terukur. Jalur ini belum membuktikan 60 Hz, bebas tearing atau akselerasi GPU.
+Mode tetap berasal dari framebuffer ABL. Sesi mempertahankan timing panel IPS. Jalur linuxfb memakai fbdev jika presentasi DRM gagal. Simpledrm tetap menyalin ke buffer scanout firmware dan tidak menyediakan sinkronisasi vblank panel yang terukur. Kelancaran 60 Hz belum terbukti.
 
 ## Tombol PMIC dan penguncian layar
 
@@ -164,7 +166,9 @@ Katalog [DRM MSM](../build/kernel/adreno-khaje.patch) membedakan chip Khaje 0x06
 
 [Domain RPM](../build/kernel/rpmpd-khaje.patch) menyediakan vote level CX dan MX pada resource PM6125 rwcx/0 dan rwmx/0. [Device tree GPU](../device/xiaomi/redmi-note-12-4g/device-tree/khaje-gpu.dtsi) menghubungkan GPUCC, GMU wrapper, SMMU dan speedbin baca saja. OPP kompilasi dibatasi pada 320 MHz, yang terdapat pada semua bin referensi, dengan level LOW_SVS. Angka tersebut adalah level RPM dan tidak menyatakan tegangan mikrovolt.
 
-Node GPU beserta dependensinya tetap nonaktif pada DTB kompilasi. Profil `userdebug` mempertahankan DTB firmware dan framebuffer ABL. Pengaktifan runtime memerlukan validasi handoff RPM, vote rail MX/CX, interconnect, SMMU dan firmware bertanda tangan yang cocok. Cadangan memori ZAP pada DTB uji berasal dari referensi dan belum menjadi peta memori sesi fisik. Jangan memakai DTB probe sebagai pengganti DTB firmware.
+DTB probe tetap terpisah dari DTB firmware. Pada `userdebug`, [adaptor GPU](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-gpu.c) memeriksa board, ketersediaan GCC lengkap dan resource firmware sebelum menerapkan [overlay Adreno](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-adreno.dtso). Overlay memilih satu OPP uji 320 MHz. Kegagalan pemeriksaan dilaporkan melalui log kernel.
+
+Sesi memeriksa simpledrm, `qcom/a630_sqe.fw`, `qcom/xiaomi/topaz/a610_zap.mdt` serta node render Adreno pada `0x05900000`. [Presenter Qt](../ui/shell/TopazDisplay.h) memeriksa renderer dan ukuran EGL, mengirim frame melalui DMA-BUF lalu menunggu penyelesaian page flip. Kegagalan mengembalikan sesi ke linuxfb. Gunakan `./orca-debug frames` untuk memeriksa renderer dan penyelesaian frame pertama. Dukungan rail, interconnect, SMMU dan firmware bertanda tangan harus divalidasi di unit.
 
 SQE dan ZAP belum dibundel. Path firmware pada node ZAP merupakan kontrak masukan yang masih harus dipenuhi. Tidak ada penggantian dengan firmware perangkat OEM lain atau perubahan autentikasi SCM. Objek A6xx, RPM dan SMMU yang terkompilasi belum membuktikan akselerasi GPU atau 60 Hz.
 

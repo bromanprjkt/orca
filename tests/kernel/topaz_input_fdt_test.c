@@ -547,6 +547,38 @@ static void ufs_tests(void)
 	puts("Topaz UFS binding tests passed");
 }
 
+static void power_tests(void)
+{
+	const unsigned int reg[] = { 0x4a84000, 0x4000 }, irq[] = { 0, 328, 4 };
+	unsigned int clock[] = { 2, 94 };
+	int bus, child, gauge, charger;
+
+	prepare();
+	assert(topaz_power_bus(tree, &wiring, &gauge, &charger) < 0);
+	bus = fdt_add_subnode(tree, path("/soc/qup@4ac0000"), "i2c@4a84000");
+	assert(bus >= 0);
+	assert(!fdt_setprop_string(tree, bus, "compatible", "qcom,i2c-geni"));
+	assert(!fdt_setprop_u32(tree, bus, "#address-cells", 1));
+	assert(!fdt_setprop_u32(tree, bus, "#size-cells", 0));
+	cells(bus, "reg", reg, 2);
+	cells(bus, "interrupts", irq, 3);
+	cells(bus, "clocks", clock, 2);
+	child = fdt_add_subnode(tree, bus, "gauge@71");
+	assert(!fdt_setprop_u32(tree, child, "reg", 0x71));
+	assert(!fdt_setprop_string(tree, child, "compatible", "sm,sm5602"));
+	child = fdt_add_subnode(tree, bus, "charger@6a");
+	assert(!fdt_setprop_u32(tree, child, "reg", 0x6a));
+	assert(!fdt_setprop_string(tree, child, "compatible", "ti,bq2589x-1"));
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(topaz_power_bus(tree, &wiring, &gauge, &charger) == bus);
+	assert(!fdt_setprop_inplace_u32(tree, charger, "reg", 0x6b));
+	assert(topaz_power_bus(tree, &wiring, &gauge, &charger) < 0);
+	assert(!fdt_setprop_inplace_u32(tree, child, "reg", 0x6a));
+	clock[1] = 96;
+	cells(bus, "clocks", clock, 2);
+	assert(topaz_power_bus(tree, &wiring, &gauge, &charger) < 0);
+}
+
 int main(void)
 {
 	const char *touch = "/soc/qup@4ac0000/i2c@4a88000/focaltech@38";
@@ -639,6 +671,7 @@ int main(void)
 	assert(wiring.alternate == -1);
 	puts("Topaz input FDT binding tests passed");
 	ufs_tests();
+	power_tests();
 	usb_tests();
 	key_tests();
 	return 0;

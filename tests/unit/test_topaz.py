@@ -70,7 +70,7 @@ class TopazTest(unittest.TestCase):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
             source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts", "boot_display", "topaz_input",
-                                           "topaz_usb", "adreno_khaje", "rpm_power") else "xiaomi"
+                                           "topaz_usb", "topaz_gpu", "adreno_khaje", "rpm_power") else "xiaomi"
             self.assertIn(pins[source]["commit"], kernel.SPEC[name]["reference"])
 
     def test_fingerprint_irq_never_enables_biometric_access(self):
@@ -136,6 +136,7 @@ class TopazTest(unittest.TestCase):
         self.assertEqual(ids, {"GPLL0", "GPLL0_OUT_EVEN", "GPLL6", "GPLL6_OUT_EVEN",
                               "GCC_QUPV3_WRAP_0_M_AHB_CLK", "GCC_QUPV3_WRAP_0_S_AHB_CLK",
                               "GCC_QUPV3_WRAP0_CORE_CLK", "GCC_QUPV3_WRAP0_CORE_2X_CLK",
+                              "GCC_QUPV3_WRAP0_S1_CLK", "GCC_QUPV3_WRAP0_S1_CLK_SRC",
                               "GCC_QUPV3_WRAP0_S2_CLK", "GCC_QUPV3_WRAP0_S2_CLK_SRC",
                               "GCC_CFG_NOC_USB3_PRIM_AXI_CLK", "GCC_SYS_NOC_USB3_PRIM_AXI_CLK",
                               "GCC_USB30_PRIM_MASTER_CLK", "GCC_USB30_PRIM_MASTER_CLK_SRC",
@@ -156,7 +157,7 @@ class TopazTest(unittest.TestCase):
         self.assertIn('"xiaomi,topaz-ufs-clocks"', source)
         self.assertIn('"xiaomi,topaz-fifo-clocks"', source)
         dfs = source.split("fifo_qup_dfs[] = {", 1)[1].split("};", 1)[0]
-        self.assertEqual(re.findall(r"DEFINE_RCG_DFS\((\w+)\)", dfs), ["se2_src"])
+        self.assertEqual(re.findall(r"DEFINE_RCG_DFS\((\w+)\)", dfs), ["se1_src", "se2_src"])
 
     def test_gpu_clock_port_preserves_khaje_pll_types_and_separate_fifo_scope(self):
         source, header = (file.read_text() for file in kernel.GPU_CLOCKS)

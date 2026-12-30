@@ -206,6 +206,51 @@ static bool __init topaz_ufs_prepare(const void *fdt, const struct topaz_input_f
 	return true;
 }
 
+static void __init topaz_fifo_bus(struct device_node *bus, unsigned int hz)
+{
+	__be32 value = cpu_to_be32(hz);
+
+	topaz_input_remove(bus, "iommus");
+	topaz_input_remove(bus, "interconnects");
+	topaz_input_remove(bus, "interconnect-names");
+	topaz_input_remove(bus, "dmas");
+	topaz_input_remove(bus, "dma-names");
+	topaz_input_set(bus, "compatible", "xiaomi,topaz-geni-i2c",
+			sizeof("xiaomi,topaz-geni-i2c"));
+	topaz_input_set(bus, "clock-names", "se", sizeof("se"));
+	topaz_input_set(bus, "clock-frequency", &value, sizeof(value));
+}
+
+static void __init topaz_power_prepare(const void *fdt, const struct topaz_input_fdt *board)
+{
+	struct device_node *nodes[3] = {};
+	int offsets[3], i;
+	char path[256];
+
+	offsets[0] = topaz_power_bus(fdt, board, &offsets[1], &offsets[2]);
+	for (i = 0; i < 3; i++) {
+		if (offsets[i] < 0 || fdt_get_path(fdt, offsets[i], path, sizeof(path)) ||
+		    !(nodes[i] = of_find_node_by_path(path))) {
+			pr_warn("ORCA Topaz SE1 power binding rejected\n");
+			goto out;
+		}
+	}
+	topaz_fifo_bus(nodes[0], 100000);
+	/* Only the read-only I2C interfaces are used. Keep switch GPIOs untouched. */
+	topaz_input_remove(nodes[1], "io-channels");
+	topaz_input_remove(nodes[1], "io-channel-names");
+	topaz_input_remove(nodes[2], "pinctrl-names");
+	topaz_input_remove(nodes[2], "pinctrl-0");
+	topaz_input_remove(nodes[2], "interrupts");
+	topaz_input_remove(nodes[2], "interrupt-parent");
+	topaz_input_remove(nodes[2], "dpdm-supply");
+	topaz_input_set(nodes[2], "compatible", "xiaomi,topaz-bq2589x-monitor",
+			sizeof("xiaomi,topaz-bq2589x-monitor"));
+out:
+	for (i = 0; i < 3; i++)
+		of_node_put(nodes[i]);
+}
+
 static int __init topaz_input_init(void)
 {
 	const void *fdt = initial_boot_params;
@@ -256,16 +301,9 @@ static int __init topaz_input_init(void)
 	topaz_input_set(gcc, "xiaomi,topaz-fifo-clocks", &value, sizeof(value));
 	/* FIFO transfers do not use the downstream SMMU, GPI or ICC bindings. */
 	topaz_input_remove(qup, "iommus");
-	topaz_input_remove(bus, "iommus");
-	topaz_input_remove(bus, "interconnects");
-	topaz_input_remove(bus, "interconnect-names");
-	topaz_input_remove(bus, "dmas");
-	topaz_input_remove(bus, "dma-names");
-	topaz_input_set(bus, "compatible", "xiaomi,topaz-geni-i2c",
-			sizeof("xiaomi,topaz-geni-i2c"));
-	topaz_input_set(bus, "clock-names", "se", sizeof("se"));
-	value = cpu_to_be32(400000);
-	topaz_input_set(bus, "clock-frequency", &value, sizeof(value));
+	topaz_fifo_bus(bus, 400000);
+	if (IS_ENABLED(CONFIG_BATTERY_SM5602))
+		topaz_power_prepare(fdt, &wiring);
 	/* The ABL display stays active without a downstream panel driver. */
 	topaz_input_remove(touch, "panel");
 	/* Duplicate GPIO aliases and the other panel option look shared to gpiolib. */

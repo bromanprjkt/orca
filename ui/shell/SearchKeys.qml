@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 
-// The diskless preview has a pointer and no keyboard device.
+// Shared touch keyboard. The target field controls echo and maximum length.
 Rectangle {
     id: keys
     required property var host
@@ -10,11 +10,13 @@ Rectangle {
     signal done()
     objectName: "searchKeys"
     property bool numbers: false
+    property bool shift: false
     color: host.base
     readonly property real unit: width / 10
     function typeKey(key: string): void {
         if (key === "Selesai") { done(); return }
-        if (key === "123" || key === "ABC") { numbers = !numbers; return }
+        if (key === "123" || key === "ABC") { numbers = !numbers; shift = false; return }
+        if (key === "⇧" || key === "⇩" || key === "#+=" || key === "123+") { shift = !shift; return }
         const erase = key === "Hapus"
         if (field.selectedText.length) field.remove(field.selectionStart, field.selectionEnd)
         else if (erase && field.cursorPosition) field.remove(field.cursorPosition - 1, field.cursorPosition)
@@ -40,11 +42,20 @@ Rectangle {
     Column {
         width: parent.width
         Repeater {
-            model: [keys.numbers ? "1234567890" : "qwertyuiop", "asdfghjkl", "zxcvbnm"]
+            model: keys.numbers ? (keys.shift ? ["[]{}#%^*+=", "_\\|~<>€£¥", "&;\"'\u0060$?"]
+                                              : ["1234567890", "-/:;()$&@", ".,?!'+="])
+                                : (keys.shift ? ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"] : ["qwertyuiop", "asdfghjkl", "zxcvbnm"])
             delegate: Row {
                 id: line
                 required property string modelData
+                required property int index
                 anchors.horizontalCenter: parent.horizontalCenter
+                Key {
+                    visible: line.index === 2
+                    text: keys.numbers ? (keys.shift ? "123+" : "#+=") : (keys.shift ? "⇩" : "⇧")
+                    width: keys.unit * 1.5
+                    Accessible.name: keys.numbers ? "Ganti simbol" : "Ganti huruf besar atau kecil"
+                }
                 Repeater {
                     model: line.modelData.split("")
                     delegate: Key { required property string modelData; text: modelData }

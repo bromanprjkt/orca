@@ -40,6 +40,7 @@ Flickable {
                 center.host.about = false
                 center.host.pinPage = false
                 center.host.networkPage = false
+                center.host.zonePage = false
                 center.host.launch("Pengaturan")
             }
             else if (key === "network") center.host.showNetwork()

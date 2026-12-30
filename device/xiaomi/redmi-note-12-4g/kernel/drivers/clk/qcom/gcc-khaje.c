@@ -830,11 +830,14 @@ static struct clk_regmap *gcc_khaje_fifo_clocks[] = {
 	[GCC_QUPV3_WRAP_0_S_AHB_CLK] = &gcc_qupv3_wrap_0_s_ahb_clk.clkr,
 	[GCC_QUPV3_WRAP0_CORE_CLK] = &gcc_qupv3_wrap0_core_clk.clkr,
 	[GCC_QUPV3_WRAP0_CORE_2X_CLK] = &gcc_qupv3_wrap0_core_2x_clk.clkr,
+	[GCC_QUPV3_WRAP0_S1_CLK_SRC] = &se1_src.clkr,
+	[GCC_QUPV3_WRAP0_S1_CLK] = &se1.clkr,
 	[GCC_QUPV3_WRAP0_S2_CLK_SRC] = &se2_src.clkr,
 	[GCC_QUPV3_WRAP0_S2_CLK] = &se2.clkr,
 };
 
 static const struct clk_rcg_dfs_data fifo_qup_dfs[] = {
+	DEFINE_RCG_DFS(se1_src),
 	DEFINE_RCG_DFS(se2_src),
 };
 

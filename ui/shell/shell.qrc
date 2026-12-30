@@ -10,6 +10,8 @@
         <file>art/info.svg</file>
         <file>Preferences.qml</file>
         <file>PinPage.qml</file>
+        <file>LockScreen.qml</file>
+        <file>ZoneSettings.qml</file>
         <file>CameraPage.qml</file>
         <file>CameraCapture.qml</file>
         <file>art/camera.svg</file>

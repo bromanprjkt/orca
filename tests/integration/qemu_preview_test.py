@@ -69,7 +69,7 @@ def gesture(vm, x, y, end):
     button(False)
 
 
-VIEWS = ("boot", "home", "controls", "notifications-empty", "notifications", "settings", "about", "return")
+VIEWS = ("boot", "lock", "home", "controls", "notifications-empty", "notifications", "settings", "about", "return")
 NETWORK_VIEWS = ("network-off", "network-on", "network-disconnected")
 NETWORK_STEPS = ("off", "connecting", "connected 10.0.2.15", "off")
 DHCP_LEASE = "udhcpc: lease of 10.0.2.15 obtained from 10.0.2.2"
@@ -100,6 +100,12 @@ def matches(name, rgb):
         region = rgb[360*3*top:360*3*bottom]
         return zip(region[::3], region[1::3], region[2::3])
 
+    if name == "lock":
+        # Large clock over the wallpaper and the unlock hint on a dark bottom edge.
+        return (sum(min(pixel) > 235 for pixel in pixels(95, 245)) > 1800
+                and sum(min(pixel) > 212 for pixel in pixels(556, 605)) > 160
+                and sum(b < 108 and r < 40 for r, g, b in pixels(560, 632)) > 15000
+                and not matches("home", rgb))
     if name in ("home", "return"):
         # The default dock has Files on the left and Camera on the right.
         def dock(left, right):
@@ -189,10 +195,12 @@ def test(bundle, output, gtk, network):
         try:
             request(vm, "qmp_capabilities")
             capture(vm, output, "boot", started + 900)
+            capture(vm, output, "lock", time.monotonic() + 90)
+            gesture(vm, 180, 582, 410)
             capture(vm, output, "home", time.monotonic() + 90)
             actions = ((325, 29, 29), (57, 24, 168), (180, 451, 451), (132, 210, 210),
                        (135, 191, 191), (180, 625, 470))
-            for view, path in zip(VIEWS[2:], actions, strict=True):
+            for view, path in zip(VIEWS[3:], actions, strict=True):
                 gesture(vm, *path)
                 capture(vm, output, view, time.monotonic() + 90)
             if network:

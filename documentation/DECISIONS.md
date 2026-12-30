@@ -18,7 +18,7 @@ Rakit [Alpine ARM64](ALPINE_PACKAGES.md) dari paket terkunci dengan musl, BusyBo
 
 Gunakan Qt Quick sebagai klien. [Uji grafis](SHELL.md) mencakup linuxfb di QEMU dan Wayland dengan Weston. Tunda pemilihan [compositor produksi](ARCHITECTURE.md#pemilihan-compositor) hingga akses DRM/KMS, input, lisensi, daya dan resume dapat dinilai pada perangkat.
 
-Profil grafis Topaz mempertahankan handoff framebuffer ABL pada 1080 × 2400 dengan rasterisasi Qt melalui CPU. Unit uji memakai panel IPS pengganti. Port GPU memakai jalur DRM MSM dan Mesa Freedreno sebagai kandidat yang sudah tercantum dalam arsitektur. Dukungan keluarga Adreno 610 belum menetapkan kecocokan PLL, speedbin atau rail Khaje. Port GPUCC dikompilasi terpisah sebelum integrasi runtime. Pemilihan compositor produksi dan konfigurasi panel tetap terbuka.
+Profil grafis Topaz mempertahankan framebuffer ABL 1080 × 2400 pada panel IPS pengganti. Jalur eksperimental memakai DRM MSM dan Mesa Freedreno untuk rendering, serta simpledrm untuk presentasi. Rasterisasi CPU tetap tersedia jika pemeriksaan perangkat, firmware, EGL atau presentasi gagal. Pemilihan compositor produksi dan konfigurasi panel tetap terbuka.
 
 ## D5. Aplikasi Android
 

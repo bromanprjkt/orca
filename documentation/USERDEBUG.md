@@ -10,7 +10,23 @@ Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` den
 2. [Adaptor perangkat](TOPAZ.md#penyimpanan-ufs-dan-regulator) memeriksa sambungan UFS sebelum menyesuaikan binding DTB firmware. Kernel mencari `root=PARTLABEL=userdata` dengan `rootwait=30` lalu memasang ext4 dalam mode baca saja. Jika partisi tidak ditemukan atau sistem berkas rusak, proses boot dapat berhenti sebelum PID 1 berjalan.
 3. [Program init](../system/userdebug/init.sh) memeriksa arsitektur, rilis kernel dan profil. Entri root dalam `/proc/self/mountinfo` menentukan nomor perangkat blok. Nomor itu harus menunjuk ke partisi `userdata` pada pengendali UFS `0x04804000` di sysfs. Setelah cocok, init memasang ulang root dengan `rw,nosuid,nodev` dan menjalankan BusyBox init. Jika pemeriksaan gagal, init mencetak tahap terakhir dan berhenti tanpa membuka shell.
 4. [OpenRC](../system/init/inittab) menjalankan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userdebug/topaz-session.sh) memeriksa Khaje ID 518, ID board Topaz dan sambungan ST21. [Diagnostik USB ORCA](TESTING.md#log-usb-topaz) tersedia setelah layanan dimulai dan pengendali USB terikat. Kegagalan sebelum mount memerlukan log konsol awal.
-5. Profil grafis menjalankan Qt Quick dengan akun `nobody`. Direktori `/home/orca` menyimpan berkas dan konfigurasi. Direktori `/run/orca` menampung log serta data sementara. [Kunci layar](SECURITY.md#kunci-layar) belum menyediakan enkripsi disk.
+5. Profil grafis menjalankan Qt Quick dengan akun khusus `orca` (UID 1000, login dinonaktifkan). Direktori `/home/orca` menyimpan berkas dan konfigurasi. Direktori `/run/orca` menampung log serta data sementara. [Layar kunci](SECURITY.md#kunci-layar) tampil sebelum Beranda. Penyimpanan belum terenkripsi.
+
+## Layanan profil grafis
+
+[Manifes paket](../build/rootfs/topaz-mobile.json) mengunci 81 paket tambahan untuk target ARM64. [Perakit](../scripts/build/topaz_mobile.py) memeriksa hash, tanda tangan APK, dependensi dan pemuatan biner layanan. Untuk perakitan luring, `ORCA_MOBILE_INPUTS` menunjuk direktori berisi paket tambahan dan alat serta kunci dari [manifes dasar](../build/rootfs/alpine.json). Profil konsol tetap memakai sistem dasar.
+
+| Fungsi | Jalur dan batas |
+|---|---|
+| Grafis | [DRM MSM dan Mesa](TOPAZ.md#port-adreno-610v2-dan-rpm) menyediakan jalur EGLFS untuk Adreno. Tanpa firmware dan node render yang sesuai, sesi memakai linuxfb melalui DRM atau fbdev. |
+| Wi-Fi | NetworkManager mengelola antarmuka melalui `wpa_supplicant -u`. Profil terbuka, WPA2 Personal dan SAE bersifat sementara. Kredensial tidak ditulis dalam argumen proses. |
+| SIM dan data | ModemManager melaporkan status SIM dan kualitas sinyal. NetworkManager menerima APN otomatis atau manual untuk jaringan asal. Perintah ini tidak membuka SIM terkunci atau mengaktifkan roaming. |
+| Bluetooth | BlueZ menangani pencarian, pemasangan dengan konfirmasi, sambung dan putus. Tidak ada agen pairing global. Perangkat yang meminta PIN Bluetooth lama belum didukung. |
+| Daya | SM5602 dan BQ2589x memasok data melalui `power_supply`. Pemantauan ini tidak mengatur arus, tegangan atau suhu. |
+| Sidik jari | `fprintd` dan `libfprint` memerlukan sensor yang kompatibel. Identitas sensor dan dukungan pengandar untuk unit Topaz belum terverifikasi. |
+| Waktu | Qt membaca basis zona waktu `tzdata` dan menyimpan pilihan tampilan per profil. Zona sistem awal adalah UTC. Pemilihan zona tidak mengubah RTC. |
+
+OpenRC menjalankan eudev, D-Bus, polkit dan layanan perangkat. [Aturan polkit](../system/userdebug/10-orca.rules) memberi akun grafis izin terbatas untuk radio, profil jaringan sendiri dan sidik jari. Identitas mesin dibuat saat boot. Ketersediaan kontrol bergantung pada perangkat dan jawaban layanan.
 
 ## Perakitan rootfs
 
@@ -32,7 +48,7 @@ python3 -B scripts/build/topaz_qt.py out/rootfs out/graphical/userdebug out/grap
 
 ## Build di GitHub Actions
 
-Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada `main` dengan `target=topaz` dan `image=true`. Pilih `qt=true` untuk Beranda atau `qt=false` untuk konsol. Push dengan perubahan sumber yang sesuai dapat meminta satu build melalui penanda `[build-topaz-console]` atau `[build-topaz-qt]`. Tanpa penanda, push biasa hanya memerlukan validasi ringan.
+Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada `main` dengan `target=topaz` dan `image=true`. Pilih `qt=true` untuk sesi grafis atau `qt=false` untuk konsol. Push dengan perubahan sumber yang sesuai dapat meminta satu build melalui penanda `[build-topaz-console]` atau `[build-topaz-qt]`. Tanpa penanda, push biasa hanya memerlukan validasi ringan.
 
 | Job | Hasil |
 |---|---|

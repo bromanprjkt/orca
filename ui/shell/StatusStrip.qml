@@ -5,19 +5,17 @@ import QtQuick.Controls.Basic
 Item {
     id: strip
     required property var host
-    readonly property bool desktop: !host.page && !host.panel && !host.cover
-    readonly property color ink: host.page && !host.panel && !host.cover ? host.ink : "white"
+    property bool secure: false
+    readonly property color ink: !secure && host.page && !host.panel && !host.cover ? host.ink : "white"
     height: 48
-    objectName: "statusStrip"
+    objectName: secure ? "lockedStatus" : "statusStrip"
     component Target: Button {
         id: button
         required property string panel
         height: 48
-        width: 48
+        width: Math.floor(strip.width * 0.42)
+        visible: !strip.secure
         padding: 0
-        icon.color: strip.ink
-        icon.width: 23
-        icon.height: 23
         background: Rectangle {
             color: "transparent"
             radius: 14
@@ -31,44 +29,28 @@ Item {
         x: strip.width < 340 ? 10 : 17
         height: strip.height
         spacing: 6
-        Image {
-            visible: strip.desktop && strip.width >= 340
-            anchors.verticalCenter: parent.verticalCenter
-            width: 26; height: 21
-            source: "art/fin.svg"
-        }
         Label {
+            objectName: "statusTime"
             anchors.verticalCenter: parent.verticalCenter
-            text: strip.desktop ? "ORCA" : strip.host.clock
+            text: strip.secure ? "ORCA" : strip.host.clock
             color: strip.ink
-            font.pixelSize: strip.desktop ? 13 : 15
-            font.letterSpacing: strip.desktop ? 1.7 : 0
+            font.pixelSize: strip.secure ? 12 : 15
+            font.letterSpacing: strip.secure ? 1.7 : 0
             font.weight: Font.Bold
+        }
+        Rectangle {
+            objectName: "noticeCount"
+            visible: !strip.secure && strip.host.unread > 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: 5; height: 5; radius: 3
+            color: strip.ink
         }
     }
     Target {
-        id: bell
         objectName: "openNotifications"
         panel: "notifications"
-        anchors.left: leading.right
-        icon.source: strip.host.quiet ? "art/focus.svg" : "art/bell.svg"
+        anchors.left: parent.left
         Accessible.name: "Notifikasi, " + strip.host.unread + " belum dibaca" + (strip.host.quiet ? ", Jangan Ganggu aktif" : "")
-        Rectangle {
-            visible: strip.host.unread > 0
-            x: 26; y: 5
-            width: Math.max(17, count.implicitWidth + 7)
-            height: 17; radius: 9
-            color: "#78f2dc"
-            Label {
-                id: count
-                objectName: "noticeCount"
-                anchors.centerIn: parent
-                text: String(strip.host.unread)
-                font.pixelSize: 11
-                font.bold: true
-                color: "#062536"
-            }
-        }
     }
     Row {
         anchors.right: level.visible ? level.left : cell.left
@@ -137,8 +119,8 @@ Item {
         id: cell
         objectName: "batteryIcon"
         width: 23; height: 13; radius: 4
-        anchors.right: controls.left
-        anchors.rightMargin: 4
+        anchors.right: parent.right
+        anchors.rightMargin: strip.width < 340 ? 14 : 20
         anchors.verticalCenter: parent.verticalCenter
         color: "transparent"; border.color: strip.ink
         Rectangle { x: 24; y: 4; width: 2; height: 5; radius: 1; color: strip.ink }
@@ -156,12 +138,9 @@ Item {
         }
     }
     Target {
-        id: controls
         objectName: "openControls"
         panel: "controls"
         anchors.right: parent.right
-        anchors.rightMargin: 6
-        icon.source: "art/sliders.svg"
         Accessible.name: "Pusat Kontrol"
     }
 }

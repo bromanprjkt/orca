@@ -28,7 +28,7 @@ BOARDS = {"topaz": SPEC["board_probe"], "tapas": SPEC["tapas_board_probe"]}
 PROFILES = ("virt", *BOARDS)
 DEVICE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel"
 TREE = DEVICE.parent / "device-tree"
-GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_battery.c")]
+GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_battery.c", "topaz_bq2589x.c")]
 CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
 GPU_CLOCKS = [DEVICE / "drivers/clk/qcom/gpucc-khaje.c",
               DEVICE / "include/dt-bindings/clock/qcom,gpucc-khaje.h"]
@@ -41,6 +41,8 @@ BOOTFB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-bootfb.c",
 TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name
                for name in ("topaz-input.c", "topaz-input-fdt.h", "topaz-keys-fdt.h", "topaz-ufs-fdt.h", "topaz-fdt-log.h")]
 TOPAZ_USB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-usb.c", "topaz-usb-fdt.h")]
+TOPAZ_GPU = [DEVICE / "drivers/firmware/qcom" / name
+             for name in ("topaz-gpu.c", "topaz-gpu-fdt.h", "topaz-adreno.dtso")]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
          "gpu_clocks": (GPU_CLOCKS, "gpucc-khaje.patch"),
          "adreno_khaje": ((), "adreno-khaje.patch"),
@@ -50,6 +52,7 @@ PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaj
          "boot_display": (BOOTFB, "topaz-bootfb.patch"),
          "topaz_input": (TOPAZ_INPUT, "topaz-input.patch"),
          "topaz_usb": (TOPAZ_USB, "topaz-usb.patch"),
+         "topaz_gpu": (TOPAZ_GPU, "topaz-gpu.patch"),
          "usb_phy": (USB_PHY, "usb-phy-khaje.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
@@ -202,11 +205,11 @@ def check_object(path, env):
         check_elf(header, (1,))
     symbols = subprocess.check_output(["llvm-nm", "--defined-only", path], env=env, timeout=60)
     require(symbols.strip(), f"empty object {path}")
-    if path.name == "sm5602_battery.o":
+    if path.name in ("sm5602_battery.o", "topaz_bq2589x.o"):
         refs = subprocess.check_output(["llvm-nm", "--undefined-only", path], env=env, timeout=60)
         bus = {line.split()[-1] for line in refs.splitlines() if b"i2c_" in line}
-        require(bus == {b"i2c_del_driver", b"i2c_register_driver", b"i2c_smbus_read_word_data"},
-                "unexpected SM5602 bus operations")
+        read = b"i2c_smbus_read_word_data" if path.name == "sm5602_battery.o" else b"i2c_smbus_read_byte_data"
+        require(bus == {b"i2c_del_driver", b"i2c_register_driver", read}, f"unexpected bus operations for {path.name}")
     return digest(path)
 
 

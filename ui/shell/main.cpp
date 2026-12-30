@@ -7,6 +7,7 @@
 #include "SystemInfo.h"
 #include "Inventory.h"
 #include "ScreenLock.h"
+#include "ZoneClock.h"
 #include "Memory.h"
 #include "PackageOps.h"
 #include "Terminal.h"
@@ -18,9 +19,24 @@
 #include <QStandardPaths>
 #include <QLibrary>
 #include <csignal>
+#ifdef ORCA_TOPAZ_GPU
+#include "TopazDisplay.h"
+#endif
 
 int main(int argc, char **argv)
 {
+#ifdef ORCA_TOPAZ_GPU
+    TopazDisplay display;
+    const bool adreno = qgetenv("ORCA_DISPLAY_BACKEND") == "adreno-simpledrm";
+    if (adreno) {
+        // Bound initialization even if the EGL platform plugin never returns.
+        alarm(20);
+        QSurfaceFormat format;
+        format.setRenderableType(QSurfaceFormat::OpenGLES);
+        format.setVersion(3, 0);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
+#endif
     QGuiApplication app(argc, argv);
     app.setOrganizationName("ORCA");
     app.setApplicationName("ORCA Shell");
@@ -61,9 +77,13 @@ int main(int argc, char **argv)
     PackageOps packages(60000, apk, root);
     Terminal terminal;
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    ScreenLock screenLock(config.isEmpty() ? QString{} : config + "/security");
+    ScreenLock screenLock(config.isEmpty() ? QString{} : config + "/security", 180000, QFile::exists("/etc/orca-topaz"));
+    // Install the lock before any QML window can show a first frame.
+    screenLock.lock();
+    ZoneClock zones;
     app.installEventFilter(&screenLock);
-    DeviceKeys deviceKeys(QGuiApplication::platformName() == "linuxfb", qEnvironmentVariable("ORCA_KEY_DEVICES"));
+    const auto platform = QGuiApplication::platformName();
+    DeviceKeys deviceKeys(platform == "linuxfb" || platform == "eglfs", qEnvironmentVariable("ORCA_KEY_DEVICES"));
     QObject::connect(&deviceKeys, &DeviceKeys::powerPressed, &screenLock, &ScreenLock::toggleScreen);
     app.installEventFilter(&deviceKeys);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &screenLock,
@@ -72,6 +92,7 @@ int main(int argc, char **argv)
     });
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
+                                 {"zones", QVariant::fromValue(&zones)},
                                  {"booting", parser.isSet("boot")},
                                  {"inventory", QVariant::fromValue(&inventory)},
                                  {"battery", QVariant::fromValue(&battery)},
@@ -86,6 +107,9 @@ int main(int argc, char **argv)
     if (engine.rootObjects().isEmpty())
         return 1;
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+#ifdef ORCA_TOPAZ_GPU
+        if (adreno) display.attach(window);
+#endif
         window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
         const auto refresh = window->screen() ? window->screen()->refreshRate() : 0.0;
         QObject::connect(window, &QQuickWindow::sceneGraphInitialized, window, [window, refresh] {

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* ABL retains ownership of the panel. Only adapt the verified GPU resources. */
+#include <linux/init.h>
+#include <linux/libfdt.h>
+#include <linux/of.h>
+#include <linux/of_fdt.h>
+#include <linux/string.h>
+
+#include "topaz-gpu-fdt.h"
+
+extern const u8 __dtbo_topaz_adreno_begin[], __dtbo_topaz_adreno_end[];
+
+static int __init topaz_gpu_init(void)
+{
+	struct topaz_input_fdt board = {};
+	const void *fdt = initial_boot_params;
+	struct device_node *gcc;
+	const char *reason;
+	int id = 0, ret;
+
+	if (!topaz_input_fdt_check(fdt, &board))
+		return 0;
+	/* The reduced FIFO-only GCC has no GPU clock parents. */
+	gcc = of_find_node_by_phandle(board.gcc);
+	if (!of_property_read_bool(gcc, "xiaomi,topaz-ufs-clocks"))
+		reason = "full GCC unavailable";
+	else
+		reason = topaz_gpu_check(fdt, &board);
+	of_node_put(gcc);
+	if (reason) {
+		pr_warn("ORCA Topaz GPU binding rejected (%s)\n", reason);
+		return 0;
+	}
+	ret = of_overlay_fdt_apply(__dtbo_topaz_adreno_begin,
+				   __dtbo_topaz_adreno_end - __dtbo_topaz_adreno_begin,
+				   &id, NULL);
+	if (ret) {
+		if (id)
+			of_overlay_remove(&id);
+		pr_err("ORCA Topaz GPU overlay failed (%d)\n", ret);
+	} else {
+		pr_info("ORCA Topaz GPU DT ready, Adreno 610.1, OPP 320 MHz\n");
+	}
+	return ret;
+}
+/* After the input and storage changeset, before platform device discovery. */
+postcore_initcall_sync(topaz_gpu_init);

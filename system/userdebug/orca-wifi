@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+# NetworkManager owns interface selection and credentials through D-Bus.
+command=/sbin/wpa_supplicant
+command_args=-u
+supervisor=supervise-daemon
+depend() {
+    need dbus
+    after udev-trigger
+    before networkmanager
+}

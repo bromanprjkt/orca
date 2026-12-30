@@ -28,6 +28,12 @@ Perakitan [rootfs ext4 Topaz](USERDEBUG.md) memakai `mke2fs`, `debugfs` dan `e2f
 
 Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.
 
+## Layanan perangkat Topaz
+
+[Manifes paket grafis](../build/rootfs/topaz-mobile.json) mencatat versi, repositori, commit aports, SHA-256 dan lisensi tiap paket Alpine ARM64 tambahan. Alamat mirror serta kunci verifikasi mengikuti [manifes dasar](../build/rootfs/alpine.json). Tinjau kewajiban tiap paket sebelum redistribusi. Image tidak menyertakan firmware radio, SQE, ZAP, templat biometrik atau data kalibrasi perangkat.
+
+[Monitor BQ2589x](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/topaz_bq2589x.c) memakai GPL-2.0-only. Definisi bidang register mengacu pada `drivers/power/supply/bq25890_charger.c` dalam [revisi Linux yang dikunci](../build/kernel/linux.json).
+
 ## Port GPU dan PHY Khaje
 
 Patch katalog A6xx mempertahankan lisensi GPL-2.0-only Linux. ID chip dan speedbin memakai referensi GPU SM6225 dari repositori devicetree dan modul yang dikunci pada manifes kernel. Port RPM menggunakan resource PM6125 yang dicatat dalam sumber tersebut. Header indeks power domain tersedia dengan pilihan GPL-2.0-only atau BSD-2-Clause.

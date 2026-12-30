@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Fingerprint.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
@@ -29,11 +31,25 @@ class ScreenLock final : public QObject
     Q_PROPERTY(bool screenOff READ screenOff NOTIFY changed)
     Q_PROPERTY(int remaining READ remaining NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(bool sensor READ sensor NOTIFY changed)
+    Q_PROPERTY(bool enrolled READ enrolled NOTIFY changed)
+    Q_PROPERTY(bool sensorBusy READ sensorBusy NOTIFY changed)
+    Q_PROPERTY(bool biometricUnlock READ biometricUnlock NOTIFY changed)
+    Q_PROPERTY(bool canManage READ canManage NOTIFY changed)
+    Q_PROPERTY(QString biometricMessage READ biometricMessage NOTIFY changed)
 
 public:
-    explicit ScreenLock(QString directory, int idleMs = 180000)
-        : path(QDir(directory).filePath("pin"))
+    explicit ScreenLock(QString directory, int idleMs = 180000, bool mobile = false)
+        : path(QDir(directory).filePath("pin")), mobile(mobile), fingerprint([this] {
+            if (!biometricUnlock()) return;
+            hidden = false;
+            idle.start();
+            emit changed();
+        })
     {
+        connect(&fingerprint, &Fingerprint::changed, this, &ScreenLock::changed);
+        recentPin.setSingleShot(true);
+        connect(&recentPin, &QTimer::timeout, this, &ScreenLock::changed);
         worker.setMaxThreadCount(1);
         worker.setExpiryTimeout(2500);
         idle.setInterval(idleMs);
@@ -97,12 +113,27 @@ public:
     bool ready() const { return healthy; }
     bool busy() const { return working; }
     bool screenOff() const { return blanked; }
+    bool sensor() const { return fingerprint.available(); }
+    bool enrolled() const { return fingerprint.enrolled(); }
+    bool sensorBusy() const { return fingerprint.busy(); }
+    bool canManage() const { return healthy && !hidden && configured() && !working && recentPin.isActive(); }
+    bool biometricUnlock() const
+    {
+        return mobile && healthy && hidden && configured() && enrolled() && !blanked && !working
+               && pinSinceStart && attempts == 0 && !fingerprint.blocked();
+    }
+    QString biometricMessage() const { return fingerprint.message(); }
+    Q_INVOKABLE void checkSensor() { if (mobile && !hidden && healthy) fingerprint.inspect(); }
+    Q_INVOKABLE void registerFinger() { if (canManage()) fingerprint.enroll(); }
+    Q_INVOKABLE void removeFingers() { if (canManage()) fingerprint.remove(); }
+    Q_INVOKABLE void scanFinger() { if (biometricUnlock()) fingerprint.verify(); }
+    Q_INVOKABLE void cancelFinger() { fingerprint.cancel(); }
     QString message() const { return detail; }
     int remaining() const { return wait.isValid() ? qMax(0, (delayMs - int(qMin(wait.elapsed(), qint64(delayMs))) + 999) / 1000) : 0; }
 
     Q_INVOKABLE void setup(const QString &pin, const QString &confirmation)
     {
-        if (!healthy || configured() || working) return;
+        if (!healthy || hidden || blanked || configured() || working) return;
         if (!validPin(pin) || pin != confirmation) {
             detail = tr("Gunakan 6–12 digit dan ulangi PIN yang sama.");
             emit changed();
@@ -113,7 +144,8 @@ public:
 
     Q_INVOKABLE void unlock(const QString &pin)
     {
-        if (!healthy || !hidden || !configured() || working || remaining() || !validPin(pin)) return;
+        if (!healthy || blanked || !hidden || !configured() || working || remaining() || !validPin(pin)) return;
+        fingerprint.cancel();
         attempts = qMin(attempts + 1, maxAttempts);
         const int seconds = delay(attempts);
         // Record the attempt before checking the PIN so process restarts do not clear it.
@@ -128,6 +160,8 @@ public:
 
     Q_INVOKABLE void lock()
     {
+        fingerprint.cancel();
+        recentPin.stop();
         if (working) stayLocked = true;
         if (hidden) return;
         idle.stop();
@@ -269,7 +303,13 @@ private:
                     wait.invalidate();
                     countdown.stop();
                     hidden = stayLocked;
-                    if (!hidden) idle.start();
+                    if (!hidden) {
+                        idle.start();
+                        pinSinceStart = true;
+                        recentPin.start(60000);
+                        fingerprint.pinAccepted();
+                        checkSensor();
+                    }
                     if (creating) detail = tr("PIN sudah aktif.");
                 } else {
                     detail = tr("PIN salah.");
@@ -284,6 +324,10 @@ signals:
 
 private:
     const QString path;
+    const bool mobile;
+    bool pinSinceStart = false;
+    Fingerprint fingerprint;
+    QTimer recentPin;
     std::unique_ptr<QLockFile> owner;
     QByteArray salt, digest;
     QString detail;

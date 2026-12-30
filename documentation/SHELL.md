@@ -19,9 +19,13 @@ Ketuk kartu untuk kembali ke halaman. Usap kartu ke atas untuk menghapusnya dari
 
 ## Status dan pengaturan
 
-[Bilah status](../ui/shell/StatusStrip.qml) menampilkan waktu, notifikasi, jaringan seluler, Wi-Fi dan baterai. Ikon jaringan yang dicoret menunjukkan tidak ada koneksi terkonfirmasi. Tanda tanya berarti kapasitas baterai tidak tersedia. [Pembaca baterai](../ui/shell/Battery.h) memeriksa `/sys/class/power_supply` setiap 60 detik saat jendela terlihat. Hanya satu baterai sistem dengan nilai valid 0 sampai 100 yang dapat ditampilkan. Status mengisi memerlukan `Charging`.
+[Layar kunci](../ui/shell/LockScreen.qml) muncul sesudah log boot dan sebelum Beranda. Usap ke atas atau ketuk petunjuk di bagian bawah. Jika PIN sudah aktif, layar menampilkan papan angka. [Bilah status](../ui/shell/StatusStrip.qml) menampilkan jam, jaringan seluler, Wi-Fi dan baterai. Titik kecil menandai notifikasi baru saat layar terbuka. Ketuk atau tarik sudut kiri atas untuk Notifikasi dan kanan atas untuk Pusat Kontrol.
 
-Shell menyimpan 20 notifikasi terbaru di memori. Notifikasi baterai muncul pada 20% atau kurang di luar pengisian. Peringatan aktif kembali setelah pengisian dimulai atau daya melewati 25%. Usap ke kiri untuk menghapus satu notifikasi. **Jangan Ganggu** menyembunyikan banner dan mempertahankan daftar.
+**Setelan → Zona waktu** menyediakan pencarian kota dan ID IANA, pilihan zona sistem serta offset tetap seperti `UTC+05:45` atau `GMT-0330`. Zona bernama mengikuti perubahan waktu musiman. Offset tetap tidak berubah. Format 12 atau 24 jam berlaku di layar kunci, Beranda dan riwayat notifikasi.
+
+[Telemetri baterai](../ui/shell/Battery.h) membaca `power_supply` di luar thread tampilan setiap sepuluh detik. Tanda tanya berarti kapasitas tidak tersedia atau sumbernya ambigu. Indikator pengisian memerlukan status `Charging`. Ketuk **Baterai dan pengisian** untuk tegangan dan jumlah siklus bila tersedia.
+
+Shell menyimpan 20 notifikasi terbaru di memori. Notifikasi baterai muncul pada 20% atau kurang di luar pengisian. Peringatan aktif kembali setelah daya melewati 25%. Usap ke kiri untuk menghapus satu notifikasi. **Jangan Ganggu** menyembunyikan banner dan mempertahankan daftar.
 
 Pusat Kontrol memuat Jaringan, Jangan Ganggu dan pintasan Pengaturan. Tombol untuk mengunci muncul setelah [PIN layar](SECURITY.md#kunci-layar) diaktifkan. [Setelan](../ui/shell/Preferences.qml) menyediakan pencarian, pengaturan keamanan, tema, format jam, ukuran teks, pengurangan gerakan dan transparansi serta panduan gestur.
 
@@ -29,7 +33,9 @@ Pusat Kontrol memuat Jaringan, Jangan Ganggu dan pintasan Pengaturan. Tombol unt
 
 [Halaman Jaringan](../ui/shell/NetworkSettings.qml) dapat dibuka dari Pusat Kontrol atau Setelan. Pada [QEMU dengan Ethernet virtual](QEMU.md#ethernet-virtual), tombol **Sambungkan** dan **Putuskan** mengontrol antarmuka virtio. Alamat IPv4 hanya ditampilkan setelah guest menerima dan memasang lease DHCP.
 
-[Pembaca konektivitas](../ui/shell/Connectivity.h) mendeteksi antarmuka Wi-Fi, HCI Bluetooth dan status blokir `rfkill` dari sysfs. Status seluler berasal dari `mmcli` jika ModemManager tersedia. Indikator memerlukan modem terdaftar dan sampel kualitas sinyal terbaru yang valid. Pembacaan berkala berhenti saat shell terkunci. Pemindaian SSID, autentikasi Wi-Fi, pairing Bluetooth dan koneksi internet belum tersedia.
+[Pembaca konektivitas](../ui/shell/Connectivity.h) memeriksa antarmuka Wi-Fi, HCI Bluetooth dan blokir `rfkill`. Ikon seluler membutuhkan status modem terdaftar serta sampel kualitas sinyal yang valid dan baru. Halaman Jaringan membedakan SIM belum terbaca, terkunci, bermasalah, mencari jaringan atau terdaftar.
+
+Pada [Topaz grafis](USERDEBUG.md#layanan-profil-grafis), [klien D-Bus](../ui/shell/MobileRadio.h) menampilkan kontrol setelah layanan menemukan adaptor. Pilih jaringan untuk menyambung atau memutus Wi-Fi. Untuk data seluler, tunggu registrasi SIM lalu biarkan APN kosong untuk konfigurasi otomatis atau isi APN operator. Pencarian Bluetooth berlangsung hingga 18 detik. Cocokkan kode pada kedua perangkat sebelum menerima pemasangan. Keluar dari halaman atau mengunci layar membatalkan konfirmasi yang masih terbuka.
 
 ### Tentang ponsel
 

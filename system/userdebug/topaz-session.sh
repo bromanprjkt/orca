@@ -60,7 +60,7 @@ find_keys() {
         device=/dev/input/$(basename "$event")
         [ -c "$device" ] || continue
         chmod 600 "$device"
-        chown nobody "$device"
+        chown orca "$device"
         ORCA_KEY_DEVICES=${ORCA_KEY_DEVICES:+$ORCA_KEY_DEVICES:}$device
     done
     export ORCA_KEY_DEVICES
@@ -120,7 +120,7 @@ driver_status() {
 }
 if [ -n "$touch" ]; then
     chmod 600 "$touch"
-    chown nobody "$touch"
+    chown orca "$touch"
     export QT_QPA_EVDEV_TOUCHSCREEN_PARAMETERS="$touch"
     log "Touch $touch"
 else
@@ -144,13 +144,13 @@ stage='Qt Quick'
 /bin/sh /sbin/orca-usb-log --status
 /bin/sh /sbin/orca-usb-log &
 chmod 600 /dev/tty1 /dev/fb0
-chown nobody /dev/tty1 /dev/fb0
+chown orca /dev/tty1 /dev/fb0
 # Only the runtime directory and diagnostics are ephemeral. Never open logs
 # as root below the persistent home owned by the shell account.
 mkdir -m 700 /run/orca/session
-chown nobody:nobody /run/orca/session
+chown orca:orca /run/orca/session
 export HOME=/home/orca XDG_RUNTIME_DIR=/run/orca/session
-[ "$(stat -c '%u:%g:%a' "$HOME")" = 65534:65534:700 ] && [ ! -L "$HOME" ] || exit 1
+[ "$(stat -c '%u:%g:%a' "$HOME")" = 1000:1000:700 ] && [ ! -L "$HOME" ] || exit 1
 export LANG=C.UTF-8
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$XDG_RUNTIME_DIR"
 export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0:tty=/dev/tty1 QT_QPA_FB_NO_LIBINPUT=1 QT_QPA_FB_HIDECURSOR=1
@@ -165,24 +165,75 @@ for card in /sys/class/drm/card[0-9]; do
     device=/dev/dri/$(basename "$card")
     [ -c "$device" ] || continue
     chmod 600 "$device"
-    chown nobody "$device"
+    chown orca "$device"
     printf '{"device":"%s"}\n' "$device" >/run/orca/kms.json
     chmod 644 /run/orca/kms.json
     export QT_QPA_EGLFS_KMS_CONFIG=/run/orca/kms.json QT_QPA_FB_DRM=1
     export ORCA_DISPLAY_BACKEND=drm-dumb
+    kms_card=$device
     break
 done
 export QT_PLUGIN_PATH=/opt/orca/lib/qt6/plugins QML_IMPORT_PATH=/opt/orca/lib/qt6/qml
 export QT_QUICK_CONTROLS_STYLE=Basic FONTCONFIG_FILE=/opt/orca/fonts.conf ICU_DATA=/opt/orca/icu
-log "Qt Quick | linuxfb | $ORCA_DISPLAY_BACKEND"
 # Preserve the full boot log while keeping console text off the active UI.
 restore_console=1
 dmesg -n 1
 run_shell() {
-    start-stop-daemon --start --user nobody --no-new-privs --exec /opt/orca/lib/ld-musl-aarch64.so.1 -- \
+    start-stop-daemon --start --user orca --no-new-privs --exec /opt/orca/lib/ld-musl-aarch64.so.1 -- \
     --library-path /opt/orca/lib /opt/orca/bin/orca-shell --boot --performance-cores --files "$HOME/Berkas" \
     >"/run/orca/shell.log" 2>&1
 }
+find_adreno() {
+    [ "$ORCA_DISPLAY_BACKEND" = drm-dumb ] || { log 'GPU unavailable: simpledrm missing'; return 1; }
+    for firmware in /lib/firmware/qcom/a630_sqe.fw /lib/firmware/qcom/xiaomi/topaz/a610_zap.mdt; do
+        [ -s "$firmware" ] || { log "GPU unavailable: missing $(basename "$firmware")"; return 1; }
+    done
+    for node in /sys/class/drm/renderD[0-9][0-9][0-9]; do
+        [ -L "$node/device/driver" ] || continue
+        [ "$(basename "$(readlink -f "$node/device/driver")")" = adreno ] || continue
+        case $(basename "$(readlink -f "$node/device")") in
+            5900000.*) ;;
+            *) continue ;;
+        esac
+        render=/dev/dri/$(basename "$node")
+        [ -c "$render" ] || continue
+        return 0
+    done
+    log 'GPU unavailable: no Adreno render node at 5900000'
+    return 1
+}
+# Keep the entire graphics environment local so linuxfb can restart unchanged.
+run_adreno() (
+    # A render node is not a display controller. Qt renders headless on MSM.
+    # The shell presents via DMA-BUF on the separate simpledrm card.
+    unset QT_QUICK_BACKEND QT_QPA_FB_DRM
+    export ORCA_KMS_CARD="$kms_card"
+    export QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+    export QT_QPA_EGLFS_HIDECURSOR=1 QT_QPA_EGLFS_NO_LIBINPUT=1
+    export QT_QPA_EGLFS_KMS_CONFIG=/run/orca/adreno.json
+    export QSG_RHI_BACKEND=opengl QSG_RENDER_LOOP=threaded
+    export GBM_BACKENDS_PATH=/opt/orca/lib/gbm LIBGL_DRIVERS_PATH=/opt/orca/lib/dri
+    export GBM_BACKEND=dri
+    ORCA_DISPLAY_BACKEND=adreno-simpledrm run_shell
+)
+if find_adreno; then
+    printf '{"device":"%s","headless":"1080x2400","hwcursor":false}\n' "$render" >/run/orca/adreno.json
+    chmod 644 /run/orca/adreno.json
+    chmod 600 "$render"
+    chown orca "$render"
+    log "GPU candidate | eglfs | $render | $kms_card"
+    if run_adreno; then
+        chown root "$render"
+        dmesg -n 7
+        trap - EXIT
+        log 'Qt session ended'
+        exit 0
+    fi
+    chown root "$render" || :
+    cp /run/orca/shell.log /run/orca/gpu-startup.log
+    log 'GPU session failed, falling back to linuxfb'
+fi
+log "Qt Quick | linuxfb | $ORCA_DISPLAY_BACKEND"
 if ! run_shell; then
     if [ "$ORCA_DISPLAY_BACKEND" = drm-dumb ]; then
         cp "/run/orca/shell.log" /run/orca/drm-startup.log

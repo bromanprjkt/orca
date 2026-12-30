@@ -1,0 +1,13 @@
+// Scope permissions to the graphical session. No settings.modify.system,
+// SIM PIN, messages, location, or access to another user's fingerprints.
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "orca") return;
+    if (["org.freedesktop.NetworkManager.enable-disable-wifi",
+         "org.freedesktop.NetworkManager.enable-disable-wwan",
+         "org.freedesktop.NetworkManager.wifi.scan",
+         "org.freedesktop.NetworkManager.settings.modify.own",
+         "org.freedesktop.NetworkManager.network-control",
+         "net.reactivated.fprint.device.verify",
+         "net.reactivated.fprint.device.enroll"].indexOf(action.id) >= 0)
+        return polkit.Result.YES;
+});

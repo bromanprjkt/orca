@@ -7,7 +7,8 @@
 | CPU dan ABI | ARM64 little-endian. Program userspace dinamis memakai `aarch64-linux-musl` dan loader `/lib/ld-musl-aarch64.so.1`. |
 | Kernel | Linux `7.3.11-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` dan `tapas` menguji driver dan DTB. Profil [topaz-userdebug](USERDEBUG.md) memuat driver UFS, GPT dan ext4 langsung di kernel. |
 | Sistem dasar | Alpine ARM64. Pada Topaz, `/sbin/orca-init` memeriksa root UFS lalu menjalankan BusyBox init sebagai PID 1. OpenRC mengatur runlevel dan apk mengelola paket. |
-| Tampilan | Qt 6/QML memakai linuxfb di QEMU dan Wayland untuk pengujian dengan Weston. Profil grafis Topaz memilih linuxfb dengan DRM dumb buffer pada simpledrm, fallback fbdev, evdev dan rendering CPU. [Pengukuran fisik](INTEGRATION.md#diagnostik-usb-fisik-topaz) menunjukkan interval frame Qt belum stabil. Scanout panel belum diukur. |
+| Tampilan | Qt 6/QML memakai linuxfb di QEMU dan Wayland dengan Weston untuk pengujian. Topaz mencoba EGLFS melalui Mesa Freedreno dengan DMA-BUF dan simpledrm, kemudian linuxfb melalui DRM atau fbdev jika prasyarat gagal. [Interval frame fisik](INTEGRATION.md#diagnostik-usb-fisik-topaz) belum stabil. |
+| Layanan perangkat | [Profil grafis](USERDEBUG.md#layanan-profil-grafis) memakai D-Bus untuk NetworkManager, BlueZ dan fprintd. ModemManager menyediakan data SIM melalui `mmcli`. Telemetri daya berasal dari `power_supply`. |
 | Aplikasi | Shell membaca basis data apk, direktori yang dipilih dan antarmuka Linux. Fitur eksperimental memerlukan opsi peluncuran khusus. |
 
 ## Struktur sumber

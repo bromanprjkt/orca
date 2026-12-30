@@ -10,6 +10,9 @@ class Battery final : public QObject
     Q_OBJECT
     Q_PROPERTY(int percent READ percent NOTIFY changed)
     Q_PROPERTY(bool charging READ charging NOTIFY changed)
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(int millivolts READ millivolts NOTIFY changed)
+    Q_PROPERTY(int cycles READ cycles NOTIFY changed)
 
 public:
     explicit Battery(const QString &directory = QStringLiteral("/sys/class/power_supply"))
@@ -17,7 +20,17 @@ public:
 
     ~Battery() override { worker.waitForDone(); }
     int percent() const { return reading.percent; }
-    bool charging() const { return reading.charging; }
+    bool charging() const { return reading.status == "Charging"; }
+    int millivolts() const { return reading.millivolts; }
+    int cycles() const { return reading.cycles; }
+    QString status() const
+    {
+        if (charging()) return tr("Mengisi daya");
+        if (reading.status == "Full") return tr("Penuh");
+        if (reading.status == "Not charging") return tr("Tidak mengisi daya");
+        if (reading.status == "Discharging") return tr("Menggunakan baterai");
+        return tr("Status pengisian belum tersedia");
+    }
 
     Q_INVOKABLE void sample()
     {
@@ -29,7 +42,8 @@ public:
             const auto next = readBattery(root);
             QMetaObject::invokeMethod(this, [this, next] {
                 pending = false;
-                if (next.percent != reading.percent || next.charging != reading.charging) {
+                if (next.percent != reading.percent || next.status != reading.status
+                    || next.millivolts != reading.millivolts || next.cycles != reading.cycles) {
                     reading = next;
                     emit changed();
                 }
@@ -45,7 +59,8 @@ signals:
 private:
     struct Reading {
         int percent = -1;
-        bool charging = false;
+        int millivolts = -1, cycles = -1;
+        QByteArray status;
     };
 
     static QByteArray attribute(const QDir &dir, const QString &name)
@@ -57,24 +72,43 @@ private:
         return data.size() < 32 ? data.trimmed() : QByteArray{};
     }
 
+    static int number(const QDir &supply, const QString &key, int maximum)
+    {
+        const auto raw = attribute(supply, key);
+        bool ok = false;
+        const int value = raw.toInt(&ok);
+        return ok && value >= 0 && value <= maximum && raw == QByteArray::number(value) ? value : -1;
+    }
+
     static Reading readBattery(const QDir &dir)
     {
         Reading result;
+        QByteArray usbStatus;
+        bool found = false;
         for (const auto &name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             const QDir supply(dir.filePath(name));
-            if (attribute(supply, "type") != "Battery" || attribute(supply, "scope") == "Device" ||
+            const auto type = attribute(supply, "type");
+            if (name == "topaz-usb" && type == "USB") {
+                const auto status = attribute(supply, "status");
+                const auto online = attribute(supply, "online");
+                if ((online == "1" && (status == "Charging" || status == "Not charging" || status == "Full"))
+                    || (online == "0" && status == "Discharging")) usbStatus = status;
+                continue;
+            }
+            if (type != "Battery" || attribute(supply, "scope") == "Device" ||
                 (supply.exists("present") && attribute(supply, "present") != "1"))
                 continue;
             // Never present one pack's charge as a combined percentage.
-            if (result.percent >= 0)
+            if (found)
                 return {};
-            const auto raw = attribute(supply, "capacity");
-            bool ok = false;
-            const int value = raw.toInt(&ok);
-            if (!ok || value < 0 || value > 100 || raw != QByteArray::number(value))
-                return {};
-            result = {value, attribute(supply, "status") == "Charging"};
+            found = true;
+            result.percent = number(supply, "capacity", 100);
+            result.cycles = number(supply, "cycle_count", 65535);
+            const int uv = number(supply, "voltage_now", 6000000);
+            if (uv >= 1000000) result.millivolts = uv / 1000;
+            result.status = attribute(supply, "status");
         }
+        if (result.status.isEmpty() || result.status == "Unknown") result.status = usbStatus;
         return result;
     }
 

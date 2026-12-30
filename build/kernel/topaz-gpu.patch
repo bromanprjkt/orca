@@ -1,0 +1,24 @@
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -42,4 +42,13 @@
+ 	  The RAM session exposes CDC ACM without a login shell.
+ 	  Host mode, suspend and persistent storage access are not supported.
++
++config QCOM_TOPAZ_GPU
++	bool "Topaz Adreno 610 firmware binding adapter"
++	depends on QCOM_TOPAZ_INPUT && DRM_MSM=y && SM_GPUCC_6225=y
++	depends on ARM_SMMU=y && QCOM_RPMPD=y && QCOM_APCS_IPC=y
++	select OF_OVERLAY
++	help
++	  Validate the firmware tree and attach the Khaje GPU resources.
++	  Use separate DRM devices for the render engine and ABL scanout.
+ 
+ config QCOM_PAS
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -6,4 +6,5 @@
+ obj-$(CONFIG_QCOM_TOPAZ_USB)	+= topaz-usb.o
+ obj-$(CONFIG_QCOM_TOPAZ_INPUT)	+= topaz-input.o
++obj-$(CONFIG_QCOM_TOPAZ_GPU)	+= topaz-gpu.o topaz-adreno.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o

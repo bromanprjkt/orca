@@ -8,7 +8,7 @@ usb_kernel_log() {
         dmesg | grep -F 'ORCA Topaz' | head -n 32 | cut -c1-200 >"$1/kernel-bindings.log" || :
     fi
     cat "$1/kernel-bindings.log"
-    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|1613000|spmi|simpledrm|drm.*(error|fail)|failed to get clocks' |
+    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
         grep -vF 'ORCA Topaz' | awk '/remote wakeup not configured/ { if (seen++) next } { print }' |
         tail -n 32 | cut -c1-200 || :
 }
@@ -44,6 +44,23 @@ usb_log_snapshot() {
             cat "$device/$name"
         done
     done
+    printf '\nMobile hardware\n'
+    # Counts only. Never export radio identifiers or nearby networks.
+    for name in ieee80211 bluetooth wwan remoteproc; do
+        count=0
+        for device in "$sysfs/class/$name"/*; do
+            [ -d "$device" ] && count=$((count + 1))
+        done
+        printf '%s=%d\n' "$name" "$count"
+    done
+    for field in sm5602/capacity sm5602/voltage_now topaz-usb/online topaz-usb/status; do
+        value=$(cat "$sysfs/class/power_supply/$field" 2>/dev/null) || continue
+        case "$field:$value" in
+            topaz-usb/status:Charging|topaz-usb/status:Discharging|topaz-usb/status:Full|topaz-usb/status:'Not charging') ;;
+            topaz-usb/status:*|*:*[!0-9]*|*:) continue ;;
+        esac
+        printf '%s=%.12s\n' "$field" "$value"
+    done
     printf '\nInput devices\n'
     for device in "$sysfs"/class/input/input*; do
         [ -r "$device/name" ] || continue
@@ -75,7 +92,7 @@ usb_log_snapshot() {
         else printf 'driver unavailable\n'; fi
     done
     printf '\nGraphics driver bindings\n'
-    for address in 5900000 5990000 59a0000; do
+    for address in 5900000 596a000 5990000 59a0000; do
         for node in "$sysfs"/bus/platform/devices/"$address".*; do
             [ -d "$node" ] || continue
             printf '%s ' "$(basename "$node")"
@@ -84,9 +101,12 @@ usb_log_snapshot() {
         done
     done
     printf '\nQt session\n'
-    grep -E 'linuxfb|DRM|Keys' "$state/boot.log" 2>/dev/null | tail -n 8 || :
+    grep -E 'linuxfb|DRM|Keys|GPU' "$state/boot.log" 2>/dev/null | tail -n 8 || :
+    grep -Ei '^ORCA graphics|EGL|GBM|failed to create|failed to load driver' "$state/gpu-startup.log" 2>/dev/null |
+        tail -n 8 | cut -c1-200 || :
     grep -Ei 'DRM|dumb|flip|QPA|No usable|Could not' "$state/drm-startup.log" 2>/dev/null | tail -n 12 || :
-    grep -E '^ORCA (graphics|frames|device keys|CPU)' "$state/shell.log" 2>/dev/null | tail -n 12 || :
+    grep -E '^ORCA graphics' "$state/shell.log" 2>/dev/null | head -n 5 | cut -c1-200 || :
+    grep -E '^ORCA (frames|device keys|CPU)' "$state/shell.log" 2>/dev/null | tail -n 12 || :
     printf '\nTouch report counters\n'
     for device in "$sysfs"/bus/i2c/devices/*-0038; do
         [ -r "$device/stats" ] || continue
@@ -128,7 +148,7 @@ usb_device_status() {
         grep -E 'ORCA Topaz DT (keys|USB)' "$state/kernel-debug.log" | tail -n 20 || :
         grep -vE 'binding rejected|ORCA Topaz DT ' "$state/kernel-debug.log" | tail -n 8 || :
     fi
-    grep -E 'linuxfb|DRM|Keys' "$state/boot.log" 2>/dev/null | tail -n 4 || :
+    grep -E 'linuxfb|DRM|Keys|GPU' "$state/boot.log" 2>/dev/null | tail -n 4 || :
 }
 
 [ "$(id -u)" = 0 ] && [ -f /etc/orca-topaz ] && [ -d /run/orca ] || exit 1
@@ -150,8 +170,12 @@ write_debug_files() {
     } >"$debug/status.tmp"
     usb_log_snapshot /sys /proc /run/orca >"$debug/snapshot.tmp"
     cat /run/orca/kernel-debug.log >"$debug/kernel.tmp"
-    grep -E '^ORCA (graphics|frames|CPU)' /run/orca/shell.log 2>/dev/null |
-        tail -n 24 >"$debug/frames.tmp" || :
+    {
+        grep -E '^GPU ' /run/orca/boot.log 2>/dev/null | tail -n 2 || :
+        grep -E '^ORCA graphics' /run/orca/gpu-startup.log 2>/dev/null | tail -n 3 || :
+        grep -E '^ORCA graphics' /run/orca/shell.log 2>/dev/null | head -n 5 || :
+        grep -E '^ORCA (frames|CPU)' /run/orca/shell.log 2>/dev/null | tail -n 16 || :
+    } | cut -c1-200 >"$debug/frames.tmp"
     {
         printf 'Input devices\n'
         for input in /sys/class/input/input*; do

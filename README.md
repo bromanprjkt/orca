@@ -17,7 +17,7 @@ Untuk checkout baru, ikuti [panduan perakitan QEMU](documentation/QEMU.md#meraki
 ./orca-qemu --bundle out/qemu-orca
 ```
 
-Buka **Setelan → Tentang ponsel** untuk melihat versi kernel dan log boot. Seret dari sudut kiri atas untuk membuka Notifikasi atau dari kanan atas untuk membuka Pusat Kontrol. Untuk mencoba Ethernet virtual, tambahkan `--network` lalu pilih **Jaringan → Sambungkan**. Jaringan uji memakai DHCP dan terisolasi dari internet. Sesi berjalan di RAM dan perubahan hilang saat QEMU ditutup.
+Setelah log boot, usap layar kunci ke atas. Masukkan PIN jika sudah diatur. Buka **Setelan → Tentang ponsel** untuk melihat versi kernel dan log. Tarik dari sudut kiri atas untuk membuka Notifikasi atau dari kanan atas untuk membuka Pusat Kontrol. Untuk mencoba Ethernet virtual, tambahkan `--network` lalu pilih **Jaringan → Sambungkan**. Jaringan uji memakai DHCP dan terisolasi dari internet. Sesi berjalan di RAM dan perubahan hilang saat QEMU ditutup.
 
 Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding ini memakai kernel Alpine `7.3.11-0-virt`. [Panduan shell](documentation/SHELL.md) menjelaskan gestur, pengaturan dan batas tiap aplikasi.
 
@@ -29,7 +29,7 @@ Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding 
 | Topaz | [Uji fisik sebelumnya](documentation/INTEGRATION.md#diagnostik-usb-fisik-topaz) mencapai Beranda, menerima sentuhan dasar dan membaca lima laporan [USB ORCA](documentation/TESTING.md#log-usb-topaz). | Boot `userdebug`, tombol dan akselerasi GPU belum terverifikasi. Koneksi USB dan interval frame belum stabil. |
 | Tapas | Profil Khaje dengan ID board tersendiri dan NFC dinonaktifkan. | DTB uji. Identitas dan periferal belum diperiksa pada unit Tapas. |
 
-[Pengukuran fisik Topaz](documentation/INTEGRATION.md#diagnostik-usb-fisik-topaz) mencatat interval frame Qt dan kesalahan input. GPUCC sudah lulus kompilasi objek. Akselerasi GPU masih memerlukan integrasi dan pengujian perangkat.
+[Profil grafis Topaz](documentation/USERDEBUG.md#layanan-profil-grafis) memuat jalur Adreno, pengaturan jaringan, pemantauan daya, zona waktu, PIN dan klien sidik jari. [Verifikasi lokal](documentation/INTEGRATION.md#profil-grafis-dan-layanan-topaz) menguji perangkat lunak. Boot UFS, firmware dan fungsi periferal masih memerlukan validasi di Topaz.
 
 [Status pengembangan](documentation/ROADMAP.md) mencatat hasil setiap komponen. Lihat [port Topaz dan Tapas](documentation/TOPAZ.md) untuk detail driver dan [matriks perangkat keras](documentation/HARDWARE.md) untuk bukti yang masih diperlukan.
 

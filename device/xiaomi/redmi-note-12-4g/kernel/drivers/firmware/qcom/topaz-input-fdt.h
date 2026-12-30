@@ -184,4 +184,36 @@ static inline int topaz_input_fdt_check(const void *fdt, struct topaz_input_fdt 
 	return topaz_input_cells(fdt, n[TOPAZ_QUP], "clocks", clocks, 4);
 }
 
+/* SE1 must never be inferred from the Linux adapter number. */
+static inline int topaz_power_bus(const void *fdt, const struct topaz_input_fdt *board,
+				  int *gauge, int *charger)
+{
+	const unsigned int clock[] = { board->gcc, 94 }, irq[] = { 0, 328, 4 };
+	int bus = topaz_input_find(fdt, "qcom,i2c-geni", 0x4a84000, 0x4000);
+	int child;
+
+	*gauge = *charger = -1;
+	if (bus < 0 || fdt_parent_offset(fdt, bus) != board->node[TOPAZ_QUP] ||
+	    !topaz_fdt_u32(fdt, bus, "#address-cells", 1) ||
+	    !topaz_fdt_u32(fdt, bus, "#size-cells", 0) ||
+	    !topaz_input_cells(fdt, bus, "clocks", clock, 2) ||
+	    !topaz_input_cells(fdt, bus, "interrupts", irq, 3) ||
+	    topaz_input_irq_parent(fdt, bus) != topaz_input_irq_parent(fdt, board->node[TOPAZ_I2C]))
+		return -1;
+	fdt_for_each_subnode(child, fdt, bus) {
+		if (!topaz_fdt_available(fdt, child))
+			continue;
+		if (topaz_fdt_u32(fdt, child, "reg", 0x71)) {
+			if (*gauge >= 0 || fdt_node_check_compatible(fdt, child, "sm,sm5602"))
+				return -1;
+			*gauge = child;
+		} else if (topaz_fdt_u32(fdt, child, "reg", 0x6a)) {
+			if (*charger >= 0 || fdt_node_check_compatible(fdt, child, "ti,bq2589x-1"))
+				return -1;
+			*charger = child;
+		}
+	}
+	return *gauge >= 0 && *charger >= 0 ? bus : -1;
+}
+
 #endif

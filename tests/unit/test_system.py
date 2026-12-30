@@ -156,6 +156,8 @@ PASS   : ShellTest::previewWithoutTerminal()
 PASS   : ShellTest::fileActions()
 PASS   : ShellTest::androidDispatch()
 PASS   : ShellTest::screenPin()
+PASS   : ShellTest::bootLockAndZones()
+PASS   : ShellTest::radioProtocol()
 PASS   : ShellTest::gestures()
 PASS   : ShellTest::networkSettings()
 PASS   : ShellTest::deviceDetails()
@@ -163,7 +165,7 @@ PASS   : ShellTest::systemPanels()
 PASS   : ShellTest::backgroundAndPaging()
 PASS   : ShellTest::navigationSample()
 PASS   : ShellTest::mobile()
-Totals: 19 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
+Totals: 21 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
 ********* Finished testing of ShellTest *********
 '''
         check_qt_log(sample, ["offscreen"], "6.12.1")
