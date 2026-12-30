@@ -8,6 +8,8 @@ Bagian port kernel, header, DTS dan pengujian dekoder SM5602 yang bertanda `GPL-
 
 [Port GPUCC Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/clk/qcom/gpucc-khaje.c) menyesuaikan deskripsi register GPL-2.0-only Xiaomi ke API clock upstream. Domain CX/GX menggunakan register yang cocok dengan referensi perangkat dan struktur dari driver SM6115 dalam sumber Linux terkunci. Pemberitahuan Qualcomm, The Linux Foundation dan Linaro dipertahankan. [Manifes kernel](../build/kernel/linux.json) mencatat hash sumber driver, header dan referensi domain. Perubahan ini tidak menambahkan firmware GPU, shader ZAP atau kalibrasi perangkat.
 
+[Driver interconnect Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/interconnect/qcom/khaje.c) mengadaptasi topologi Bengal untuk UFS dan TCU dari sumber Xiaomi berlisensi GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi, checksum `bengal.c`, `rpm-ids.h` dan `qcom,bengal.h` serta hasil penerapan patch Linux. Pemberitahuan hak cipta The Linux Foundation dan Qualcomm Innovation Center dipertahankan.
+
 Driver dan pengujian FTS Topaz memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi dan SHA-256 referensi protokol sentuh serta tata letak framebuffer. Berkas acuan dipakai untuk membandingkan data perangkat. Build tidak mengambil patch komunitas atau firmware sentuh.
 
 [Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.

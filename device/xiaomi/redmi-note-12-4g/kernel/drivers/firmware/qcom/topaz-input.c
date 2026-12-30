@@ -10,7 +10,7 @@
 
 #include "topaz-input-fdt.h"
 #include "topaz-keys-fdt.h"
-#include "topaz-ufs-fdt.h"
+#include "topaz-storage-fdt.h"
 #include "topaz-fdt-log.h"
 
 /* Applied properties live as long as the built-in devices. */
@@ -167,7 +167,10 @@ static bool __init topaz_ufs_prepare(const void *fdt, const struct topaz_input_f
 			    0, cpu_to_be32(2) };
 	__be32 one = cpu_to_be32(1), gear = cpu_to_be32(3);
 	const char *error = topaz_ufs_check(fdt, board, &ufs);
+	unsigned int i;
 
+	if (!error && IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE))
+		error = topaz_storage_check(fdt, board, &ufs);
 	if (error) {
 		pr_err("ORCA Topaz UFS binding rejected (%s)\n", error);
 		return false;
@@ -199,6 +202,25 @@ static bool __init topaz_ufs_prepare(const void *fdt, const struct topaz_input_f
 	topaz_input_set(host, "resets", reset, sizeof(reset));
 	topaz_input_set(host, "reset-names", "rst", sizeof("rst"));
 	topaz_input_set(host, "power-domains", power, sizeof(power));
+	if (IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE)) {
+		/* The downstream vdd-hba regulator is the very same 0x1445004
+		 * switch as the GCC power domain above. Never vote on it twice.
+		 */
+		topaz_input_remove(host, "vdd-hba-supply");
+		topaz_input_remove(host, "vdd-hba-fixed-regulator");
+		/* qnoc_probe now votes on the bus clocks through SMD RPM. */
+		for (i = 0; i < ARRAY_SIZE(topaz_nocs); i++) {
+			struct device_node *noc = of_find_node_by_path(topaz_nocs[i].path);
+
+			if (!noc) {
+				change_error = -ENODEV;
+				break;
+			}
+			topaz_input_remove(noc, "clocks");
+			topaz_input_remove(noc, "clock-names");
+			of_node_put(noc);
+		}
+	}
 	if (!change_error)
 		pr_info("ORCA Topaz UFS resources prepared, waiting for suppliers\n");
 	of_node_put(phy);

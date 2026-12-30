@@ -41,11 +41,10 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 		0, 171, 4, 0, 172, 4, 0, 173, 4, 0, 174, 4,
 	};
 	static const unsigned int bin_reg[] = { 0x6006, 2 }, bits[] = { 5, 8 };
-	static const unsigned int irq[] = { 0, 194, 1 };
 	static const char names[] = "bi_tcxo\0gpll0_out_main\0gpll0_out_main_div";
 	unsigned int gcc = board->gcc, cc_clks[] = { 0, 0, gcc, 73, gcc, 74 };
-	unsigned int mmu_clks[] = { gcc, 76, gcc, 77, 0, 0, 0, 12 }, mbox[2] = { 0, 0 };
-	int gpu, cc, mmu, bin, zap, apcs, glink, ram, gic, len;
+	unsigned int mmu_clks[] = { gcc, 76, gcc, 77, 0, 0, 0, 12 };
+	int gpu, cc, mmu, bin, zap, gic, len;
 
 	gpu = topaz_gpu_symbol(fdt, "msm_gpu", "/soc/qcom,kgsl-3d0@5900000");
 	if (gpu < 0 || fdt_getprop(fdt, gpu, "compatible", NULL) ||
@@ -88,21 +87,6 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	    !topaz_input_cells(fdt, mmu, "interrupts", mmu_irq, 27) ||
 	    !topaz_input_cells(fdt, mmu, "clocks", mmu_clks, 8))
 		return "GPU SMMU";
-	apcs = topaz_gpu_symbol(fdt, "apcs_glb", "/soc/mailbox@0f111000");
-	glink = fdt_path_offset(fdt, "/soc/rpm-glink");
-	ram = topaz_input_find(fdt, "qcom,rpm-msg-ram", 0x45f0000, 0x7000);
-	if (apcs < 0 || apcs != topaz_input_find(fdt, "qcom,bengal-apcs-hmss-global", 0xf111000, 0x1000) ||
-	    !topaz_fdt_u32(fdt, apcs, "#mbox-cells", 1))
-		return "APCS mailbox";
-	mbox[0] = fdt_get_phandle(fdt, apcs);
-	if (glink < 0 || ram < 0 || !fdt_get_phandle(fdt, ram) || !topaz_input_available(fdt, glink) ||
-	    fdt_node_check_compatible(fdt, glink, "qcom,glink-rpm") ||
-	    fdt_first_subnode(fdt, glink) != -FDT_ERR_NOTFOUND ||
-	    !topaz_fdt_u32(fdt, glink, "qcom,rpm-msg-ram", fdt_get_phandle(fdt, ram)) ||
-	    topaz_input_irq_parent(fdt, glink) != fdt_get_phandle(fdt, gic) ||
-	    !topaz_input_cells(fdt, glink, "interrupts", irq, 3) ||
-	    !topaz_input_cells(fdt, glink, "mboxes", mbox, 2))
-		return "RPM GLINK";
 	return NULL;
 }
 

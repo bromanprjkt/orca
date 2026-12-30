@@ -169,6 +169,31 @@ class TopazUserdebugTests(unittest.TestCase):
                 session.check_config(self.config)
         self.assertNotIn("ignore_loglevel", values["CMDLINE"])
 
+    def test_ufs_suppliers_are_required_before_root_mount(self):
+        values = kernel.parse_config(self.options)
+        for key in ("QCOM_TOPAZ_STORAGE", "INTERCONNECT_QCOM_KHAJE", "INTERCONNECT_QCOM_SMD_RPM",
+                    "RPMSG_QCOM_GLINK_RPM", "QCOM_SMD_RPM", "QCOM_CLK_SMD_RPM", "QCOM_APCS_IPC",
+                    "REGULATOR_QCOM_SMD_RPM", "ARM_SMMU_QCOM", "OF_OVERLAY"):
+            self.assertEqual(values[key], "y")
+            self.config.write_text(self.options.replace(f"CONFIG_{key}=y", f"CONFIG_{key}=m"))
+            with self.assertRaisesRegex(ValueError, key):
+                session.check_config(self.config)
+        self.assertTrue(set(kernel.TOPAZ_STORAGE).issubset(kernel.SOURCES))
+
+    def test_khaje_interconnect_routes_match_firmware_endpoints(self):
+        source = kernel.TOPAZ_STORAGE[0].read_text()
+        ids = {name: int(value) for name, value in re.findall(r"\b([A-Z_]+) = (\d+)", source)}
+        links = {}
+        for line in re.findall(r"^KHAJE_NODE\(([^)]+)\);", source, re.M):
+            name, node, width, master, slave, *targets = map(str.strip, line.split(","))
+            self.assertNotIn(ids[node], links)
+            self.assertIn(f"[{node}] = &{name},", source)
+            links[ids[node]] = {ids[target] for target in targets}
+        for route in ((29, 573, 17, 569, 3, 512), (0, 513, 18, 566, 8, 574), (0, 513, 18, 572)):
+            for src, dst in zip(route, route[1:]):
+                self.assertIn(dst, links[src])
+            self.assertIn(route[-1], links)
+
     def test_adreno_is_built_in_and_separate_from_abl_scanout(self):
         values = kernel.parse_config(self.options)
         self.assertIn("msm.separate_gpu_kms=1", values["CMDLINE"].strip('"').split())

@@ -38,9 +38,11 @@ Sesi yang telah boot masih menggunakan Qt software dan framebuffer ABL. Perubaha
 
 [Patch RPM](../build/kernel/rpm-khaje.patch) menambahkan clock TCXO Khaje aktif dan tidur. Device tree memetakan GLINK RPM melalui mailbox APCS serta message RAM dan menyertakan rail PM6125 L4, L11, L18 dan L24. [Manifes](../build/kernel/linux.json) mencatat revisi dan hash sumber Linux serta tabel acuan Xiaomi. Pada DTB uji, RPM, GCC dan UFS tetap nonaktif.
 
-Untuk boot [Topaz userdebug](USERDEBUG.md), [validator UFS](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-ufs-fdt.h) mencocokkan host `0x04804000`, PHY QMP, clock GCC, suplai PM6125, SMMU serta jalur interconnect pada DTB firmware. Adaptor menyesuaikan nama dan sumber clock, reset, domain daya dan batas gear setelah pemeriksaan lulus. Jalur DMA, referensi interconnect dan suplai UFS tetap mengikuti DTB. Perubahan tidak mengganti tabel GPT.
+Untuk boot [Topaz userdebug](USERDEBUG.md), [validator UFS](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-ufs-fdt.h) mencocokkan host `0x04804000`, PHY QMP, clock GCC, reset, SMMU dan jalur DMA pada DTB firmware. [Validasi penyedia](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-storage-fdt.h) memeriksa identitas dan rentang tegangan regulator, GDSC, GLINK RPM, mailbox APCS serta tabel interupsi SMMU sebelum penyesuaian binding.
 
-Pencocokan properti DTB belum menjamin driver penyedia berhasil terdaftar. Pada Linux 7.3.11 yang dikunci, tabel driver SMMU, interconnect dan regulator tidak memuat binding vendor `qcom,qsmmu-v500`, `qcom,bengal-system_noc`, `qcom,bengal-bimc`, `qcom,bengal-config_noc` atau `qcom,rpm-smd-regulator` dari DTB referensi. Driver `ufs-qcom` memerlukan kedua jalur `ufs-ddr` dan `cpu-ufs`. Adaptasi penyedia ini dan verifikasi DTB aktif masih menjadi prasyarat boot. Ketergantungan tersebut dipertahankan saat menguji binding. Fungsi penyimpanan fisik berstatus `NOT_TESTED`.
+[Overlay penyimpanan](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-ufs.dtso) menghubungkan host dan PHY ke L4, L11, L18 dan L24 PM6125 melalui RPM. GCC mengelola domain `GCC_UFS_PHY_GDSC` pada `0x01445004`. SMMU memakai binding MMU-500 dengan pemetaan stream UFS dari firmware. [Driver interconnect Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/interconnect/qcom/khaje.c) mempertahankan ID Bengal untuk jalur `ufs-ddr`, `cpu-ufs` dan CPU ke TCU. Overlay GPU diterapkan terpisah sesudah penyimpanan.
+
+Ketidakcocokan DTB menghentikan adaptasi UFS. Keberhasilan pemasangan overlay hanya mengonfirmasi perubahan device tree dalam memori. Probe penyedia, enumerasi SCSI dan mount ext4 memerlukan [uji perangkat](TESTING.md#rootfs-topaz-pada-ufs).
 
 ### Baterai dan periferal
 

@@ -17,6 +17,12 @@ Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM
 
 Uji awal menemukan penulisan zona waktu yang tertunda, peringatan baterai berulang setelah kabel dilepas dan identitas layanan yang kosong pada balasan Qt D-Bus. Perbaikan menyimpan zona sebelum sinkronisasi, mengaktifkan ulang peringatan di atas 25% dan mengambil identitas layanan dari pengelola bus sebelum akses sensor. Validasi awal juga mengharapkan satu clock FIFO dan mode `0644` untuk `zone.tab`. Pemeriksa sekarang memeriksa SE1 dan SE2 serta mode `0444` dari paket zona waktu.
 
+## Integrasi penyedia UFS
+
+Pada 31 Desember 2026, run `52826896880` pada revisi `b4c16b48a8ae` menghasilkan kontainer boot dan ext4 grafis. Digest tiga arsip, checksum dan pemeriksaan pasangan kernel, Qt dan rootfs lulus. Pemeriksaan sumber sesudah build menemukan bahwa binding vendor untuk interconnect, regulator dan SMMU belum terhubung ke driver Linux. Image ini tidak digunakan untuk uji fisik.
+
+[Perubahan penyimpanan](TOPAZ.md#penyimpanan-ufs-dan-regulator) berikutnya lulus kompilasi lokal 54 objek AArch64. Penerapan overlay UFS lalu Adreno melalui libfdt berhasil pada salinan DTB referensi. Uji negatif mencakup perubahan regulator, clock, jalur interconnect, interupsi SMMU dan referensi XO. Pemeriksaan dengan ASan dan UBSan lulus. Pengujian ini belum membuktikan keberhasilan probe pada perangkat. Seluruh 152 uji unit lulus.
+
 ## Topaz userdebug pada UFS
 
 Pada 30 Desember 2026, [profil userdebug](USERDEBUG.md) memakai sumber Linux, patch dan port perangkat dari revisi `a043f16076121aa2b01f9563ec28094a80a3af32`. Versi kernel tetap `7.3.11-orca`. Perubahan mencakup rootfs ext4 mandiri, konfigurasi kernel dengan UFS bawaan, adaptasi DTB serta [perbaikan tombol dan sentuhan](#perbaikan-tombol-dan-sentuhan-setelah-pengukuran).

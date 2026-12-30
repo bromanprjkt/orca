@@ -7,6 +7,7 @@
 
 #include "topaz-input-fdt.h"
 #include "topaz-ufs-fdt.h"
+#include "topaz-storage-fdt.h"
 #include "topaz-usb-fdt.h"
 #include "topaz-keys-fdt.h"
 
@@ -459,6 +460,93 @@ static int provider(const char *name, const char *type, int phandle)
 	return node;
 }
 
+static void storage_tests(void)
+{
+	static const struct {
+		const char *name, *compatible;
+		unsigned int phandle, reg[2], clock;
+	} bus[] = {
+		{ "interconnect@1880000", "qcom,bengal-system_noc", 21, { 0x1880000, 0x5f080 }, 4 },
+		{ "interconnect@1900000", "qcom,bengal-config_noc", 23, { 0x1900000, 0x6200 }, 28 },
+		{ "interconnect@4480000", "qcom,bengal-bimc", 22, { 0x4480000, 0x80000 }, 6 },
+	};
+	const unsigned int reg[] = { 0xc600000, 0x80000, 0xc782000, 0x20 };
+	const unsigned int handoff[] = { 0x420, 2 }, route[] = { 22, 0, 21, 572 };
+	static const char names[] = "bus\0bus_a";
+	fdt32_t irq[65 * 3] = {};
+	unsigned int i;
+	int n, resource;
+
+	prepare();
+	provider("rpm", "qcom,rpmcc-khaje", 20);
+	for (i = 0; i < 3; i++) {
+		unsigned int clk[] = { 20, bus[i].clock, 20, bus[i].clock + 1, 2, 56, 2, 116 };
+
+		n = provider(bus[i].name, bus[i].compatible, bus[i].phandle);
+		cells(n, "reg", bus[i].reg, 2);
+		cells(n, "clocks", clk, i ? 4 : 8);
+		assert(!fdt_setprop(tree, n, "clock-names", names, sizeof(names)));
+		assert(!fdt_setprop(tree, n, "qcom,keepalive", NULL, 0));
+		assert(!fdt_setprop_u32(tree, n, "#interconnect-cells", 1));
+	}
+	n = path("/soc/interconnect@4480000");
+	assert(!topaz_storage_nocs(tree, &wiring));
+	assert(!fdt_setprop_u32(tree, n, "qcom,util-factor", 153));
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(topaz_storage_nocs(tree, &wiring));
+	assert(!fdt_delprop(tree, n, "qcom,keepalive"));
+	assert(!topaz_storage_nocs(tree, &wiring));
+
+	n = provider("apps-smmu@0xc600000", "qcom,qsmmu-v500", 24);
+	cells(n, "reg", reg, 4);
+	cells(n, "interconnects", route, 4);
+	cells(n, "qcom,handoff-smrs", handoff, 2);
+	assert(!fdt_setprop_u32(tree, n, "interrupt-parent", 5));
+	assert(!fdt_setprop_u32(tree, n, "#global-interrupts", 1));
+	for (i = 0; i < 65; i++) {
+		irq[3 * i + 1] = cpu_to_fdt32(i ? 87 + i : 81);
+		irq[3 * i + 2] = cpu_to_fdt32(4);
+	}
+	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
+	assert(topaz_storage_smmu(tree, 5));
+	assert(!topaz_storage_smmu(tree, 6));
+	irq[193] = cpu_to_fdt32(152);
+	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
+	assert(!topaz_storage_smmu(tree, 5));
+	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq) - 12));
+	assert(!topaz_storage_smmu(tree, 5));
+
+	resource = provider("resource", "qcom,rpm-smd-regulator-resource", 25);
+	assert(!fdt_setprop_string(tree, resource, "qcom,resource-name", "ldoa"));
+	assert(!fdt_setprop_u32(tree, resource, "qcom,resource-id", 24));
+	n = fdt_add_subnode(tree, resource, "l24");
+	assert(n >= 0);
+	assert(!fdt_setprop_u32(tree, n, "phandle", 26));
+	assert(!fdt_setprop_string(tree, n, "compatible", "qcom,rpm-smd-regulator"));
+	assert(!fdt_setprop_u32(tree, n, "qcom,set", 3));
+	assert(!fdt_setprop_u32(tree, n, "regulator-min-microvolt", 2700000));
+	assert(!fdt_setprop_u32(tree, n, "regulator-max-microvolt", 3544000));
+	n = provider("ufs", "qcom,ufshc", 27);
+	assert(!fdt_setprop_u32(tree, n, "vcc-supply", 26));
+	assert(topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544000));
+	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 11, 2700000, 3544000));
+	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544001));
+
+	assert(!fdt_create_empty_tree(tree, sizeof(tree)));
+	assert(fdt_add_subnode(tree, 0, "__symbols__") >= 0);
+	n = fdt_add_subnode(tree, 0, "clock-controller");
+	assert(n >= 0);
+	assert(!fdt_setprop_string(tree, n, "compatible", "qcom,rpmcc-sm6225"));
+	assert(!fdt_setprop_u32(tree, n, "clocks", 0));
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 0));
+	assert(!topaz_storage_overlay(tree, sizeof(tree) - 1, 3));
+	assert(topaz_storage_overlay(tree, sizeof(tree), 3));
+	assert(topaz_fdt_u32(tree, n, "clocks", 3));
+	assert(fdt_path_offset(tree, "/__symbols__") == -FDT_ERR_NOTFOUND);
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 4));
+	puts("Topaz UFS supplier binding tests passed");
+}
+
 static void ufs_tests(void)
 {
 	static const char path_names[] = "ufs-ddr\0cpu-ufs";
@@ -671,6 +759,7 @@ int main(void)
 	assert(wiring.alternate == -1);
 	puts("Topaz input FDT binding tests passed");
 	ufs_tests();
+	storage_tests();
 	power_tests();
 	usb_tests();
 	key_tests();

@@ -353,5 +353,22 @@
       "drivers/phy/qualcomm/phy-qcom-snps-femto-v2.c": "ce83a6e01cef6a08225a59ec0feae44759e2207e8fca65e3591515ad820ab95a"
     },
     "tuning": "Legacy board values, bounded to four override byte registers. Supply rails unchanged."
+  },
+  "topaz_storage": {
+    "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
+    "license": "GPL-2.0-only",
+    "reference_sha256": {
+      "drivers/interconnect/qcom/bengal.c": "f9d6051152ee5071fb7abed060fa2e47f6be086679d7396a53ebf93a616ad4f7",
+      "drivers/interconnect/qcom/rpm-ids.h": "c8d47513ecaba367eb5411241e7744a8a00613299cd54a1d0376fe503b0834fa",
+      "include/dt-bindings/interconnect/qcom,bengal.h": "3f75dad1cec76672da34dc6724b734c2f5b8bd845eafb3674249c403f3b880f6"
+    },
+    "patched_sha256": {
+      "drivers/interconnect/qcom/Kconfig": "2ae89c13dccb9e60b1e864310c8a5ab750c57a03a0a7da5bd721c113dd0763df",
+      "drivers/interconnect/qcom/Makefile": "532d4613c0cedc2449d867e525ad66aa1e0a4438cd6a2d33545c8a50abdb093b",
+      "drivers/interconnect/qcom/icc-common.c": "a7f013353a94e3b8b7f1607c1fc8dd9321ae3101e4e60fc2287b5e0a51ac4811",
+      "drivers/interconnect/qcom/icc-rpm.c": "109da7889ed4c56abd495cb8f5748238c886398f90f702b3b0a0966c7325ba22",
+      "drivers/firmware/qcom/Kconfig": "e90fccd4b370c882b586cde94e6e4b63ab7ddaf50d2fd4ef48871a023d426e68",
+      "drivers/firmware/qcom/Makefile": "9e312ffcfe4918ed6bdd214fc0bbd5a0a62f7bfc50d51d5fcc6e5833081fd662"
+    }
   }
 }

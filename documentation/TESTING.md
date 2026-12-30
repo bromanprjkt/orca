@@ -34,7 +34,7 @@ git diff --check
 
 Jalankan [verifikasi artefak](USERDEBUG.md#verifikasi-artefak) untuk satu revisi, nomor run dan percobaan. Uji negatif mencakup konfigurasi initramfs, partisi atau pengendali berbeda, direktori profil dengan pemilik keliru dan pasangan artefak yang tidak sesuai. Pemeriksaan libfdt memakai data uji untuk mengubah clock, regulator, IRQ dan jalur DMA satu per satu.
 
-Sebelum root tersedia, periksa log konsol untuk `ORCA Topaz UFS binding rejected` atau `deferred probe pending`. Kernel menjadwalkan laporan probe tertunda setelah 10 detik. Batas `rootwait` untuk penemuan partisi adalah 30 detik.
+Sebelum root tersedia, periksa log konsol untuk `ORCA Topaz UFS binding rejected`, `ORCA Topaz UFS supplier overlay failed` dan `deferred probe pending`. Setelah pesan `ORCA Topaz UFS DT prepared`, periksa registrasi RPM, PM6125, SMMU, jalur interconnect serta perangkat SCSI. Kernel menjadwalkan laporan probe tertunda setelah 10 detik. Batas `rootwait` untuk penemuan partisi adalah 30 detik.
 
 Bukti boot fisik harus mencakup penemuan host UFS, tabel GPT, pemasangan ext4 pada `/`, penanda `ORCA userdebug | root=PARTLABEL=userdata | ext4 rw` dan OpenRC `default`. Untuk menerima persistensi, periksa kembali berkas uji setelah reboot pada sistem yang sama. Pengujian ini memerlukan persiapan pemulihan dan persetujuan perangkat tersendiri.
 

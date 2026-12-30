@@ -14,7 +14,7 @@ static int __init topaz_gpu_init(void)
 {
 	struct topaz_input_fdt board = {};
 	const void *fdt = initial_boot_params;
-	struct device_node *gcc;
+	struct device_node *gcc, *rpm;
 	const char *reason;
 	int id = 0, ret;
 
@@ -22,10 +22,14 @@ static int __init topaz_gpu_init(void)
 		return 0;
 	/* The reduced FIFO-only GCC has no GPU clock parents. */
 	gcc = of_find_node_by_phandle(board.gcc);
+	rpm = of_find_node_by_path("/soc/rpm-glink/rpm-requests");
 	if (!of_property_read_bool(gcc, "xiaomi,topaz-ufs-clocks"))
 		reason = "full GCC unavailable";
+	else if (!of_device_is_compatible(rpm, "qcom,rpm-sm6225"))
+		reason = "RPM transport unavailable";
 	else
 		reason = topaz_gpu_check(fdt, &board);
+	of_node_put(rpm);
 	of_node_put(gcc);
 	if (reason) {
 		pr_warn("ORCA Topaz GPU binding rejected (%s)\n", reason);

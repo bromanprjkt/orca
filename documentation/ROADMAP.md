@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 30 Desember 2026. [Uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisik-topaz) pada profil terdahulu mengonfirmasi boot, sentuhan dasar dan pembacaan lima laporan USB. Koneksi masih terputus sesekali, tombol belum terdaftar dan interval frame belum stabil. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+Pembaruan 31 Desember 2026. [Uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisik-topaz) pada profil terdahulu mengonfirmasi boot, sentuhan dasar dan pembacaan lima laporan USB. Koneksi masih terputus sesekali, tombol belum terdaftar dan interval frame belum stabil. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Pembaruan 30 Desember 2026. [Uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisi
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
 | 3 | [Rootfs ext4 Topaz](USERDEBUG.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Perakitan konsol dan Qt, pemeriksaan ext4 dan pencocokan input lokal. |
-| 3 | [Boot Topaz dari UFS](BOOT.md#format-boot-topaz) | `BLOCKED` | `NOT_TESTED` | [Binding penyedia UFS](TOPAZ.md#penyimpanan-ufs-dan-regulator) pada DTB referensi belum didukung langsung. Boot dan persistensi memerlukan verifikasi pada perangkat. |
+| 3 | [Boot Topaz dari UFS](BOOT.md#format-boot-topaz) | `IN_PROGRESS` | `NOT_TESTED` | [Adaptor UFS](TOPAZ.md#penyimpanan-ufs-dan-regulator) dan jalur interconnect lulus uji pada DTB referensi. Probe, boot dan persistensi masih memerlukan verifikasi di perangkat. |
 | 3 | [Boot fisik profil RAM terdahulu](BOOT.md) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai setelah userdata dihapus dan image ditulis ke slot aktif `a`. Dua salinan boot kini berisi ORCA. Log kernel terpilih tersedia lewat USB. Cadangan boot Android belum tersedia. |
 | 3 | [Diagnostik framebuffer ABL](BOOT.md#diagnostik-boot-topaz) | `IMPLEMENTED` | `PHYSICAL_DEVICE_TESTED` | Beranda tampil melalui handoff ABL dan simpledrm pada uji manual. Log awal pada layar belum direkam. |
 | 3 | [Dual boot Android dan ORCA](BOOT.md#kelayakan-dual-boot) | `BLOCKED` | `NOT_TESTED` | Belum ada jalur yang terverifikasi untuk mempertahankan instalasi Android dan menambahkan menu boot. |

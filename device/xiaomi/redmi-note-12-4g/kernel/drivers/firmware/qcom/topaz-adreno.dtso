@@ -11,26 +11,17 @@
 /* The ABL tree uses one address and one size cell below /soc. The adapter
  * validates external symbols and the existing no-map reservation first.
  */
-&apcs_glb {
-	compatible = "qcom,sm6225-apcs-hmss-global", "qcom,msm8994-apcs-kpss-global";
-};
+&{/soc/rpm-glink/rpm-requests} {
+	topaz_rpmpd: power-controller {
+		compatible = "qcom,sm6225-rpmpd";
+		#power-domain-cells = <1>;
+		operating-points-v2 = <&topaz_levels>;
 
-&{/soc/rpm-glink} {
-	rpm-requests {
-		compatible = "qcom,rpm-sm6225", "qcom,glink-smd-rpm";
-		qcom,glink-channels = "rpm_requests";
+		topaz_levels: opp-table {
+			compatible = "operating-points-v2";
 
-		topaz_rpmpd: power-controller {
-			compatible = "qcom,sm6225-rpmpd";
-			#power-domain-cells = <1>;
-			operating-points-v2 = <&topaz_levels>;
-
-			topaz_levels: opp-table {
-				compatible = "operating-points-v2";
-
-				topaz_low_svs: opp-low-svs {
-					opp-level = <RPM_SMD_LEVEL_LOW_SVS>;
-				};
+			topaz_low_svs: opp-low-svs {
+				opp-level = <RPM_SMD_LEVEL_LOW_SVS>;
 			};
 		};
 	};

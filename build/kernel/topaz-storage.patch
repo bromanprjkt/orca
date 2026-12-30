@@ -1,0 +1,82 @@
+--- a/drivers/interconnect/qcom/Kconfig
++++ b/drivers/interconnect/qcom/Kconfig
+@@ -348,6 +348,14 @@
+ 	  This is a driver for the Qualcomm Network-on-Chip on shikra-based
+ 	  platforms.
+ 
++config INTERCONNECT_QCOM_KHAJE
++	bool "Qualcomm Khaje UFS interconnects"
++	depends on INTERCONNECT_QCOM=y && QCOM_SMD_RPM=y && ARM64
++	select INTERCONNECT_QCOM_SMD_RPM
++	help
++	  Use the verified one-cell Bengal interconnect routes for the
++	  UFS host, application processor and system MMU on SM6225.
++
+ config INTERCONNECT_QCOM_SM6115
+ 	tristate "Qualcomm SM6115 interconnect driver"
+ 	depends on INTERCONNECT_QCOM
+--- a/drivers/interconnect/qcom/Makefile
++++ b/drivers/interconnect/qcom/Makefile
+@@ -88,6 +88,7 @@
+ obj-$(CONFIG_INTERCONNECT_QCOM_SDX65) += qnoc-sdx65.o
+ obj-$(CONFIG_INTERCONNECT_QCOM_SDX75) += qnoc-sdx75.o
+ obj-$(CONFIG_INTERCONNECT_QCOM_SHIKRA) += qnoc-shikra.o
++obj-$(CONFIG_INTERCONNECT_QCOM_KHAJE) += khaje.o
+ obj-$(CONFIG_INTERCONNECT_QCOM_SM6115) += qnoc-sm6115.o
+ obj-$(CONFIG_INTERCONNECT_QCOM_SM6350) += qnoc-sm6350.o
+ obj-$(CONFIG_INTERCONNECT_QCOM_SM7150) += qnoc-sm7150.o
+--- a/drivers/interconnect/qcom/icc-common.c
++++ b/drivers/interconnect/qcom/icc-common.c
+@@ -16,6 +16,8 @@
+ 	struct icc_node *node;
+ 
+ 	node = of_icc_xlate_onecell(spec, data);
++	if (!node)
++		return ERR_PTR(-EINVAL);
+ 	if (IS_ERR(node))
+ 		return ERR_CAST(node);
+ 
+--- a/drivers/interconnect/qcom/icc-rpm.c
++++ b/drivers/interconnect/qcom/icc-rpm.c
+@@ -625,6 +625,10 @@
+ 	for (i = 0; i < num_nodes; i++) {
+ 		size_t j;
+ 
++		/* A sparse firmware ID is not an interconnect endpoint. */
++		if (!qnodes[i])
++			continue;
++
+ 		if (!qnodes[i]->ab_coeff)
+ 			qnodes[i]->ab_coeff = qp->ab_coeff;
+ 
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -42,7 +42,18 @@
+ 	  The RAM session exposes CDC ACM without a login shell.
+ 	  Host mode, suspend and persistent storage access are not supported.
+ 
++config QCOM_TOPAZ_STORAGE
++	bool "Topaz UFS firmware binding adapter"
++	depends on QCOM_TOPAZ_INPUT && SCSI_UFS_QCOM=y && ARM_SMMU_QCOM=y
++	depends on QCOM_APCS_IPC=y && QCOM_CLK_SMD_RPM=y && REGULATOR_QCOM_SMD_RPM=y
++	depends on RPMSG_QCOM_GLINK_RPM=y && INTERCONNECT_QCOM_KHAJE
++	select OF_OVERLAY
++	help
++	  Attach the RPM transport, PM6125 rails and UFS dependencies of a
++	  validated Topaz DT before platform device enumeration.
++
+ config QCOM_TOPAZ_GPU
++	depends on QCOM_TOPAZ_STORAGE
+ 	bool "Topaz Adreno 610 firmware binding adapter"
+ 	depends on QCOM_TOPAZ_INPUT && DRM_MSM=y && SM_GPUCC_6225=y
+ 	depends on ARM_SMMU=y && QCOM_RPMPD=y && QCOM_APCS_IPC=y
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -5,6 +5,7 @@
+ 
+ obj-$(CONFIG_QCOM_TOPAZ_USB)	+= topaz-usb.o
+ obj-$(CONFIG_QCOM_TOPAZ_INPUT)	+= topaz-input.o
++obj-$(CONFIG_QCOM_TOPAZ_STORAGE)	+= topaz-storage.o topaz-ufs.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_GPU)	+= topaz-gpu.o topaz-adreno.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
