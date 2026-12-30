@@ -94,7 +94,7 @@ Pengujian libfdt memakai fixture sintetis untuk menerima wiring yang sesuai dan 
 
 Driver upstream `g_serial` menyediakan CDC ACM dan konsol kernel `ttyGS0`. Log boot dan snapshot perangkat dikirim melalui [skrip satu kali](../system/userland/usb-log.sh) di latar belakang. Boot tidak menunggu komputer. Tidak ada getty, login atau eksekusi perintah yang diterima dari port ini. Ini merupakan jalur diagnostik untuk image pengembangan. ADB belum disediakan.
 
-[Perekam host](../scripts/validation/topaz_usb_log.py) membuka terminal untuk pembacaan saja, membatasi waktu dan jumlah byte, menolak penimpaan berkas serta menyamarkan pengenal dan rahasia yang dikenali sebelum menyimpan log. Antarmuka target belum terverifikasi secara fisik. Pengujian pseudo-terminal hanya membuktikan perilaku alat host.
+[Perekam host](../scripts/validation/topaz_usb_log.py) membuka terminal untuk pembacaan saja, membatasi waktu dan jumlah byte, menolak penimpaan berkas serta menyamarkan pengenal dan rahasia yang dikenali sebelum menyimpan log. Pengujian pseudo-terminal hanya membuktikan perilaku alat host. Setelah image dari run `52667701699` ditulis ke `boot_a` dan reboot diminta, host tidak menemukan antarmuka CDC ACM selama 300 detik. Log kernel belum tersedia. Jalur USB target belum berfungsi dalam pengamatan ini dan status boot image baru masih memerlukan observasi layar.
 
 ## Pembandingan referensi
 

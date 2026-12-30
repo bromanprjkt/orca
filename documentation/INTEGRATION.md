@@ -44,6 +44,25 @@ Audit sumber Linux yang dikunci menemukan pemindaian GPIO bersama pada `postcore
 
 Implementasi berikutnya juga menambahkan CDC ACM untuk konsol kernel dan snapshot log, tanpa shell USB. Pengujian lokal meluluskan 106 uji unit. Validator libfdt mencakup GPIO alternatif dan resource USB, lalu menerima DT referensi setelah simulasi pemilihan board ABL. Sebelas objek ARM64 terkompilasi, meliputi GCC, adaptor input dan USB, core DWC3, gadget, ep0, debugfs, wrapper Qualcomm, u_serial, ACM dan serial gadget. Fungsi fisik perbaikan GPIO serta USB berstatus `NOT_TESTED`. Build Image lengkap berikutnya masih diperlukan.
 
+### Build GPIO dan konsol USB
+
+Run `52667701699`, revisi `25408546671198e43c64c6d7252c3a292be6b8a2`, menyelesaikan keempat job Topaz dengan hasil `success`. Workflow validasi `52667701712` juga lulus. Sebanyak 106 uji unit dan enam hasil Qt ARM64 offscreen lulus. Empat ZIP artefak cocok dengan ukuran, SHA-256 dan revisi dari metadata Actions. Pemeriksaan lokal menerima seluruh checksum, sidik sumber, asal rootfs, arsip initramfs tunggal, konfigurasi efektif dan kontainer boot.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `boot.img` | 84.598.784 byte, header v4 tanpa tanda tangan, DTB eksternal |
+| SHA-256 `boot.img` | `44d6674c01b93087b83968e2a899c866ba9f894ab0abf263c0ad4042f9ac3cb4` |
+| `Image` | 84.586.504 byte, SHA-256 `dedfcbd441c862cb4e9ac015605223e92d10368618558dc23ea663e3f8c758fa` |
+| Memori kernel | 85.983.232 byte, tersisa 1.564.672 byte terhadap batas konservatif 87.547.904 byte |
+| Parser AOSP | Image hasil ekstraksi identik dengan artefak kernel |
+| Decoder XZ Linux native | CPIO 313.964.312 byte, ukuran dan SHA-256 cocok dengan manifes |
+| Konfigurasi USB | DWC3 peripheral, CDC ACM dan konsol serial aktif, USB host nonaktif |
+| Batas profil | Perangkat blok dan suspend nonaktif, hanya pinctrl Khaje aktif |
+
+Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pada 30 Desember 2026 pukul 10:26:20–10:26:22 WIB, pengiriman dan penulisan `boot_a`, penghapusan `userdata` serta permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Keberhasilan operasi Fastboot belum membuktikan boot Linux atau fungsi input. Observasi layar dan log USB untuk image ini belum tersedia pada tahap pencatatan. Bukti transfer, verifikasi serta operasi perangkat tersimpan di `out/ci-52667701699-1/` di luar pelacakan Git.
+
+Pemantauan host selama 300 detik setelah operasi perangkat tidak menemukan antarmuka CDC ACM `0525:a4a7`. Tidak ada log USB yang berhasil diambil. Hasil enumerasi adalah **GAGAL**. Hasil ini belum menentukan apakah kernel mencapai sesi Qt, sehingga status boot dan sentuhan image baru tetap `NOT_TESTED` sampai tersedia observasi layar atau log perangkat.
+
 ## Beranda fisik Topaz, 29 Desember 2026
 
 Uji manual pukul 22:54 WIB mencapai Beranda ORCA tanpa pesan kesalahan yang terlihat. Status layar dan boot sesi Qt adalah `PHYSICAL_DEVICE_TESTED` dengan bukti observasi layar. Foto, log kernel dan hasil evdev belum diarsipkan. Touchscreen tidak merespons. Fungsi periferal lain belum terverifikasi.
