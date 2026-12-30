@@ -113,7 +113,7 @@ def verify(base, output, evidence):
 def package(base, output, evidence, profile, tools, stage, client):
     app = identity()
     check_log((stage / "test.log").read_text(), app["qt"])
-    session.build(output, base, None, session.inputs(base, None, qt=app), prepared_client=client)
+    session.build(output, base, None, session.inputs(base, None, qt=app), prepared_client=client, profile=profile)
     evidence.mkdir(parents=True)
     shutil.copyfile(stage / "test.log", evidence / "test.log")
     data = report(base, output, evidence, profile, tools, run_identity())

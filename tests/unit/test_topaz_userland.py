@@ -97,13 +97,14 @@ class TopazUserlandTests(unittest.TestCase):
     def test_usb_debug_profile_keeps_host_and_storage_disabled(self):
         values = kernel.parse_config(self.options)
         for name in ("QCOM_TOPAZ_USB", "USB_GADGET", "USB_DWC3", "USB_DWC3_GADGET",
-                     "USB_DWC3_QCOM", "USB_G_SERIAL", "U_SERIAL_CONSOLE", "DEBUG_FS",
+                     "USB_DWC3_QCOM", "USB_G_SERIAL", "DEBUG_FS",
                      "PHY_QCOM_USB_SNPS_FEMTO_V2"):
             self.assertEqual(values[name], "y")
             self.config.write_text(self.options + f"CONFIG_{name}=n\n")
             with self.assertRaises(ValueError):
                 session.check_config(self.config)
-        self.assertIn("console=ttyGS0", values["CMDLINE"])
+        self.assertEqual(values["U_SERIAL_CONSOLE"], "n")
+        self.assertNotIn("console=ttyGS0", values["CMDLINE"])
         self.assertEqual(values["USB"], "n")
         self.assertEqual(values["BLOCK"], "n")
         self.assertEqual(values["SUSPEND"], "n")

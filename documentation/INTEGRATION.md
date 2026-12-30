@@ -2,6 +2,14 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Perbaikan presentasi dan protokol USB ORCA, 30 Desember 2026
+
+Pengamatan build `52729709615` mengonfirmasi Beranda dan sentuhan tetap berfungsi. Gerakan layar masih tersendat menyerupai pembaruan baris yang lambat, sedangkan tombol power dan volume belum merespons. Bukti berasal dari observasi layar. Log target dan interval scanout belum tersedia. Enumerasi CDC ACM pada build tersebut gagal di host.
+
+Pemeriksaan sumber menemukan deferred I/O fbdev shmem sebesar `HZ / 20`. Revisi berikutnya memilih DRM dumb buffer pada linuxfb untuk melewati batching tersebut, mempertahankan framebuffer ABL dan menyediakan pemulihan fbdev bila startup DRM gagal. Penemuan evdev tombol diulang sampai 15 detik. Protokol debug `ORCA_DEBUG/1` dan klien host mandiri ditambahkan tanpa ketergantungan Android atau ADB. Konsol `ttyGS0` dinonaktifkan agar framing tidak tercampur keluaran kernel. Supply PHY yang tidak digunakan profil `REGULATOR=n` dilepas dari binding.
+
+Validasi lokal meluluskan 121 uji unit dan 22 hasil Qt native offscreen pada skala 3. Angka native tidak mengukur Topaz atau scanout. Build CI dan pengujian fisik revisi ini masih diperlukan. Akselerasi GPU, fungsi tombol serta 60 Hz stabil belum terverifikasi.
+
 ## Build Topaz dan pemeriksaan artefak, 30 Desember 2026
 
 [Run 52729709615](https://github.com/bromanprjkt/orca/actions/runs/52729709615), revisi `978d6cfd903f7877740899f4122f41ecd3cb1b29`, menyelesaikan keempat job Topaz pada percobaan pertama dengan hasil `success`. Workflow validasi `52729709656` juga lulus. Ketiga ZIP Qt, kernel dan boot cocok dengan ukuran serta SHA-256 metadata Actions. Pemeriksa lokal menerima manifes, sidik sumber, checksum, konfigurasi, satu salinan initramfs tertanam dan kontainer boot dari revisi, run serta percobaan yang sama.
@@ -18,11 +26,11 @@ Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot ker
 
 Pemeriksaan Fastboot mengonfirmasi `product=topaz`, `unlocked=yes`, slot aktif `a` dan partisi `boot_a` 128 MiB. Pengiriman pertama gagal pada tahap `Sending` dengan `reap_urb(1)` dan `Protocol error`. Tahap penulisan partisi, penghapusan userdata serta reboot tidak dijalankan. Fastboot kemudian tidak terdeteksi pada host. Log kegagalan dipertahankan terpisah dari artefak terverifikasi.
 
-Percobaan kedua pada 30 Desember 2026 pukul 17:51:38–17:51:41 WIB memakai image yang sama setelah checksum diperiksa ulang. Pengiriman memerlukan 1,735 detik dan penulisan `boot_a` memerlukan 0,274 detik. Tahap `Sending`, `Writing`, penghapusan `userdata` dan permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Log kedua percobaan disimpan terpisah. Keberhasilan operasi Fastboot belum mengonfirmasi startup kernel, fungsi periferal atau kelancaran antarmuka revisi ini.
+Percobaan kedua pada 30 Desember 2026 pukul 17:51:38–17:51:41 WIB memakai image yang sama setelah checksum diperiksa ulang. Pengiriman memerlukan 1,735 detik dan penulisan `boot_a` memerlukan 0,274 detik. Tahap `Sending`, `Writing`, penghapusan `userdata` dan permintaan reboot memperoleh hasil `OKAY`. Tidak ada perintah pergantian slot atau penulisan partisi lain. Log kedua percobaan disimpan terpisah. Observasi berikutnya mengonfirmasi Beranda serta sentuhan. Kelancaran gerakan dan fungsi tombol gagal dalam pengamatan tersebut.
 
-Pemantauan host selama 180 detik setelah percobaan kedua tidak menemukan port CDC ACM ORCA `0525:a4a7`. Tidak ada log target yang berhasil dibaca. Hasil ini belum menentukan apakah kernel mencapai sesi Qt atau lokasi kegagalan enumerasi USB.
+Pemantauan host selama 180 detik setelah percobaan kedua tidak menemukan port CDC ACM ORCA `0525:a4a7`. Tidak ada log target yang berhasil dibaca. Observasi layar mengonfirmasi sesi Qt, tetapi lokasi kegagalan enumerasi belum diketahui.
 
-Profil RAM tetap memakai linuxfb dengan rasterisasi CPU. GPUCC Khaje dikompilasi terpisah dan belum diaktifkan dalam sesi. Boot fisik revisi ini, fungsi tombol, enumerasi USB dan kelancaran panel IPS masih memerlukan pengujian perangkat.
+Profil RAM tetap memakai linuxfb dengan rasterisasi CPU. GPUCC Khaje dikompilasi terpisah dan belum diaktifkan dalam sesi. Boot fisik dan sentuhan dasar teramati. Fungsi tombol, enumerasi USB dan kelancaran panel IPS masih memerlukan perbaikan serta pengujian ulang.
 
 ## Verifikasi dan uji input Topaz, 30 Desember 2026
 

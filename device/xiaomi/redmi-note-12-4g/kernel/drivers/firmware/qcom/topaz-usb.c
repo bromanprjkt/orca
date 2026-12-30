@@ -107,6 +107,12 @@ static int __init topaz_usb_init(void)
 	cells[1] = cpu_to_be32(0x110);
 	topaz_usb_set(phy, "reg", cells, 2 * sizeof(*cells));
 	topaz_usb_remove(phy, "reg-names");
+	/* The RAM profile keeps ABL rails and has no regulator providers. */
+	if (!IS_ENABLED(CONFIG_REGULATOR)) {
+		topaz_usb_remove(phy, "vdd-supply");
+		topaz_usb_remove(phy, "vdda18-supply");
+		topaz_usb_remove(phy, "vdda33-supply");
+	}
 	cells[0] = cpu_to_be32(wiring.gcc);
 	cells[1] = cpu_to_be32(139);
 	cells[2] = cpu_to_be32(wiring.gcc);

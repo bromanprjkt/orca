@@ -18,6 +18,7 @@ from arm64_probe import ROOT, digest_files
 import kernel
 import rootfs
 import userland
+import topaz_debug
 
 CONFIG = ROOT / "build/kernel/topaz-userland.config"
 SESSION = ROOT / "system/userland/topaz-session.sh"
@@ -30,7 +31,7 @@ RAW_LIMIT = 512 * 1024 ** 2
 RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
            "imageformats/libqsvg.so", "iconengines/libqsvgicon.so")
-SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, USB_LOG, *rootfs.SOURCES, kernel.KERNEL / "linux.json",
+SOURCES = [Path(__file__).resolve(), CONFIG, SESSION, USB_LOG, *topaz_debug.SOURCES, *rootfs.SOURCES, kernel.KERNEL / "linux.json",
            XZ_LOCK, Path(kernel.__file__), ROOT / "scripts/validation/kernel_config.py"]
 
 
@@ -114,12 +115,15 @@ def prepare_client(folder, dest):
         userland.select_files(runtime, dest, PLUGINS)
     require(kernel.digest(dest / "bin/orca-shell") == kernel.digest(folder / "orca-shell"),
             "mixed shell and runtime")
+    require(b"QT_QPA_FB_DRM" in (dest / "lib/qt6/plugins/platforms/libqlinuxfb.so").read_bytes()
+            and (dest / "lib/libdrm.so.2").is_file(),
+            "Topaz requires linuxfb with DRM dumb buffer support and libdrm")
     (dest / "bin/qt.conf").write_text("[Paths]\nPrefix=../lib/qt6\nPlugins=plugins\nQmlImports=qml\n")
     (dest / "fonts.conf").write_text('<fontconfig><dir>/opt/orca/fonts</dir>'
                                      '<cachedir prefix="xdg">fontconfig</cachedir></fontconfig>\n')
 
 
-def write_archive(tar, output, build_id, client=None):
+def write_archive(tar, output, build_id, client=None, *, debug_binary=None):
     # Stream large libraries. Device nodes exist only as newc metadata in the archive.
     names = set()
 
@@ -157,6 +161,8 @@ def write_archive(tar, output, build_id, client=None):
     add("etc/orca-topaz", stat.S_IFREG | 0o644, (RELEASE + "\n").encode())
     add("sbin/orca-session", stat.S_IFREG | 0o700, SESSION.read_bytes())
     add("sbin/orca-usb-log", stat.S_IFREG | 0o700, USB_LOG.read_bytes())
+    if debug_binary is not None:
+        add("sbin/orca-usb-debug", stat.S_IFREG | 0o700, debug_binary)
     if client:
         for path in [client, *sorted(client.rglob("*"))]:
             name = path.relative_to(client).as_posix()
@@ -210,7 +216,7 @@ def verify(folder, info):
             "different userland inputs or archive")
 
 
-def build(output, base, shell, info, *, prepared_client=None):
+def build(output, base, shell, info, *, prepared_client=None, profile="ubuntu-24.04"):
     require(os.geteuid() != 0 and not output.exists(), "use a new directory as a regular user")
     with tempfile.TemporaryDirectory(prefix="orca-topaz-") as tmp:
         stage = Path(tmp) / "stage"
@@ -220,8 +226,9 @@ def build(output, base, shell, info, *, prepared_client=None):
         if shell:
             prepare_client(shell, client)
         raw = Path(tmp) / "userland.cpio"
+        debug_binary = topaz_debug.build(Path(tmp) / "debug-build", profile=profile)
         with tarfile.open(base / rootfs.TAR, "r:") as tar, raw.open("xb") as stream:
-            write_archive(tar, stream, info["build_id"], client)
+            write_archive(tar, stream, info["build_id"], client, debug_binary=debug_binary)
         require(0 < raw.stat().st_size <= RAW_LIMIT, "uncompressed userland exceeds budget")
         executable, env = prepare_xz(Path(tmp))
         with (stage / ARCHIVE).open("xb") as stream:

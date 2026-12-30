@@ -20,6 +20,8 @@ Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kec
 
 ## Userspace dan alat uji
 
+[Daemon diagnostik USB ORCA](../system/debug/usb-debug.c) ditulis untuk protokol ORCA dengan penanda SPDX MIT dan hanya memakai antarmuka libc serta Linux standar. Komponen ini tidak mengambil kode ADB atau daemon Android. Ketentuan ini berlaku pada sumber daemon tersebut. Lisensi komponen lain tetap mengikuti pemberitahuannya masing-masing.
+
 [Encoder initramfs](../build/toolchain/xz.json) memakai paket Ubuntu XZ Utils dan liblzma 5.4.5. Pemberitahuan paket menjelaskan bagian public domain serta berkas LGPL-2.1-or-later dan GPL-2.0-or-later. Executable encoder, pustaka host dan skrip bantu paket berada di direktori build sementara. Paket ponsel tidak menyertakannya. Pengujian native decoder menggunakan sumber XZ Embedded berlisensi 0BSD dari arsip Linux yang telah dikunci, dengan adaptor uji ORCA GPL-2.0-only.
 
 [Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [aplikasi ponsel](../build/qt/phone.json), [alat Waydroid](../build/qt/waydroid.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.

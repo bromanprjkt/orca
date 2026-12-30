@@ -18,7 +18,7 @@ mkdir -m 755 /run/orca
 log() {
     printf 'ORCA %s\n' "$1"
     printf '%s\n' "$1" >>/run/orca/boot.log
-    # ttyGS0 receives kernel-console messages in the diagnostic RAM profile.
+    # Preserve diagnostics without writing into the USB protocol stream.
     if [ -c /dev/kmsg ]; then printf '<6>ORCA session %s\n' "$1" >/dev/kmsg || :; fi
 }
 log "$(cat /etc/orca-release) | $(uname -r) | OpenRC default"
@@ -49,20 +49,22 @@ stage='RAM profile'
 zcat /proc/config.gz | grep -qx '# CONFIG_BLOCK is not set'
 log 'Topaz | RAM'
 log "CPU online $(cat /sys/devices/system/cpu/online)"
-export ORCA_KEY_DEVICES=''
-for event in /sys/class/input/event*; do
-    [ -r "$event/device/name" ] || continue
-    case $(cat "$event/device/name") in
-        pm8941_pwrkey|pm8941_resin|gpio-keys) ;;
-        *) continue ;;
-    esac
-    device=/dev/input/$(basename "$event")
-    [ -c "$device" ] || continue
-    chmod 600 "$device"
-    chown nobody "$device"
-    ORCA_KEY_DEVICES=${ORCA_KEY_DEVICES:+$ORCA_KEY_DEVICES:}$device
-    log "Key $(cat "$event/device/name")"
-done
+find_keys() {
+    ORCA_KEY_DEVICES=''
+    for event in /sys/class/input/event*; do
+        [ -r "$event/device/name" ] || continue
+        case $(cat "$event/device/name") in
+            pm8941_pwrkey|pm8941_resin|gpio-keys|gpio_keys) ;;
+            *) continue ;;
+        esac
+        device=/dev/input/$(basename "$event")
+        [ -c "$device" ] || continue
+        chmod 600 "$device"
+        chown nobody "$device"
+        ORCA_KEY_DEVICES=${ORCA_KEY_DEVICES:+$ORCA_KEY_DEVICES:}$device
+    done
+    export ORCA_KEY_DEVICES
+}
 if [ ! -x /opt/orca/bin/orca-shell ]; then
     log 'Console session ready'
     /bin/sh /sbin/orca-usb-log &
@@ -93,7 +95,9 @@ stage='Framebuffer and touch'
 # An input class can exist before the touchscreen finishes probing.
 for second in $(seq 0 15); do
     find_touch
-    if [ -c /dev/fb0 ] && [ -c /dev/tty1 ] && [ -n "$touch" ]; then break; fi
+    find_keys
+    keys=$(printf '%s' "$ORCA_KEY_DEVICES" | tr ':' '\n' | grep -c '^/dev/input/event' || :)
+    if [ -c /dev/fb0 ] && [ -c /dev/tty1 ] && [ -n "$touch" ] && [ "$keys" -ge 3 ]; then break; fi
     [ "$second" = 15 ] || sleep 1
 done
 stage='Framebuffer fb0 and tty1'
@@ -103,6 +107,7 @@ log "fb0 $size"
 [ "$size" = 1080,2400 ] || exit 1
 # Map the native panel to 360 x 800 logical pixels.
 export QT_SCALE_FACTOR=3
+log "Keys $keys event devices"
 stage='Touch permissions'
 driver_status() {
     for device in /sys/bus/platform/devices/"$1".*; do
@@ -147,15 +152,45 @@ export LANG=C.UTF-8
 export XDG_CONFIG_HOME="$HOME" XDG_CACHE_HOME="$HOME"
 export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0:tty=/dev/tty1 QT_QPA_FB_NO_LIBINPUT=1 QT_QPA_FB_HIDECURSOR=1
 export QT_QUICK_BACKEND=software QSG_RENDER_LOOP=basic QML_DISABLE_DISK_CACHE=1
+export ORCA_DISPLAY_BACKEND=fbdev
+# The shmem fbdev emulation batches mmap damage at HZ/20. Linuxfb's
+# upstream DRM backend presents complete dumb buffers through KMS instead.
+# Keep ABL's fixed mode and let simpledrm perform the format conversion.
+for card in /sys/class/drm/card[0-9]; do
+    [ -L "$card/device/driver" ] || continue
+    [ "$(basename "$(readlink -f "$card/device/driver")")" = simple-framebuffer ] || continue
+    device=/dev/dri/$(basename "$card")
+    [ -c "$device" ] || continue
+    chmod 600 "$device"
+    chown nobody "$device"
+    printf '{"device":"%s"}\n' "$device" >/run/orca/kms.json
+    chmod 644 /run/orca/kms.json
+    export QT_QPA_EGLFS_KMS_CONFIG=/run/orca/kms.json QT_QPA_FB_DRM=1
+    export ORCA_DISPLAY_BACKEND=drm-dumb
+    break
+done
 export QT_PLUGIN_PATH=/opt/orca/lib/qt6/plugins QML_IMPORT_PATH=/opt/orca/lib/qt6/qml
 export QT_QUICK_CONTROLS_STYLE=Basic FONTCONFIG_FILE=/opt/orca/fonts.conf ICU_DATA=/opt/orca/icu
-log 'Qt Quick | linuxfb'
+log "Qt Quick | linuxfb | $ORCA_DISPLAY_BACKEND"
 # Preserve the full boot log while keeping console text off the active UI.
 restore_console=1
 dmesg -n 1
-start-stop-daemon --start --user nobody --no-new-privs --exec /opt/orca/lib/ld-musl-aarch64.so.1 -- \
+run_shell() {
+    start-stop-daemon --start --user nobody --no-new-privs --exec /opt/orca/lib/ld-musl-aarch64.so.1 -- \
     --library-path /opt/orca/lib /opt/orca/bin/orca-shell --boot --performance-cores --files "$HOME/Berkas" \
     >"$HOME/shell.log" 2>&1
+}
+if ! run_shell; then
+    if [ "$ORCA_DISPLAY_BACKEND" = drm-dumb ]; then
+        cp "$HOME/shell.log" /run/orca/drm-startup.log
+        log 'DRM session failed, falling back to fbdev'
+        unset QT_QPA_FB_DRM QT_QPA_EGLFS_KMS_CONFIG
+        export ORCA_DISPLAY_BACKEND=fbdev
+        run_shell
+    else
+        exit 1
+    fi
+fi
 dmesg -n 7
 restore_console=0
 trap - EXIT

@@ -43,3 +43,9 @@ Kunci publik, sidik jari SHA-256 atas byte PEM dan nomor urut tepercaya harus be
 ## Pelaporan masalah
 
 Gunakan saluran privat yang disepakati dengan pengelola untuk masalah yang memuat informasi sensitif. Cantumkan versi, target, dampak dan bukti minimal yang sudah disamarkan. Hindari menyertakan kunci, arsip lengkap perangkat atau informasi autentikasi.
+
+## Diagnostik USB pengembangan
+
+`ORCA_DEBUG/1` membatasi akses ke lima snapshot teknis melalui daemon C. Proses melepas root, menolak nama berkas dari transport, memakai `O_NOFOLLOW` dan membatasi ukuran serta waktu balasan. Penyaring menghapus baris yang dikenali mengandung identitas atau rahasia. Pembatasan tersebut belum setara dengan audit keamanan lengkap.
+
+Protokol belum memakai autentikasi atau enkripsi. Komputer dengan akses fisik USB dapat membaca diagnostik yang tersedia. Layanan tidak menerima shell, input PIN, reboot atau penulisan partisi. Matikan layanan atau rancang persetujuan akses yang diautentikasi sebelum memasukkannya ke image produksi. Konsol kernel USB dinonaktifkan untuk menjaga pemisahan data protokol dan keluaran boot.

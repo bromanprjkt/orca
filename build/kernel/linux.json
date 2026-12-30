@@ -248,7 +248,7 @@
     "clock_reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",
     "phy_mode": "Upstream Femto v2 USB2 PHY, standard link reset, firmware supply rails unchanged",
     "patched_sha256": {
-      "drivers/firmware/qcom/Kconfig": "ba13825276ad3d1f756ff1b773e924ad58cf00c3cb57a7fbab0879e8ac44e303",
+      "drivers/firmware/qcom/Kconfig": "e535e46375234d00ca6483ad1fc7ef031094827b174d98430cf0fff4b8928f42",
       "drivers/firmware/qcom/Makefile": "9e4bb2ee2a2d60568e1447eb986a949664af54933d233858d416a55c181fb88b"
     },
     "reference_sha256": {

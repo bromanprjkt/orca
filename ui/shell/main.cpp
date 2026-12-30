@@ -93,7 +93,8 @@ int main(int argc, char **argv)
             const char *renderer = api == QSGRendererInterface::OpenGL ? "OpenGL"
                                  : api == QSGRendererInterface::Vulkan ? "Vulkan"
                                  : api == QSGRendererInterface::Software ? "software" : "other";
-            qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz", renderer, refresh);
+            qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz, presentation %s",
+                  renderer, refresh, qgetenv("ORCA_DISPLAY_BACKEND").left(32).constData());
             if (api == QSGRendererInterface::OpenGL) {
                 // Query the active GLES implementation on the render thread.
                 // Loading is conditional so the CPU-only payload stays unchanged.

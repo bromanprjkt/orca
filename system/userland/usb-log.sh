@@ -1,5 +1,5 @@
 #!/bin/sh
-# Periodic diagnostic snapshots over CDC ACM. Never execute USB input.
+# Collect bounded diagnostics for ORCA's own CDC ACM protocol service.
 set -eu
 
 usb_log_snapshot() {
@@ -61,6 +61,8 @@ usb_log_snapshot() {
         done
     done
     printf '\nQt session\n'
+    grep -E 'linuxfb|DRM|Keys' "$state/boot.log" 2>/dev/null | tail -n 8 || :
+    grep -Ei 'DRM|dumb|flip|QPA|No usable|Could not' "$state/drm-startup.log" 2>/dev/null | tail -n 12 || :
     grep -E '^ORCA (graphics|frames|device keys|CPU)' "$state/session/shell.log" 2>/dev/null | tail -n 12 || :
     printf '\nTouch report counters\n'
     for device in "$sysfs"/bus/i2c/devices/*-0038; do
@@ -95,10 +97,11 @@ usb_device_status() {
     for device in "$sysfs"/class/input/input*; do
         [ -r "$device/name" ] || continue
         case $(cat "$device/name") in
-            pm8941_pwrkey|pm8941_resin|gpio-keys) cat "$device/name" ;;
+            pm8941_pwrkey|pm8941_resin|gpio-keys|gpio_keys) cat "$device/name" ;;
         esac
     done
     if [ -r "$state/kernel-debug.log" ]; then tail -n 8 "$state/kernel-debug.log"; fi
+    grep -E 'linuxfb|DRM|Keys' "$state/boot.log" 2>/dev/null | tail -n 4 || :
 }
 
 [ "$(id -u)" = 0 ] && [ -f /etc/orca-topaz ] && [ -d /run/orca ] || exit 1
@@ -106,33 +109,57 @@ umask 077
 if [ -d /sys/kernel/debug ]; then
     mount -t debugfs -o nosuid,nodev,noexec debugfs /sys/kernel/debug 2>/dev/null || :
 fi
+write_debug_files() {
+    debug=/run/orca/debug
+    mkdir -p "$debug"
+    chmod 755 "$debug"
+    {
+        printf 'ORCA USB debug protocol 1\n'
+        cat /etc/orca-release
+        uname -r
+        printf 'Uptime '
+        cut -d ' ' -f 1 /proc/uptime
+        cat /run/orca/device-status
+    } >"$debug/status.tmp"
+    usb_log_snapshot /sys /proc /run/orca >"$debug/snapshot.tmp"
+    cat /run/orca/kernel-debug.log >"$debug/kernel.tmp"
+    grep -E '^ORCA (graphics|frames|CPU)' /run/orca/session/shell.log 2>/dev/null |
+        tail -n 24 >"$debug/frames.tmp" || :
+    {
+        printf 'Input devices\n'
+        for input in /sys/class/input/input*; do
+            [ -r "$input/name" ] || continue
+            cat "$input/name"
+            [ ! -r "$input/capabilities/key" ] || cat "$input/capabilities/key"
+        done
+        printf 'Input IRQ counters\n'
+        grep -Ei 'spmi|pm8941|resin|fts|4a88000' /proc/interrupts 2>/dev/null | head -n 32 || :
+        grep -E '^ORCA device keys' /run/orca/session/shell.log 2>/dev/null | tail -n 12 || :
+    } >"$debug/input.tmp"
+    for name in status snapshot kernel frames input; do
+        chmod 644 "$debug/$name.tmp"
+        mv "$debug/$name.tmp" "$debug/$name"
+    done
+}
 write_status() {
-    dmesg | grep -Ei 'ORCA Topaz (USB|key)|dwc3|g_serial|[Uu][Dd][Cc]|pm8941|1613000|spmi.*(error|fail)|failed to get clocks' |
-        tail -n 12 | cut -c1-200 >/run/orca/kernel-debug.log || :
+    dmesg | grep -Ei 'ORCA Topaz|dwc3|g_serial|[Uu][Dd][Cc]|pm8941|1613000|spmi|simpledrm|drm.*(error|fail)|failed to get clocks' |
+        tail -n 48 | cut -c1-200 >/run/orca/kernel-debug.log || :
     usb_device_status /sys /run/orca >/run/orca/device-status.tmp
     chmod 644 /run/orca/device-status.tmp
     mv /run/orca/device-status.tmp /run/orca/device-status
 }
 write_status
+write_debug_files
 [ "${1:-}" != --status ] || exit 0
-for second in $(seq 0 30); do
-    [ ! -c /dev/ttyGS0 ] || break
-    [ "$second" = 30 ] || sleep 1
-done
-if [ ! -c /dev/ttyGS0 ]; then
-    printf 'USB log port unavailable\n' >>/run/orca/boot.log
-    write_status
-    exit 1
-fi
+pid=''
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || :' EXIT
+trap 'exit 0' INT TERM
 while :; do
     write_status
-    {
-        usb_log_snapshot /sys /proc /run/orca
-        printf '\nORCA_KERNEL_LOG_BEGIN\n'
-        dmesg
-        printf 'ORCA_KERNEL_LOG_END\n'
-    } >/run/orca/usb-debug.log
-    # A disconnected host may block this process. Boot never waits for it.
-    cat /run/orca/usb-debug.log >/dev/ttyGS0 || :
-    sleep 15
+    write_debug_files
+    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+        /sbin/orca-usb-debug >>/run/orca/usb-debug-service.log 2>&1 &
+        pid=$!
+    fi
+    sleep 5
 done

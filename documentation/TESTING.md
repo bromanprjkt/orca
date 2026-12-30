@@ -58,19 +58,20 @@ Penerimaan 60 Hz memerlukan pengukuran fisik yang berulang pada Topaz, termasuk 
 
 ## Log USB sesi RAM Topaz
 
-Profil pengembangan menyediakan CDC ACM untuk konsol kernel dan snapshot berkala. Layanan ini hanya mengirim log. ADB dan shell USB belum disediakan. Sebelum uji fisik, pemeriksaan host memakai pseudo-terminal dan fixture sysfs. Pemeriksaan tersebut tidak membuktikan enumerasi USB di ponsel.
-
-Jalankan perekam sebelum perangkat memulai image diagnostik. Pilih nama berkas keluaran baru. Perintah ini tidak mengirim instruksi ke perangkat, mengubah slot atau menghapus data.
+Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Host membuka terminal dua arah untuk mengirim permintaan diagnostik yang dibatasi. Target tidak menjalankan shell atau layanan ADB. Uji unit menjalankan daemon C dan klien Python melalui terminal virtual, termasuk framing, timeout, batas ukuran, symlink, FIFO serta penyaringan data sensitif. Uji tersebut tidak membuktikan enumerasi ponsel.
 
 ```sh
-python3 -B scripts/validation/topaz_usb_log.py --wait 180 --seconds 60 --output out/topaz-usb-test.log
+./orca-debug devices
+./orca-debug status --wait 120
+./orca-debug snapshot --output /var/tmp/orca-snapshot.log
+./orca-debug logs --follow 60 --output /var/tmp/orca-kernel.log
+./orca-debug frames
+./orca-debug input
 ```
 
-Perekam memilih satu terminal CDC ACM dengan ID pengembangan `0525:a4a7` milik `g_serial`. Gunakan `--device /dev/ttyACM0` bila terdapat lebih dari satu kandidat. Batas data 8 MiB dan durasi maksimal satu jam. Berkas dibuat dengan mode `0600` tanpa menimpa hasil sebelumnya. Baris disaring untuk escape terminal, MAC serta nilai serial, IMEI, token dan password yang dikenali. Tinjau hasil penyaringan sebelum menerbitkan log.
+Klien memerlukan satu antarmuka `0525:a4a7` dan izin akses terminal host. Untuk beberapa antarmuka, tentukan `--port /dev/ttyACM0`. Berkas keluaran harus baru dan dibuat dengan mode `0600`. Jangan menyimpan dump mentah atau identitas unit. Layanan belum diautentikasi dan hanya ditujukan untuk image pengembangan.
 
-Keberhasilan memerlukan enumerasi USB fisik, penanda `ORCA_USB_LOG_BEGIN` atau pesan kernel ORCA, lalu keluaran tanpa error transfer. `ORCA_KERNEL_LOG_BEGIN` dan `ORCA_KERNEL_LOG_END` menandai snapshot dmesg. Keberhasilan capture tidak membuktikan driver lain berfungsi. Untuk sentuhan, cocokkan probe FTS, kenaikan penghitung IRQ dan laporan sah, gestur, koordinat tepi serta multitouch pada layar.
-
-Snapshot mencakup CPU online, kebijakan frekuensi yang tersedia, geometri framebuffer, driver DRM, node render, penghitung FTS serta baris diagnostik Qt terpilih. `/run/orca/device-status` berisi ringkasan startup untuk Tentang ponsel. `/run/orca/session/shell.log` menyimpan keluaran Qt di RAM. Setelah UI dimulai, keluaran konsol kernel dibatasi agar teks log tidak menimpa framebuffer. Log awal tetap terlihat dan ring buffer kernel tetap tersedia.
+Keberhasilan memerlukan enumerasi fisik, handshake `HELLO` yang cocok, serta balasan `STATUS` dan `SNAPSHOT` tanpa error transfer. `ORCA_USB_LOG_BEGIN` dan `ORCA_USB_LOG_END` membatasi isi snapshot. Untuk layar, cocokkan `presentation drm-dumb`, ikatan simpledrm dan statistik render. Untuk input, cocokkan perangkat PMIC, IRQ dan penghitung FTS dengan gerakan serta penekanan fisik. Kenaikan penghitung atau nilai refresh Qt belum membuktikan 60 Hz maupun scanout tanpa tearing.
 
 ## Verifikasi akselerasi GPU Topaz
 

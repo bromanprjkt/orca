@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 30 Desember 2026. Uji manual Topaz pada run 52667701699 mengonfirmasi Beranda dan sentuhan dasar setelah perbaikan pemindaian GPIO. Respons antarmuka masih lambat. Enumerasi CDC ACM gagal pada pemantauan host. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#build-gpio-dan-konsol-usb) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
+Pembaruan 30 Desember 2026. Uji manual Topaz pada run 52729709615 mengonfirmasi Beranda dan sentuhan dasar setelah perbaikan pemindaian GPIO. Respons antarmuka masih lambat. Enumerasi CDC ACM gagal pada pemantauan host. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. GitHub Actions berhasil merakit kernel Topaz dengan sesi konsol dan sesi Qt pada build terpisah. [Hasil integrasi](INTEGRATION.md#build-gpio-dan-konsol-usb) memisahkan bukti setiap revisi. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status) dan berlaku hanya untuk lingkup tiap baris.
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -34,7 +34,8 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | Profil RAM masih memakai CPU. DRM MSM belum diaktifkan. |
 | Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `INTEGRATION_TESTED` | Statistik dan fixture kapasitas diuji lokal. Perbaikan respons fisik belum diukur. |
 | Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `COMPILED` | Jalur kernel terkompilasi, alur Qt diuji. Tombol fisik, backlight dan suspend belum terverifikasi. |
-| PHY USB Femto v2 dan log CDC ACM | `IN_PROGRESS` | `COMPILED` | Kompilasi dan fixture log lulus. Enumerasi fisik revisi baru belum diuji. |
+| PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `INTEGRATION_TESTED` | Daemon dan klien lulus uji terminal virtual. Enumerasi fisik belum berhasil. |
+| Presentasi DRM dumb buffer | `IN_PROGRESS` | `INTEGRATION_TESTED` | Pemilihan simpledrm serta fallback fbdev lulus fixture. Rasterisasi tetap CPU, scanout fisik belum diukur. |
 
 ## Prioritas berikutnya
 

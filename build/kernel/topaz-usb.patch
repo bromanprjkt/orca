@@ -7,12 +7,12 @@
 +config QCOM_TOPAZ_USB
 +	bool "Topaz RAM USB diagnostic binding adapter"
 +	depends on QCOM_TOPAZ_INPUT && USB_DWC3_QCOM=y && USB_DWC3_GADGET
-+	depends on USB_G_SERIAL=y && U_SERIAL_CONSOLE
++	depends on USB_G_SERIAL=y
 +	depends on PHY_QCOM_USB_SNPS_FEMTO_V2=y
 +	help
-+	  Adapt the verified Khaje DWC3 wrapper for USB2 peripheral logging.
++	  Adapt the verified Khaje DWC3 wrapper for USB2 diagnostics.
 +	  Use the upstream Femto PHY with firmware-owned supply rails.
-+	  The RAM session exposes a CDC ACM log port without a login shell.
++	  The RAM session exposes CDC ACM without a login shell.
 +	  Host mode, suspend and persistent storage access are not supported.
 +
  config QCOM_PAS
