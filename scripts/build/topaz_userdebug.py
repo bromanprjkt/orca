@@ -193,8 +193,10 @@ def check_ext4(image, info):
             expected[name] = (0o100755, 0, 0)
         require(tool("debugfs", "-R", "cat /etc/polkit-1/rules.d/10-orca.rules", image) == mobile.RULE.read_text(),
                 "wrong permissions for mobile services")
+        require(tool("debugfs", "-R", "cat /etc/udev/rules.d/99-orca-controls.rules", image) == mobile.DEVICE_RULES.read_text(),
+                "wrong device control permissions")
         for name in ("usr/share/zoneinfo/Asia/Jakarta", "usr/share/zoneinfo/Asia/Kathmandu",
-                     "etc/polkit-1/rules.d/10-orca.rules"):
+                     "etc/polkit-1/rules.d/10-orca.rules", "etc/udev/rules.d/99-orca-controls.rules"):
             expected[name] = (0o100644, 0, 0)
         expected["usr/share/zoneinfo/zone.tab"] = (0o100444, 0, 0)
         expected["etc/polkit-1/rules.d"] = (0o40750, 0, mobile.ACCOUNTS["polkitd"])

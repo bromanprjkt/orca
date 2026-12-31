@@ -64,6 +64,12 @@ class TopazUserdebugTests(unittest.TestCase):
             mobile.configure(root)
             self.assertIn("orca:x:1000:1000:orca:/home/orca:/sbin/nologin", (etc / "passwd").read_text())
             self.assertIn("orca:!:", (etc / "shadow").read_text())
+            rule = etc / "udev/rules.d/99-orca-controls.rules"
+            self.assertEqual(rule.read_bytes(), mobile.DEVICE_RULES.read_bytes())
+            self.assertEqual(rule.stat().st_mode & 0o777, 0o644)
+            self.assertIn('SUBSYSTEM=="backlight"', rule.read_text())
+            self.assertIn('KERNEL=="controlC0"', rule.read_text())
+            self.assertNotIn('MODE="0666"', rule.read_text())
             for service in mobile.INIT_SCRIPTS:
                 path = etc / "runlevels/default" / service.name
                 self.assertTrue(path.is_symlink())

@@ -14,8 +14,9 @@ import rootfs
 LOCK = ROOT / "build/rootfs/topaz-mobile.json"
 RUNTIME = ROOT / "system/userdebug"
 RULE = RUNTIME / "10-orca.rules"
+DEVICE_RULES = RUNTIME / "99-orca-controls.rules"
 INIT_SCRIPTS = (RUNTIME / "orca-fprintd", RUNTIME / "orca-wifi", RUNTIME / "orca-ntpd")
-SOURCES = [Path(__file__).resolve(), LOCK, RULE, *INIT_SCRIPTS]
+SOURCES = [Path(__file__).resolve(), LOCK, RULE, DEVICE_RULES, *INIT_SCRIPTS]
 SERVICES = {"sysinit": ("udev", "udev-trigger"), "boot": ("swclock", "dbus", "polkit"),
             "default": ("orca-wifi", "modemmanager", "networkmanager", "bluetooth", "orca-fprintd", "orca-ntpd")}
 ACCOUNTS = {"messagebus": 80, "polkitd": 102, "ntp": 123, "orca": 1000}
@@ -65,6 +66,10 @@ def configure(tree):
                 output.write(line + "\n")
     rule = tree / "etc/polkit-1/rules.d" / RULE.name
     shutil.copyfile(RULE, rule)
+    rule.chmod(0o644)
+    rule = tree / "etc/udev/rules.d" / DEVICE_RULES.name
+    rule.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    shutil.copyfile(DEVICE_RULES, rule)
     rule.chmod(0o644)
     for script in INIT_SCRIPTS:
         service = tree / "etc/init.d" / script.name
