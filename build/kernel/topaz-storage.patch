@@ -80,3 +80,14 @@
  obj-$(CONFIG_QCOM_TOPAZ_GPU)	+= topaz-gpu.o topaz-adreno.dtbo.o
  obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
  obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
+--- a/drivers/usb/dwc3/gadget.c
++++ b/drivers/usb/dwc3/gadget.c
+@@ -4023,7 +4023,7 @@
+ 	case DWC3_DEPEVT_RXTXFIFOEVT:
+ 		break;
+ 	default:
+-		dev_err(dwc->dev, "unknown endpoint event %d\n", event->endpoint_event);
++		dev_err_ratelimited(dwc->dev, "unknown endpoint event %d\n", event->endpoint_event);
+ 		break;
+ 	}
+ }

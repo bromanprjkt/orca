@@ -5,6 +5,7 @@
 #include <linux/init.h>
 #include <linux/interconnect.h>
 #include <linux/kernel.h>
+#include <linux/kmsg_dump.h>
 #include <linux/libfdt.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
@@ -15,6 +16,7 @@
 #include <linux/workqueue.h>
 
 #include "topaz-storage-fdt.h"
+#include "topaz-storage-log.h"
 
 extern const u8 __dtbo_topaz_ufs_begin[], __dtbo_topaz_ufs_end[];
 
@@ -174,11 +176,55 @@ static void topaz_log_probes(void)
 	pr_notice("ORCA SMMU DT | %s\n", topaz_smmu_counts);
 }
 
+/* Keep the earliest supplier failures when unrelated drivers fill the
+ * ring buffer. This worker stops once the kernel starts userspace.
+ */
+static void topaz_log_storage_errors(void)
+{
+	static char saved[6][160];
+	static unsigned int count;
+	static u64 sequence;
+	struct kmsg_dump_iter iter;
+	char line[256];
+	char *message;
+	size_t len;
+	unsigned int i, offset, records = 0;
+
+	kmsg_dump_rewind(&iter);
+	if (iter.cur_seq < sequence)
+		iter.cur_seq = sequence;
+	while (records++ < 4096 && count < ARRAY_SIZE(saved) &&
+	       iter.cur_seq < iter.next_seq &&
+	       kmsg_dump_get_line(&iter, false, line, sizeof(line) - 1, &len)) {
+		line[min(len, sizeof(line) - 1)] = 0;
+		if (!topaz_storage_log_match(line))
+			continue;
+		message = line[0] == '[' ? strchr(line, ']') : NULL;
+		message = strim(message ? message + 1 : line);
+		for (i = 0; i < count; i++)
+			if (!strncmp(saved[i], message, sizeof(saved[i]) - 1))
+				break;
+		if (i == count)
+			strscpy(saved[count++], message, sizeof(saved[0]));
+	}
+	sequence = iter.cur_seq;
+	if (!count)
+		pr_notice("ORCA UFS err | no supplier errors captured\n");
+	for (i = 0; i < count; i++)
+		for (offset = 0; saved[i][offset]; offset += 38) {
+			pr_err("ORCA UFS err | %.*s\n", 38, saved[i] + offset);
+			if (strlen(saved[i] + offset) <= 38)
+				break;
+		}
+}
+
 static void topaz_root_status(struct work_struct *work)
 {
 	if (READ_ONCE(system_state) == SYSTEM_SCHEDULING) {
 		pr_notice("ORCA Topaz | still waiting for kernel init or root\n");
 		topaz_log_probes();
+		topaz_log_storage_errors();
+		schedule_delayed_work(to_delayed_work(work), 6 * HZ);
 	}
 }
 

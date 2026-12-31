@@ -52,6 +52,14 @@ Perbaikan menerima properti yang hilang atau satu sel positif. Nilai nol, proper
 
 **`COMPILED` dan `UNIT_TESTED`.** Kconfig efektif dan sembilan objek AArch64 lulus pemeriksaan LLVM 23.1.7. Penerapan overlay UFS dan GPU serta pemeriksaan suplai USB dan layar lulus pada DTB referensi. Uji libfdt dengan ASan dan UBSan lulus untuk properti opsional, penolakan data rusak dan perlindungan handoff. Uji pembatas mencakup seluruh pasangan jumlah perangkat keras dan firmware dari 0 sampai 256. Seluruh 155 uji unit Python lulus. Diagnosis baru menampilkan nilai DT atau `absent` melalui `ORCA SMMU DT`, lalu driver melaporkan jumlah efektif. Keberhasilan probe UFS, pemasangan ext4 dan boot OpenRC pada revisi perbaikan masih memerlukan uji fisik.
 
+### Uji perbaikan pembatas SMMU
+
+[Run 52936494676](https://github.com/bromanprjkt/orca/actions/runs/52936494676) untuk revisi `dd3a3fd2a3f6` meluluskan rootfs, Qt ARM64, kernel dan perakitan boot. Log kompilasi kernel tidak memuat peringatan atau kesalahan. Ketiga digest arsip Actions, manifes, konfigurasi tertanam dan kontainer v4 lulus verifikasi lokal. SHA-256 `boot.img` sebesar 21.549.056 byte adalah `2982df00890007fe77f82d1b863a8c2616a23ad4f41da6ad346e3b57de379817`. Isi shell, program init dan kontrak rootfs cocok dengan ext4 run `52903478235` yang masih terpasang.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Transfer pertama terputus saat `Sending`. Setelah koneksi Fastboot dipulihkan, pengiriman, penulisan `boot_a` dan reboot dikonfirmasi berhasil pada 31 Desember 2026 pukul 16.28.34 WIB. Userdata dan slot `b` dipertahankan. Foto berikutnya menunjukkan `unknown endpoint event 0` berulang pada DWC3 dan pesan `sync_state() pending` dari penyedia clock serta interconnect. Sekitar detik ke-42, pencarian `PARTLABEL=userdata` kembali berakhir dengan `unknown-block(0,0)` dan kernel panic. Baris status UFS dan SMMU sebelumnya tidak terlihat pada foto ini. Host mencatat kegagalan enumerasi USB `-71` dan tidak menerima laporan ORCA. Penyebab probe UFS pada revisi ini belum terisolasi.
+
+Perubahan diagnosis berikutnya mempertahankan enam kesalahan awal dari driver UFS, SMMU, RPM, APCS dan interconnect. Salinan dibatasi 160 byte per pesan dan dipecah menjadi baris pendek pada konsol. Log lain dan salinan diagnosis sendiri dikecualikan. Worker mengulang status setiap enam detik selama kernel masih menyiapkan root, lalu berhenti setelah userspace dimulai. Pelaporan kejadian endpoint DWC3 yang tidak dikenal memakai pembatas laju standar kernel. Penanganan kejadian USB dan konfigurasi DMA tidak berubah. Perubahan ini membantu mengidentifikasi kegagalan penyimpanan dan belum membuktikan perbaikan boot.
+
 ## Profil grafis dan layanan Topaz
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.

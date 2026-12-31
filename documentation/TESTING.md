@@ -38,6 +38,8 @@ Sebelum root tersedia, periksa [ringkasan konsol](USERDEBUG.md#diagnosis-sebelum
 
 Pada penolakan jumlah SMMU, cocokkan `ORCA SMMU DT` dengan jumlah efektif pada log driver. Uji libfdt harus menerima properti override hilang dan satu sel positif, serta menolak nilai nol, properti kosong dan beberapa sel. Uji pembatas memastikan nilai efektif tidak melampaui jumlah perangkat keras, override atau batas akses port. Pemeriksaan MMIO, IRQ, jalur interconnect, endpoint SDE dan bank aktif tetap wajib. `unknown-block(0,0)` tanpa disk SCSI terdaftar menunjukkan bahwa kernel belum menemukan perangkat root. Penghapusan ext4 tidak memperbaiki tahap enumerasi ini.
 
+Uji pemilihan log memeriksa pesan gagal, probe tertunda, pesan normal, endpoint USB dan salinan diagnosis sendiri. Setelah boot gagal, ringkasan probe serta kesalahan penyedia harus tetap terbaca menjelang panic. Pembatas laju DWC3 hanya mengurangi pengulangan pesan. Ia tidak menjadi bukti perbaikan enumerasi USB atau DMA.
+
 Bukti boot fisik harus mencakup penemuan host UFS, tabel GPT, pemasangan ext4 pada `/`, penanda `ORCA userdebug | root=PARTLABEL=userdata | ext4 rw` dan OpenRC `default`. Untuk menerima persistensi, periksa kembali berkas uji setelah reboot pada sistem yang sama. Pengujian ini memerlukan persiapan pemulihan dan persetujuan perangkat tersendiri.
 
 ## Antarmuka dan kegagalan boot

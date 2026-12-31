@@ -45,7 +45,7 @@ TOPAZ_GPU = [DEVICE / "drivers/firmware/qcom" / name
              for name in ("topaz-gpu.c", "topaz-gpu-fdt.h", "topaz-adreno.dtso")]
 TOPAZ_STORAGE = [DEVICE / "drivers/interconnect/qcom/khaje.c",
                  *(DEVICE / "drivers/firmware/qcom" / name
-                   for name in ("topaz-storage.c", "topaz-storage-fdt.h", "topaz-ufs.dtso"))]
+                   for name in ("topaz-storage.c", "topaz-storage-fdt.h", "topaz-storage-log.h", "topaz-ufs.dtso"))]
 TOPAZ_SMMU = [DEVICE / "drivers/iommu/arm/arm-smmu/topaz-smmu.h"]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
          "gpu_clocks": (GPU_CLOCKS, "gpucc-khaje.patch"),

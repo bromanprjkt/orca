@@ -9,6 +9,7 @@
 #include "topaz-input-fdt.h"
 #include "topaz-ufs-fdt.h"
 #include "topaz-storage-fdt.h"
+#include "topaz-storage-log.h"
 #include "topaz-smmu.h"
 #include "topaz-usb-fdt.h"
 #include "topaz-keys-fdt.h"
@@ -628,6 +629,21 @@ static void smmu_handoff_tests(void)
 	assert(plan.streams == 3 && plan.banks == 3 && plan.scratch == -1);
 }
 
+static void storage_log_tests(void)
+{
+	assert(!topaz_storage_log_match(NULL));
+	assert(!topaz_storage_log_match(""));
+	assert(topaz_storage_log_match("ufs-qcom 4804000.ufshc: error -517: supplier unavailable"));
+	assert(topaz_storage_log_match("phy-qcom-qmp-ufs 4807000.ufsphy_mem: Failed to init"));
+	assert(topaz_storage_log_match("arm-smmu c600000.apps-smmu: failed to probe"));
+	assert(topaz_storage_log_match("platform soc:rpm-glink: deferred probe pending"));
+	assert(!topaz_storage_log_match("ORCA UFS err | soc:rpm-glink: failed to probe"));
+	assert(!topaz_storage_log_match("dwc3 4e00000.dwc3: unknown endpoint event 0"));
+	assert(!topaz_storage_log_match("ufs-qcom 4804000.ufshc: registered successfully"));
+	assert(!topaz_storage_log_match("unrelated device: failed"));
+	puts("Topaz UFS diagnostic log selection tests passed");
+}
+
 static void storage_tests(void)
 {
 	static const struct {
@@ -981,6 +997,7 @@ int main(void)
 	puts("Topaz input FDT binding tests passed");
 	ufs_tests();
 	smmu_handoff_tests();
+	storage_log_tests();
 	storage_tests();
 	scanout_usb_tests();
 	power_tests();

@@ -368,7 +368,11 @@
       "drivers/interconnect/qcom/icc-common.c": "a7f013353a94e3b8b7f1607c1fc8dd9321ae3101e4e60fc2287b5e0a51ac4811",
       "drivers/interconnect/qcom/icc-rpm.c": "109da7889ed4c56abd495cb8f5748238c886398f90f702b3b0a0966c7325ba22",
       "drivers/firmware/qcom/Kconfig": "e90fccd4b370c882b586cde94e6e4b63ab7ddaf50d2fd4ef48871a023d426e68",
-      "drivers/firmware/qcom/Makefile": "9e312ffcfe4918ed6bdd214fc0bbd5a0a62f7bfc50d51d5fcc6e5833081fd662"
+      "drivers/firmware/qcom/Makefile": "9e312ffcfe4918ed6bdd214fc0bbd5a0a62f7bfc50d51d5fcc6e5833081fd662",
+      "drivers/usb/dwc3/gadget.c": "8f22293288057aa4e1a8a3999b145e953850b20b28328895ec972b73e5047747"
+    },
+    "upstream_sha256": {
+      "drivers/usb/dwc3/gadget.c": "b9ae896615c7e71ef628a24edc31666ca2d0456e3d96d789fe399a7257280b93"
     }
   },
   "topaz_smmu": {

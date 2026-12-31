@@ -25,6 +25,7 @@ Konsol awal menggandakan ukuran glyph 8 × 16 piksel. Saat `fbcon` mengambil ali
 | `ORCA Topaz DSI` | `L9 VDDIO 1800 mV requested` menandai permintaan suplai dalam overlay. `VDDIO unverified` berarti L9 tetap mengikuti firmware. Keduanya belum membuktikan tegangan aktual. |
 | `ORCA Topaz SMMU` | `display translations` menghitung pemetaan layar aktif yang dipertahankan. Angka nol berarti tidak ada entri translasi yang cocok. |
 | `ORCA SMMU DT` | Nilai properti jumlah grup dan bank pada DT firmware. `absent` memakai jumlah perangkat keras dengan batas akses port. `invalid` menunjukkan panjang atau struktur properti yang tidak dapat dibaca. Jumlah efektif diperiksa saat driver terikat. |
+| `ORCA UFS err` | Salinan terbatas dari enam kesalahan awal pada penyedia penyimpanan. Pesan dipecah menjadi bagian 38 karakter. `no supplier errors captured` berarti belum ada pesan yang cocok dalam ring buffer yang terbaca. |
 | `ORCA Topaz ABL scanout bandwidth active` | Driver berhasil meminta bandwidth untuk layar firmware. |
 | `ORCA Topaz GPT` | `found` berarti label `userdata` sudah ditemukan. `pending` berarti pencarian masih dapat berlanjut selama `rootwait`. |
 | `ORCA Topaz pre-init`, `ORCA APCS` dan `ORCA BIMC` | Status RPM, SMMU, mailbox APCS, bandwidth layar, BIMC, PHY dan host UFS. Nilai `busy` berarti kunci perangkat sedang dipakai. `display BW missing` berarti perangkat untuk permintaan bandwidth layar belum terdaftar. |
@@ -34,7 +35,7 @@ Konsol awal menggandakan ukuran glyph 8 × 16 piksel. Saat `fbcon` mengambil ali
 | `Run /sbin/orca-init as init process` | Kernel mencoba menjalankan PID 1. |
 | `ORCA userdebug` dengan `ext4 rw` | Init memvalidasi partisi dan memasang ulang root dalam mode baca tulis sebelum menyerahkan kendali ke BusyBox. |
 
-Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan kedua berjalan 12 detik setelah akhir inisialisasi subsistem jika kernel masih dalam tahap `SYSTEM_SCHEDULING`. Jika layar berhenti, catat empat baris dari `ORCA Topaz pre-init` hingga `ORCA UFS DT`. Laporan USB memerlukan layanan sesi yang dimulai setelah OpenRC. Pertahankan `userdata` saat mendiagnosis kernel agar rootfs tetap tersedia.
+Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan berikutnya berjalan 12 detik setelah akhir inisialisasi subsistem, lalu diulang setiap enam detik selama kernel masih dalam tahap `SYSTEM_SCHEDULING`. Catat baris `ORCA Topaz pre-init`, `ORCA UFS DT`, `ORCA SMMU DT` dan `ORCA UFS err`. Pencarian kesalahan membaca maksimal 4.096 rekaman dalam satu putaran dan menyimpan enam pesan unik. Laporan USB memerlukan layanan sesi yang dimulai setelah OpenRC. Pertahankan `userdata` saat mendiagnosis kernel agar rootfs tetap tersedia.
 
 ## Layanan profil grafis
 
