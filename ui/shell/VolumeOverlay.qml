@@ -22,7 +22,9 @@ Item {
     y: Math.round(Math.max(72, host.height * 0.22))
     opacity: entrance
     Accessible.role: Accessible.Indicator
-    Accessible.name: available ? "Volume " + percent + "%" : "Audio belum tersedia"
+    readonly property string status: keys?.volumeBusy ? "Memeriksa audio…"
+        : keys?.volumeStatus || "Audio belum tersedia. Pengendali volume belum ditemukan."
+    Accessible.name: available ? "Volume " + percent + "%" : status
 
     function present(fromKey: bool): void {
         if (host.screenOff || host.panel === "controls") return
@@ -85,7 +87,7 @@ Item {
         }
         Label {
             anchors.centerIn: parent
-            text: "—"
+            text: "?"
             color: "#c4cdd2"
             visible: !overlay.available && overlay.narrow < 0.6
             font.pixelSize: 20
@@ -100,20 +102,20 @@ Item {
         height: message.implicitHeight + 22
         radius: 18
         tintStrength: 0.86
-        visible: !overlay.available && overlay.narrow < 1
-        opacity: 1 - overlay.narrow
+        visible: !overlay.available
         Label {
             id: message
+            objectName: "volumeUnavailableMessage"
             anchors.fill: parent
             anchors.margins: 11
-            text: overlay.keys?.volumeBusy ? "Memeriksa audio…" : "Audio belum tersedia"
+            text: overlay.status
             color: "white"
             font.pixelSize: 13
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
         }
     }
-    Timer { id: hideDelay; interval: 1600; onTriggered: { if (overlay.keys?.volumeHeld) restart(); else overlay.shown = false } }
+    Timer { id: hideDelay; interval: overlay.available ? 1600 : 3000; onTriggered: { if (overlay.keys?.volumeHeld) restart(); else overlay.shown = false } }
     Timer { id: holdDelay; interval: 520; onTriggered: if (overlay.shown && overlay.keys?.volumeHeld) overlay.compact = true }
     Timer { id: burst; interval: 600; onTriggered: overlay.presses = 0 }
     Connections {

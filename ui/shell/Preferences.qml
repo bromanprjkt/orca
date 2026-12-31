@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic
 Flickable {
     id: settings
     required property var host
+    readonly property var radios: host.connectivity.radios.state
     readonly property string query: search.text.trim().toLowerCase()
     objectName: "preferences"
     contentWidth: width
@@ -247,19 +248,22 @@ Flickable {
             Option {
                 key: "networkSettings"; symbol: "wifi"; text: "Wi-Fi"; toggle: false; tint: "#4daaff"
                 keywords: "jaringan wifi ethernet koneksi"
-                detail: ({connected: "Terhubung", detected: "Terdeteksi", "soft-blocked": "Mati", "hard-blocked": "Diblokir"})[settings.host.connectivity.wifi] || "Tidak tersedia"
+                detail: settings.radios.wifiAvailable ? settings.radios.wifiOn
+                    ? settings.host.connectivity.wifi === "connected" ? "Terhubung" : "Aktif" : "Mati"
+                    : settings.radios.wifiStatus || ({connected: "Terhubung", detected: "Terdeteksi", "soft-blocked": "Mati", "hard-blocked": "Diblokir", unknown: "Status belum terbaca"})[settings.host.connectivity.wifi] || "Tidak tersedia"
                 onClicked: settings.host.showNetwork("wifi")
             }
             Option {
                 key: "bluetoothSettings"; symbol: "bluetooth"; text: "Bluetooth"; toggle: false; tint: "#4daaff"
                 keywords: "jaringan nirkabel koneksi perangkat"
-                detail: ({connected: "Terhubung", detected: "Terdeteksi", "soft-blocked": "Mati", "hard-blocked": "Diblokir"})[settings.host.connectivity.bluetooth] || "Tidak tersedia"
+                detail: settings.radios.btAvailable ? settings.radios.btOn ? "Aktif" : "Mati"
+                    : settings.radios.btStatus || ({detected: "Terdeteksi", "soft-blocked": "Mati", "hard-blocked": "Diblokir", unknown: "Status belum terbaca"})[settings.host.connectivity.bluetooth] || "Tidak tersedia"
                 onClicked: settings.host.showNetwork("bt")
             }
             Option {
                 key: "cellularSettings"; symbol: "cellular"; text: "Seluler"; toggle: false; tint: "#58d883"
                 keywords: "jaringan sim kartu data sinyal apn"
-                detail: settings.host.connectivity.simReady ? "SIM siap" : "Tidak tersedia"
+                detail: settings.host.connectivity.sim
                 onClicked: settings.host.showNetwork("cell")
             }
         }
@@ -316,7 +320,8 @@ Flickable {
                 keywords: "daya baterai pengisian charging persentase voltase siklus"
                 property bool expanded: false
                 readonly property var cell: settings.host.battery
-                detail: (cell.percent >= 0 ? cell.percent + "% · " : "") + cell.status
+                detail: cell.busy && cell.percent < 0 ? "Membaca baterai…"
+                        : (cell.percent >= 0 ? cell.percent + "% · " : "") + (cell.message || cell.status)
                         + (expanded ? "\nTegangan " + (cell.millivolts >= 0 ? cell.millivolts + " mV" : "belum terbaca")
                          + "\nSiklus " + (cell.cycles >= 0 ? String(cell.cycles) : "belum terbaca") : "")
                 onClicked: { expanded = !expanded; cell.sample(); Qt.callLater(() => settings.reveal(batteryOption)) }

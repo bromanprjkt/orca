@@ -212,6 +212,28 @@ class TopazUserdebugTests(unittest.TestCase):
                 session.check_config(self.config)
         self.assertNotIn("ignore_loglevel", values["CMDLINE"])
 
+    def test_runtime_driver_candidates_require_their_linux_subsystems(self):
+        values = kernel.parse_config(self.options)
+        required = ("SPMI_PMIC_CLKDIV", "IIO", "QCOM_SPMI_ADC5", "THERMAL", "THERMAL_HWMON",
+                    "QCOM_SPMI_TEMP_ALARM", "QCOM_SPMI_ADC_TM5", "QCOM_TSENS", "NVMEM_QCOM_QFPROM",
+                    "SOUND", "SND", "SND_PCM", "SND_SOC", "SND_SOC_QCOM", "QCOM_APR",
+                    "SND_SOC_QDSP6", "SOUNDWIRE", "SOUNDWIRE_QCOM", "SND_SOC_WCD937X_SDW",
+                    "DMADEVICES", "QCOM_BAM_DMA", "QCOM_GPI_DMA", "SPI", "SPI_QCOM_GENI",
+                    "QCOM_SYSMON", "QCOM_RMTFS_MEM", "QCOM_PD_MAPPER", "RPMSG_CHAR",
+                    "PWM", "NEW_LEDS", "LEDS_CLASS_MULTICOLOR", "LEDS_QCOM_LPG")
+        for name in required:
+            with self.subTest(option=name):
+                self.assertEqual(values[name], "y")
+                self.config.write_text(self.options + f"CONFIG_{name}=n\n")
+                with self.assertRaisesRegex(ValueError, name):
+                    session.check_config(self.config)
+        for name in ("USB", "SUSPEND", "TYPEC", "CHARGER_BQ25890"):
+            with self.subTest(option=name):
+                self.assertEqual(values[name], "n")
+                self.config.write_text(self.options + f"CONFIG_{name}=y\n")
+                with self.assertRaisesRegex(ValueError, name):
+                    session.check_config(self.config)
+
     def test_ufs_suppliers_are_required_before_root_mount(self):
         values = kernel.parse_config(self.options)
         for key in ("QCOM_TOPAZ_STORAGE", "INTERCONNECT_QCOM_KHAJE", "INTERCONNECT_QCOM_SMD_RPM",

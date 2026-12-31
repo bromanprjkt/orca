@@ -1,12 +1,85 @@
 #pragma once
 
 #include <QFile>
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QRegularExpression>
+#include <QScreen>
 #include <QStringList>
 #include <QVariantMap>
+#if QT_CONFIG(opengl)
+#include <QOpenGLContext>
+#endif
+#include <atomic>
+#include <memory>
 #include <sys/utsname.h>
 
 // Read only public model/build fields. Never expose a serial, fingerprint or the kernel command line.
 namespace SystemInfo {
+inline QVariantMap graphicsStatus(const QString &api, const QString &vendor = {},
+                                  const QString &renderer = {}, const QString &version = {})
+{
+    const auto clean = [](QString text) {
+        return text.remove(QRegularExpression(QStringLiteral("[\\p{Cc}\\p{Cf}]"))).left(160).simplified();
+    };
+    const auto name = clean(renderer);
+    const auto lower = name.toLower();
+    const bool cpu = api == "software" || lower.contains("llvmpipe") || lower.contains("softpipe")
+        || lower.contains("swrast") || lower.contains("software rasterizer")
+        || lower.contains("swiftshader") || lower.contains("lavapipe");
+    return {{"api", api}, {"vendor", clean(vendor)}, {"renderer", name}, {"version", clean(version)},
+            {"acceleration", cpu ? "cpu" : "unknown"},
+            {"message", cpu ? QObject::tr("Rendering CPU. Akselerasi GPU tidak digunakan.")
+                            : QObject::tr("Akselerasi GPU belum diverifikasi pada target.")}};
+}
+
+inline void observeGraphics(QQuickWindow *window)
+{
+    window->setProperty("graphicsInfo", graphicsStatus(QStringLiteral("unknown")));
+    const auto platform = QGuiApplication::platformName();
+    const auto presentation = QString::fromLatin1(qgetenv("ORCA_DISPLAY_BACKEND").left(32))
+        .remove(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]")));
+    const auto refresh = window->screen() ? window->screen()->refreshRate() : 0.0;
+    const auto pending = std::make_shared<std::atomic_bool>(true);
+    QObject::connect(window, &QQuickWindow::beforeRendering, window, [window, platform, presentation, refresh, pending] {
+        if (!pending->exchange(false)) return;
+        const auto api = window->rendererInterface()->graphicsApi();
+        const auto name = api == QSGRendererInterface::OpenGL ? QStringLiteral("OpenGL")
+                        : api == QSGRendererInterface::Vulkan ? QStringLiteral("Vulkan")
+                        : api == QSGRendererInterface::Software ? QStringLiteral("software")
+                        : QStringLiteral("unknown");
+        QString vendor, renderer, version;
+#if QT_CONFIG(opengl)
+        if (api == QSGRendererInterface::OpenGL) {
+            // The scene graph's GL context is current on this render thread.
+            auto *context = QOpenGLContext::currentContext();
+            using GetString = const unsigned char *(*)(unsigned int);
+            const auto getString = context ? reinterpret_cast<GetString>(context->getProcAddress("glGetString")) : nullptr;
+            if (getString) {
+                const auto text = [getString](unsigned int field) {
+                    const auto *value = getString(field);
+                    return value ? QString::fromLatin1(reinterpret_cast<const char *>(value)) : QString{};
+                };
+                vendor = text(0x1f00); renderer = text(0x1f01); version = text(0x1f02);
+            }
+        }
+#endif
+        auto info = graphicsStatus(name, vendor, renderer, version);
+        info["platform"] = platform;
+        info["presentation"] = presentation;
+        qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz, presentation %s, platform %s",
+              qPrintable(name), refresh, qPrintable(presentation), qPrintable(platform));
+        if (!renderer.isEmpty())
+            qInfo("ORCA graphics: GL vendor %s, renderer %s, version %s", qPrintable(info["vendor"].toString()),
+                  qPrintable(info["renderer"].toString()), qPrintable(info["version"].toString()));
+        QMetaObject::invokeMethod(window, [window, info] { window->setProperty("graphicsInfo", info); }, Qt::QueuedConnection);
+    }, Qt::DirectConnection);
+    QObject::connect(window, &QQuickWindow::sceneGraphInvalidated, window, [window, pending] {
+        *pending = true;
+        window->setProperty("graphicsInfo", graphicsStatus(QStringLiteral("unknown")));
+    });
+}
+
 inline QString read(const QString &path, int limit = 256)
 {
     QFile file(path);

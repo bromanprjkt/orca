@@ -61,19 +61,25 @@ static int topaz_bq_probe(struct i2c_client *client)
 		.drv_data = client, .fwnode = dev_fwnode(&client->dev),
 		.no_wakeup_source = true,
 	};
+	struct power_supply *psy;
 	int id, part;
 
-	if (client->addr != 0x6a || !i2c_check_functionality(client->adapter,
-							    I2C_FUNC_SMBUS_READ_BYTE_DATA))
-		return -ENODEV;
+	if (client->addr != 0x6a)
+		return dev_err_probe(&client->dev, -ENODEV, "unsupported I2C address\n");
+	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_READ_BYTE_DATA))
+		return dev_err_probe(&client->dev, -ENODEV, "SMBus byte reads are unavailable\n");
 	id = i2c_smbus_read_byte_data(client, 0x14);
 	if (id < 0)
-		return id;
+		return dev_err_probe(&client->dev, id, "failed to read chip identity\n");
 	part = FIELD_GET(GENMASK(5, 3), id);
 	if ((id & BIT(7)) || (part != 3 && part != 7 &&
 			      !(part == 0 && ((id & 3) == 1 || (id & 3) == 2))))
-		return -ENODEV;
-	return PTR_ERR_OR_ZERO(devm_power_supply_register(&client->dev, &topaz_usb_desc, &cfg));
+		return dev_err_probe(&client->dev, -ENODEV, "unsupported chip identity\n");
+	psy = devm_power_supply_register(&client->dev, &topaz_usb_desc, &cfg);
+	if (IS_ERR(psy))
+		return dev_err_probe(&client->dev, PTR_ERR(psy),
+				     "failed to register USB power supply\n");
+	return 0;
 }
 
 static const struct of_device_id topaz_bq_match[] = {

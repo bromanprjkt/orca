@@ -41,7 +41,7 @@ Flickable {
         required property string section
         property bool wide: false
         readonly property bool available: !!center.report[radio + "Available"]
-        readonly property bool powered: !!center.report[radio + "On"]
+        readonly property bool powered: available && !!center.report[radio + "On"]
         readonly property string detail: !available ? "Belum tersedia" : powered ? "Aktif" : "Mati"
         Layout.fillWidth: true
         Layout.preferredWidth: 1
@@ -68,6 +68,7 @@ Flickable {
                 y: tile.wide ? (parent.height - height) / 2 : 9
                 enabled: tile.available && !center.radios.busy
                 Accessible.name: (tile.powered ? "Matikan " : "Aktifkan ") + tile.title
+                Accessible.description: center.report[tile.radio + "Status"] || tile.detail
                 background: GlassSurface {
                     host: center.host
                     radius: 24
@@ -179,6 +180,7 @@ Flickable {
                 title: "Kecerahan"
                 symbol: "sun"
                 percent: center.host.displayBrightness?.percent ?? -1
+                writable: center.host.displayBrightness?.writable ?? false
                 Layout.preferredWidth: center.unitWidth
                 Layout.preferredHeight: 218 + (center.host.largeText ? 38 : 0)
                 Layout.alignment: Qt.AlignTop
@@ -195,6 +197,30 @@ Flickable {
                 Layout.alignment: Qt.AlignTop
                 onAdjusted: percent => center.host.deviceKeys?.setVolume(percent)
             }
+        }
+        Label {
+            objectName: "brightnessMessage"
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            text: center.host.displayBrightness?.message || ""
+            visible: !!text
+            color: "#e0e7e8"
+            font.pixelSize: center.host.largeText ? 15 : 13
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            objectName: "volumeMessage"
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            text: center.host.deviceKeys?.volumeBusy ? "Memeriksa audio…" : center.host.deviceKeys?.volumeStatus || ""
+            visible: !!text
+            color: "#e0e7e8"
+            font.pixelSize: center.host.largeText ? 15 : 13
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
         }
         RowLayout {
             Layout.fillWidth: true

@@ -11,6 +11,7 @@
 #include "topaz-input-fdt.h"
 #include "topaz-keys-fdt.h"
 #include "topaz-cpu-fdt.h"
+#include "topaz-pmic-fdt.h"
 #include "topaz-storage-fdt.h"
 #include "topaz-fdt-log.h"
 
@@ -176,6 +177,40 @@ put_nodes:
 		of_node_put(nodes[i]);
 }
 
+static void __init topaz_pmic_prepare(const void *fdt)
+{
+	struct topaz_pmic_fdt wiring = {};
+	struct device_node *adc = NULL, *thermal = NULL;
+	const char *reason = topaz_pmic_check(fdt, &wiring);
+	__be32 channels[2], parent;
+	char path[256];
+
+	if (reason) {
+		pr_warn("ORCA Topaz PMIC thermal binding rejected (%s)\n", reason);
+		return;
+	}
+	if (!fdt_get_path(fdt, wiring.adc, path, sizeof(path)))
+		adc = of_find_node_by_path(path);
+	if (!fdt_get_path(fdt, wiring.thermal, path, sizeof(path)))
+		thermal = of_find_node_by_path(path);
+	if (!adc || !thermal) {
+		pr_warn("ORCA Topaz PMIC thermal binding rejected (live nodes missing)\n");
+		goto out;
+	}
+	parent = cpu_to_be32(wiring.spmi);
+	topaz_input_set(adc, "interrupt-parent", &parent, sizeof(parent));
+	topaz_input_set(thermal, "interrupt-parent", &parent, sizeof(parent));
+	channels[0] = cpu_to_be32(wiring.adc_id);
+	channels[1] = cpu_to_be32(TOPAZ_PMIC_DIE_TEMP);
+	topaz_input_set(thermal, "io-channels", channels, sizeof(channels));
+	topaz_input_set(thermal, "io-channel-names", "thermal", sizeof("thermal"));
+	if (!change_error)
+		pr_info("ORCA Topaz PMIC thermal DT ready, ADC5 die channel\n");
+out:
+	of_node_put(thermal);
+	of_node_put(adc);
+}
+
 /* Use the same changeset as the GCC input adapter. Neither the UFS PHY nor
  * the controller may see a partially translated clock or reset graph.
  */
@@ -291,29 +326,65 @@ static void __init topaz_fifo_bus(struct device_node *bus, unsigned int hz)
 
 static void __init topaz_power_prepare(const void *fdt, const struct topaz_input_fdt *board)
 {
+	static const char * const name[] = { "SE1 power bus", "SM5602 gauge", "BQ2589x monitor" };
 	struct device_node *nodes[3] = {};
 	int offsets[3], i;
 	char path[256];
 
 	offsets[0] = topaz_power_bus(fdt, board, &offsets[1], &offsets[2]);
+	if (offsets[0] < 0) {
+		pr_warn("ORCA Topaz SE1 power bus binding rejected (controller resources)\n");
+		return;
+	}
 	for (i = 0; i < 3; i++) {
-		if (offsets[i] < 0 || fdt_get_path(fdt, offsets[i], path, sizeof(path)) ||
-		    !(nodes[i] = of_find_node_by_path(path))) {
-			pr_warn("ORCA Topaz SE1 power binding rejected\n");
-			goto out;
+		if (offsets[i] < 0) {
+			const char *reason = "SE1 address or compatible mismatch";
+
+			if (offsets[i] == -FDT_ERR_NOTFOUND)
+				reason = "absent or disabled";
+			else if (offsets[i] == -FDT_ERR_EXISTS)
+				reason = "duplicate SE1 node";
+
+			pr_warn("ORCA Topaz %s binding skipped (%s)\n", name[i], reason);
+			continue;
 		}
+		if (!fdt_get_path(fdt, offsets[i], path, sizeof(path)))
+			nodes[i] = of_find_node_by_path(path);
+		if (!nodes[i]) {
+			pr_warn("ORCA Topaz %s live node lookup failed\n", name[i]);
+			if (!i)
+				goto out;
+		}
+	}
+	if (!nodes[1] && !nodes[2]) {
+		pr_warn("ORCA Topaz SE1 power bus has no validated telemetry readers\n");
+		goto out;
 	}
 	topaz_fifo_bus(nodes[0], 100000);
 	/* Only the read-only I2C interfaces are used. Keep switch GPIOs untouched. */
-	topaz_input_remove(nodes[1], "io-channels");
-	topaz_input_remove(nodes[1], "io-channel-names");
-	topaz_input_remove(nodes[2], "pinctrl-names");
-	topaz_input_remove(nodes[2], "pinctrl-0");
-	topaz_input_remove(nodes[2], "interrupts");
-	topaz_input_remove(nodes[2], "interrupt-parent");
-	topaz_input_remove(nodes[2], "dpdm-supply");
-	topaz_input_set(nodes[2], "compatible", "xiaomi,topaz-bq2589x-monitor",
-			sizeof("xiaomi,topaz-bq2589x-monitor"));
+	for (i = 1; i < 3; i++) {
+		if (!nodes[i])
+			continue;
+		topaz_input_remove(nodes[i], "io-channels");
+		topaz_input_remove(nodes[i], "io-channel-names");
+	}
+	if (nodes[2]) {
+		topaz_input_remove(nodes[2], "pinctrl-names");
+		topaz_input_remove(nodes[2], "pinctrl-0");
+		topaz_input_remove(nodes[2], "interrupts");
+		topaz_input_remove(nodes[2], "interrupt-parent");
+		topaz_input_remove(nodes[2], "dpdm-supply");
+		topaz_input_set(nodes[2], "compatible", "xiaomi,topaz-bq2589x-monitor",
+				sizeof("xiaomi,topaz-bq2589x-monitor"));
+	}
+	if (change_error) {
+		pr_warn("ORCA Topaz SE1 power DT preparation failed (%d)\n", change_error);
+		goto out;
+	}
+	pr_info("ORCA Topaz SE1 power DT prepared at 100000 Hz\n");
+	for (i = 1; i < 3; i++)
+		if (nodes[i])
+			pr_info("ORCA Topaz %s DT prepared for read-only telemetry\n", name[i]);
 out:
 	for (i = 0; i < 3; i++)
 		of_node_put(nodes[i]);
@@ -398,6 +469,8 @@ static int __init topaz_input_init(void)
 	value = cpu_to_be32(24000);
 	topaz_input_set(touch, "touchscreen-size-y", &value, sizeof(value));
 	topaz_keys_prepare(fdt);
+	if (IS_ENABLED(CONFIG_QCOM_SPMI_ADC5) && IS_ENABLED(CONFIG_QCOM_SPMI_TEMP_ALARM))
+		topaz_pmic_prepare(fdt);
 	if (IS_ENABLED(CONFIG_ARM_QCOM_CPUFREQ_HW))
 		topaz_cpu_prepare(fdt, &wiring);
 	ret = change_error ? change_error : of_changeset_apply(&changes);

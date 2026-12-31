@@ -7,6 +7,7 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: shell
     required property var systemInfo
+    property var graphicsInfo: ({api: "unknown", message: "Renderer belum tersedia."})
     property bool booting: false
     property bool about: false
     property bool networkPage: false

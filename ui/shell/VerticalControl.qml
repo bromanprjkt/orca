@@ -8,6 +8,7 @@ Item {
     required property string title
     required property string symbol
     property int percent: -1
+    property bool writable: true
     property string unavailable: "Belum tersedia"
     readonly property bool available: percent >= 0 && percent <= 100
     signal adjusted(int percent)
@@ -22,12 +23,15 @@ Item {
         from: 0
         to: 100
         stepSize: 1
-        enabled: control.available
+        enabled: control.available && control.writable
         padding: 1
         touchDragThreshold: 2
         Accessible.name: control.title
-        Accessible.description: control.available ? control.percent + "%" : control.unavailable
-        onMoved: control.adjusted(Math.round(value))
+        Accessible.description: control.available ? control.percent + "%" + (control.writable ? "" : ", Hanya baca") : control.unavailable
+        onMoved: {
+            control.adjusted(Math.round(value))
+            if (!pressed) value = Math.max(0, control.percent)
+        }
         Binding {
             target: slider
             property: "value"
@@ -70,7 +74,7 @@ Item {
             }
             Label {
                 anchors.centerIn: parent
-                text: control.available ? "" : "—"
+                text: control.available ? "" : "?"
                 color: "#c4cdd2"
                 font.pixelSize: 22
                 Accessible.ignored: true
@@ -81,7 +85,7 @@ Item {
         anchors.top: slider.bottom
         anchors.topMargin: 7
         width: parent.width
-        text: control.title + (control.available ? "" : "\nBelum tersedia")
+        text: control.title + (control.available ? control.writable ? "" : "\nHanya baca" : "\n" + control.unavailable)
         color: "#e2e9ec"
         font.pixelSize: control.host.largeText ? 13 : 11
         horizontalAlignment: Text.AlignHCenter

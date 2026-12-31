@@ -73,22 +73,25 @@ class Connectivity : public QObject
     QString radio(const QByteArray &type, bool adapter) const
     {
         const QDir rfkill(m_sys.filePath("rfkill"));
-        bool hard = false, soft = false;
+        bool hard = false, soft = false, unknown = false;
         for (const auto &name : rfkill.entryList({"rfkill*"}, QDir::Dirs)) {
             const auto prefix = rfkill.filePath(name) + '/';
             if (read(prefix + "type") != type)
                 continue;
             const auto blocked = read(prefix + "hard");
             const auto disabled = read(prefix + "soft");
-            if (blocked != "1" && disabled != "1")
+            if (blocked == "0" && disabled == "0")
                 return QStringLiteral("detected");
             hard |= blocked == "1";
             soft |= blocked != "1" && disabled == "1";
+            unknown |= blocked != "1" && disabled != "1";
         }
         if (soft)
             return QStringLiteral("soft-blocked");
         if (hard)
             return QStringLiteral("hard-blocked");
+        if (unknown)
+            return QStringLiteral("unknown");
         return adapter ? QStringLiteral("detected") : QStringLiteral("unavailable");
     }
 
@@ -111,7 +114,11 @@ public:
         timeout.setSingleShot(true);
         modem.setStandardErrorFile(QProcess::nullDevice());
         connect(&timeout, &QTimer::timeout, &modem, &QProcess::kill);
-        connect(&modem, &QProcess::errorOccurred, this, [this] { signalQuality(-1); });
+        connect(&modem, &QProcess::errorOccurred, this, [this] {
+            timeout.stop();
+            modemPath.clear();
+            signalQuality(-1);
+        });
         connect(&modem, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
             timeout.stop();
             const auto data = modem.readAllStandardOutput();
@@ -175,7 +182,9 @@ public:
         if (failure == "sim-error" || failure == "sim-wrong") return {tr("Kartu SIM bermasalah"), false};
         if (unlock == "sim-puk") return {tr("SIM memerlukan PUK"), false};
         if (unlock == "sim-pin" || state == "locked") return {tr("SIM terkunci"), false};
-        if (!path.startsWith("/org/freedesktop/ModemManager1/SIM/")) return {tr("SIM belum terbaca"), false};
+        if (!unlock.isEmpty() && unlock != "none" && unlock != "--") return {tr("SIM terkunci"), false};
+        static const QRegularExpression simPath(QStringLiteral("^/org/freedesktop/ModemManager1/SIM/[0-9]+$"));
+        if (!simPath.match(QString::fromLatin1(path)).hasMatch()) return {tr("SIM belum terbaca"), false};
         if (state == "registered" || state == "connecting" || state == "connected")
             return {tr("SIM terdaftar di jaringan"), true};
         if (state == "searching") return {tr("SIM mencari jaringan"), false};

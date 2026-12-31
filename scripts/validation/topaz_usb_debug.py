@@ -23,6 +23,10 @@ COMMANDS = {"status": "STATUS", "snapshot": "SNAPSHOT", "logs": "KERNEL",
             "frames": "FRAMES", "input": "INPUT", "hello": "HELLO"}
 
 
+class DiagnosticUnavailableError(RuntimeError):
+    """The device is responding, but its diagnostic files are not ready."""
+
+
 class DebugConnection:
     """One synchronous request stream with deadlines and exclusive host access."""
 
@@ -136,6 +140,8 @@ class DebugConnection:
         payload = bytes(self.buffer[:length])
         del self.buffer[:length]
         text = "\n".join(sanitize(line) for line in payload.decode("utf-8", errors="replace").splitlines())
+        if match[2] == b"UNAVAILABLE":
+            raise DiagnosticUnavailableError(text or "ORCA diagnostic unavailable")
         if match[2] != b"OK":
             raise RuntimeError(text or "ORCA diagnostic unavailable")
         return text
@@ -198,7 +204,13 @@ def diagnostics(args, parser):
     last_error = None
     waiting = False
     while True:
-        found = candidates(args.transport, args.port)
+        try:
+            found = candidates(args.transport, args.port)
+        except OSError as error:
+            if error.errno not in (errno.EAGAIN, errno.EWOULDBLOCK, errno.ENOENT, errno.ENODEV):
+                raise
+            last_error = error.with_traceback(None)
+            found = []
         if len(found) > 1:
             parser.error("multiple ORCA USB interfaces detected. Select --port for a terminal or connect one device")
         if found:
@@ -206,12 +218,14 @@ def diagnostics(args, parser):
             with closing(read_session(args, kind, device)) as stream:
                 try:
                     first = next(stream)
-                except OSError as error:
+                except (OSError, DiagnosticUnavailableError) as error:
                     # A new node can appear before udev grants access. Discard
                     # incomplete reports and renegotiate after a link failure.
-                    transient = (isinstance(error, (ConnectionError, PermissionError, TimeoutError)) or
-                                 error.errno in (errno.ENOENT, errno.ENODEV, errno.ESHUTDOWN, errno.EPROTO,
-                                                 errno.EIO, errno.EPIPE, errno.ETIMEDOUT, errno.ECONNRESET))
+                    transient = (isinstance(error, (ConnectionError, PermissionError, TimeoutError,
+                                                   DiagnosticUnavailableError)) or
+                                 getattr(error, "errno", None) in (errno.ENOENT, errno.ENODEV, errno.ESHUTDOWN, errno.EPROTO,
+                                                 errno.EIO, errno.EPIPE, errno.ETIMEDOUT, errno.ECONNRESET,
+                                                 errno.EAGAIN, errno.EWOULDBLOCK))
                     if not transient:
                         raise
                     if last_error is None and time.monotonic() < deadline:

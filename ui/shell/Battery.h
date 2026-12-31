@@ -13,6 +13,8 @@ class Battery final : public QObject
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(int millivolts READ millivolts NOTIFY changed)
     Q_PROPERTY(int cycles READ cycles NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString message READ message NOTIFY changed)
 
 public:
     explicit Battery(const QString &directory = QStringLiteral("/sys/class/power_supply"))
@@ -23,6 +25,8 @@ public:
     bool charging() const { return reading.status == "Charging"; }
     int millivolts() const { return reading.millivolts; }
     int cycles() const { return reading.cycles; }
+    bool busy() const { return pending; }
+    QString message() const { return reading.message; }
     QString status() const
     {
         if (charging()) return tr("Mengisi daya");
@@ -37,13 +41,16 @@ public:
         if (pending)
             return;
         pending = true;
+        emit busyChanged();
         // Reading sysfs can wait for a physical I2C transaction. Keep it off the GUI thread.
         worker.start([this] {
             const auto next = readBattery(root);
             QMetaObject::invokeMethod(this, [this, next] {
                 pending = false;
+                emit busyChanged();
                 if (next.percent != reading.percent || next.status != reading.status
-                    || next.millivolts != reading.millivolts || next.cycles != reading.cycles) {
+                    || next.millivolts != reading.millivolts || next.cycles != reading.cycles
+                    || next.message != reading.message) {
                     reading = next;
                     emit changed();
                 }
@@ -55,12 +62,14 @@ public:
 signals:
     void changed();
     void sampled();
+    void busyChanged();
 
 private:
     struct Reading {
         int percent = -1;
         int millivolts = -1, cycles = -1;
         QByteArray status;
+        QString message = tr("Baterai belum terdeteksi.");
     };
 
     static QByteArray attribute(const QDir &dir, const QString &name)
@@ -99,15 +108,22 @@ private:
                 (supply.exists("present") && attribute(supply, "present") != "1"))
                 continue;
             // Never present one pack's charge as a combined percentage.
-            if (found)
-                return {};
+            if (found) {
+                Reading ambiguous;
+                ambiguous.message = tr("Beberapa baterai terdeteksi. Data gabungan belum tersedia.");
+                return ambiguous;
+            }
             found = true;
             result.percent = number(supply, "capacity", 100);
             result.cycles = number(supply, "cycle_count", 65535);
             const int uv = number(supply, "voltage_now", 6000000);
             if (uv >= 1000000) result.millivolts = uv / 1000;
             result.status = attribute(supply, "status");
+            result.message = result.percent < 0 ? tr("Persentase baterai tidak dapat dibaca.") : QString{};
         }
+        if (!found) return result;
+        if (result.status != "Charging" && result.status != "Full" && result.status != "Discharging"
+            && result.status != "Not charging") result.status.clear();
         if (result.status.isEmpty() || result.status == "Unknown") result.status = usbStatus;
         return result;
     }

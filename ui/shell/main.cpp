@@ -18,7 +18,6 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStandardPaths>
-#include <QLibrary>
 #include <csignal>
 #ifdef ORCA_TOPAZ_GPU
 #include "TopazDisplay.h"
@@ -114,31 +113,7 @@ int main(int argc, char **argv)
         if (adreno) display.attach(window);
 #endif
         window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
-        const auto refresh = window->screen() ? window->screen()->refreshRate() : 0.0;
-        QObject::connect(window, &QQuickWindow::sceneGraphInitialized, window, [window, refresh] {
-            const auto api = window->rendererInterface()->graphicsApi();
-            const char *renderer = api == QSGRendererInterface::OpenGL ? "OpenGL"
-                                 : api == QSGRendererInterface::Vulkan ? "Vulkan"
-                                 : api == QSGRendererInterface::Software ? "software" : "other";
-            qInfo("ORCA graphics: Qt Quick %s, reported refresh %.2f Hz, presentation %s",
-                  renderer, refresh, qgetenv("ORCA_DISPLAY_BACKEND").left(32).constData());
-            if (api == QSGRendererInterface::OpenGL) {
-                // Query the active GLES implementation on the render thread.
-                // Loading is conditional so the CPU-only payload stays unchanged.
-                QLibrary gles(QStringLiteral("GLESv2"), 2);
-                using GetString = const unsigned char *(*)(unsigned int);
-                const auto getString = reinterpret_cast<GetString>(gles.resolve("glGetString"));
-                if (getString) {
-                    const auto text = [getString](unsigned int field) {
-                        const auto *value = getString(field);
-                        return QByteArray(reinterpret_cast<const char *>(value)).left(160)
-                            .replace('\n', ' ').replace('\r', ' ');
-                    };
-                    qInfo("ORCA graphics: GL vendor %s, renderer %s, version %s",
-                          text(0x1f00).constData(), text(0x1f01).constData(), text(0x1f02).constData());
-                }
-            }
-        }, Qt::DirectConnection);
+        SystemInfo::observeGraphics(window);
     }
     if (parser.isSet("boot"))
         qInfo("ORCA Qt shell loaded");

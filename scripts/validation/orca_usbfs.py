@@ -261,19 +261,28 @@ class UsbfsTransport:
 
     def _control(self, kind, request, value, index, length, deadline):
         buffer = ctypes.create_string_buffer(max(length, 1))
-        transfer = ControlTransfer(kind, request, value, index, length,
-                                   self._milliseconds(deadline), ctypes.addressof(buffer))
-        result = _ioctl(self.fd, CONTROL, bytearray(transfer))
+        transfer = ControlTransfer(kind, request, value, index, length, 0, ctypes.addressof(buffer))
+        result = self._transfer(CONTROL, transfer, deadline)
         if result != length:
             raise ConnectionError("short ORCA USB control transfer")
         return buffer.raw[:length]
 
     def _bulk(self, endpoint, buffer, length, deadline):
-        transfer = BulkTransfer(endpoint, length, self._milliseconds(deadline), ctypes.addressof(buffer))
-        result = _ioctl(self.fd, BULK, bytearray(transfer))
+        transfer = BulkTransfer(endpoint, length, 0, ctypes.addressof(buffer))
+        result = self._transfer(BULK, transfer, deadline)
         if not 0 <= result <= length:
             raise ConnectionError("invalid ORCA USB bulk transfer length")
         return result
+
+    def _transfer(self, request, transfer, deadline):
+        while True:
+            transfer.timeout = self._milliseconds(deadline)
+            try:
+                return _ioctl(self.fd, request, bytearray(transfer))
+            except OSError as error:
+                if error.errno not in (errno.EAGAIN, errno.EWOULDBLOCK):
+                    raise
+            time.sleep(min(0.01, max(0, deadline - time.monotonic())))
 
     def read(self, size, deadline):
         if not 0 < size <= 4096:

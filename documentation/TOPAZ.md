@@ -80,6 +80,8 @@ Node vendor `qcom,smmu_sde_unsec_cb` dinonaktifkan dalam overlay setelah resourc
 
 Pada profil `userdebug`, [validator SE1](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-input-fdt.h) memeriksa pengendali GENI `0x04a84000`, IRQ, clock, SM5602 pada `0x71` dan BQ2589x pada `0x6a` sebelum adaptasi FIFO 100 kHz. [Monitor BQ2589x](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/topaz_bq2589x.c) memeriksa identitas IC melalui REG14 dan membaca REG0B untuk melaporkan daya eksternal serta status pengisian `topaz-usb`. Register kesalahan REG0C tidak dibaca. Pengaturan batas arus dan perlindungan termal belum diuji.
 
+Validasi resource SE1 dipisahkan dari masing-masing client. Gauge dan monitor yang cocok dapat disiapkan sendiri ketika client lainnya hilang, dinonaktifkan, tidak cocok atau beralamat ganda. Compatible, alamat, jalur QUP, clock, IRQ dan parent GIC tetap diperiksa. Kedua pembaca memakai transaksi SMBus langsung. Properti IIO vendor dilepas dari kedua node agar probe pembaca tidak menunggu penyedia yang tidak dipakainya. Adaptasi mencatat penyiapan DT, sementara pesan probe membedakan kegagalan SMBus, identitas IC dan registrasi `power_supply`. Penyiapan DT belum membuktikan pengisian atau data baterai tersedia pada perangkat.
+
 Kompilasi mencakup kandidat BQ25890, FSA4480, SoundWire Qualcomm dan WCD937x beserta transport SDW. Profil Topaz menambahkan inti ST NCI dan transport I²C. Cocokkan varian IC serta parameter board dengan [ikatan Android](HARDWARE.md#jalur-pengendali) sebelum mengaktifkan driver.
 
 ### Sidik jari

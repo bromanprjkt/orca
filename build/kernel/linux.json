@@ -303,7 +303,7 @@
     ],
     "patched_sha256": {
       "drivers/gpu/drm/msm/adreno/a6xx_catalog.c": "936e6cb6c32c29e1af905d45fda9079cf9b9594406869dccf0fa67e2a1f02721",
-      "Documentation/devicetree/bindings/iommu/arm,smmu.yaml": "9a8295f18a6cacc3e415ca53164adb844a2a96264809ad7573b4e6973d316134"
+      "Documentation/devicetree/bindings/iommu/arm,smmu.yaml": "0e1107c2c8f5a37b89741d55fd6b5168b7eaa9c0ee634c82fe5b7614b9dadbeb"
     },
     "upstream_sha256": {
       "drivers/gpu/drm/msm/adreno/a6xx_catalog.c": "17eb678609709a0c90f109e510036c4a71cc24408e92e44eabad728ce7d9d6d0",

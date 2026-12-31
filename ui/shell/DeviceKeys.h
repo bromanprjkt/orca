@@ -21,14 +21,16 @@ class DeviceKeys final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString volumeMessage READ volumeMessage NOTIFY volumeMessageChanged)
+    Q_PROPERTY(QString volumeStatus READ volumeStatus NOTIFY volumeChanged)
     Q_PROPERTY(int volumePercent READ volumePercent NOTIFY volumeChanged)
     Q_PROPERTY(bool volumeHeld READ volumeHeld NOTIFY volumeHeldChanged)
     Q_PROPERTY(bool volumeBusy READ volumeBusy NOTIFY volumeChanged)
     Q_PROPERTY(int deviceCount READ deviceCount CONSTANT)
 
 public:
-    explicit DeviceKeys(bool native = false, const QString &devices = {}, QObject *parent = nullptr)
-        : QObject(parent), native(native)
+    explicit DeviceKeys(bool native = false, const QString &devices = {}, QObject *parent = nullptr,
+                        const QString &mixerLibrary = QStringLiteral("asound"))
+        : QObject(parent), native(native), mixerLibrary(mixerLibrary)
     {
         worker.setMaxThreadCount(1);
         worker.setExpiryTimeout(1000);
@@ -51,6 +53,7 @@ public:
     }
 
     QString volumeMessage() const { return message; }
+    QString volumeStatus() const { return status; }
     int volumePercent() const { return percent; }
     bool volumeHeld() const { return heldKeys != 0; }
     bool volumeBusy() const { return busy; }
@@ -66,6 +69,7 @@ public:
         if (!native || value < 0 || value > 100) return;
         pendingTarget = value;
         pending = 0;
+        pendingFeedback = true;
         if (!busy) runVolume();
     }
 
@@ -160,9 +164,9 @@ private:
 
     struct VolumeResult { int percent = -1; QString message; };
 
-    static VolumeResult mixerStep(int direction, int target)
+    static VolumeResult mixerStep(int direction, int target, const QString &library)
     {
-        QLibrary alsa(QStringLiteral("asound"), 2);
+        QLibrary alsa(library, 2);
         using Open = int (*)(void **, int);
         using Attach = int (*)(void *, const char *);
         using Register = int (*)(void *, void *, void *);
@@ -181,12 +185,13 @@ private:
         const auto next = reinterpret_cast<Next>(alsa.resolve("snd_mixer_elem_next"));
         const auto name = reinterpret_cast<Name>(alsa.resolve("snd_mixer_selem_get_name"));
         const auto has = reinterpret_cast<Call>(alsa.resolve("snd_mixer_selem_has_playback_volume"));
+        const auto active = reinterpret_cast<Call>(alsa.resolve("snd_mixer_selem_is_active"));
         const auto range = reinterpret_cast<Range>(alsa.resolve("snd_mixer_selem_get_playback_volume_range"));
         const auto get = reinterpret_cast<Get>(alsa.resolve("snd_mixer_selem_get_playback_volume"));
         const auto set = reinterpret_cast<Set>(alsa.resolve("snd_mixer_selem_set_playback_volume_all"));
         const auto unavailable = tr("Audio belum tersedia. Pengendali volume belum ditemukan.");
-        if (!open || !attach || !reg || !load || !close || !first || !next || !name || !has || !range || !get || !set)
-            return {-1, unavailable};
+        if (!open || !attach || !reg || !load || !close || !first || !next || !name || !has || !active || !range || !get || !set)
+            return {-1, tr("Audio belum tersedia. Pustaka ALSA tidak dapat dimuat.")};
         void *mixer = nullptr;
         if (open(&mixer, 0) < 0) return {-1, unavailable};
         VolumeResult result{-1, unavailable};
@@ -194,17 +199,23 @@ private:
             for (const auto *wanted : {"Master", "Speaker", "PCM"}) {
                 int scanned = 0;
                 for (auto *element = first(mixer); element && ++scanned <= 512; element = next(element)) {
-                    if (QByteArray(name(element)) != wanted || !has(element)) continue;
+                    if (QByteArray(name(element)) != wanted || has(element) <= 0 || active(element) <= 0) continue;
                     long low = 0, high = 0, current = 0, actual = 0;
                     if (range(element, &low, &high) < 0 || high <= low || low < 0 || high > 1000000
-                        || get(element, 0, &current) < 0) continue;
+                        || get(element, 0, &current) < 0 || current < low || current > high) {
+                        result.message = tr("Volume ALSA tidak dapat dibaca.");
+                        continue;
+                    }
                     const auto step = std::max(1L, (high - low + 19) / 20);
                     const auto base = target >= 0 ? low + qRound(double(target) * (high - low) / 100) : current;
                     const auto value = std::clamp(base + direction * step, low, high);
-                    if (((!direction && target < 0) || set(element, value) >= 0)
-                        && get(element, 0, &actual) >= 0 && actual >= low && actual <= high) {
+                    if ((direction || target >= 0) && set(element, value) < 0) {
+                        result.message = tr("Volume tidak dapat diubah. Periksa izin mixer ALSA.");
+                    } else if (get(element, 0, &actual) >= 0 && actual >= low && actual <= high) {
                         result.percent = qRound(100.0 * (actual - low) / (high - low));
                         result.message = tr("Volume %1%").arg(result.percent);
+                    } else {
+                        result.message = tr("Volume ALSA tidak dapat dibaca kembali.");
                     }
                     close(mixer);
                     return result;
@@ -228,7 +239,7 @@ private:
             pendingFeedback = true;
             if (!busy) runVolume();
         } else {
-            message = tr("Audio belum tersedia. Pengendali volume belum ditemukan.");
+            message = status;
             emit volumeMessageChanged();
         }
         emit volumeRequested(direction);
@@ -245,9 +256,10 @@ private:
         pendingFeedback = false;
         emit volumeChanged();
         worker.start([this, direction, target, feedback] {
-            const auto result = mixerStep(direction, target);
+            const auto result = mixerStep(direction, target, mixerLibrary);
             QMetaObject::invokeMethod(this, [this, result, feedback] {
                 percent = result.percent;
+                status = percent < 0 ? result.message : QString{};
                 busy = false;
                 emit volumeChanged();
                 if (feedback) { message = result.message; emit volumeMessageChanged(); }
@@ -257,10 +269,11 @@ private:
     }
 
     const bool native;
+    const QString mixerLibrary;
     int count = 0, pending = 0, pendingTarget = -1, percent = -1;
     unsigned heldKeys = 0;
     unsigned long long volumeUpEvents = 0, volumeDownEvents = 0;
     bool busy = false, pendingFeedback = false;
-    QString message;
+    QString message, status = tr("Audio belum tersedia. Pengendali volume belum ditemukan.");
     QThreadPool worker;
 };

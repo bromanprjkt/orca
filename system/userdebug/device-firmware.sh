@@ -26,7 +26,26 @@ find_firmware_partition() {
 firmware_tool() {
     executable=$1
     shift
-    /lib/ld-musl-aarch64.so.1 --library-path "$tools/lib:/lib:/usr/lib" "$tools/bin/$executable" "$@"
+    if [ "$executable" = dmsetup ]; then
+        # The private tool bundle has no device-mapper udev notification rules.
+        set -- --noudevsync --noudevrules "$@"
+    fi
+    /bin/busybox timeout -s TERM -k 1 5 /lib/ld-musl-aarch64.so.1 \
+        --library-path "$tools/lib:/lib:/usr/lib" "$tools/bin/$executable" "$@"
+}
+
+release_firmware() {
+    [ "$keep_firmware" = 0 ] || return 0
+    if [ "$mounted" = 1 ]; then
+        umount "$target/partition" || return 0
+        mounted=0
+    fi
+    if [ "$mapped" = 1 ]; then
+        firmware_tool dmsetup remove orca-gpu-vendor >/dev/null 2>&1 || return 0
+        mapped=0
+    fi
+    [ ! -f "$target/table" ] || rm "$target/table"
+    rmdir "$target/partition" "$target" 2>/dev/null || :
 }
 
 shader_available() {
@@ -67,12 +86,14 @@ try_vendor() {
                 echo "ORCA firmware read-only vendor mapping failed"
                 return 1
             fi
+            mapped=1
             firmware_tool dmsetup mknodes orca-gpu-vendor >/dev/null 2>&1 || :
             mounted=0
             if mount -t erofs -o ro,nosuid,nodev,noexec /dev/mapper/orca-gpu-vendor "$target/partition" 2>/dev/null ||
                 mount -t ext4 -o ro,noload,nosuid,nodev,noexec /dev/mapper/orca-gpu-vendor "$target/partition" 2>/dev/null; then
                 mounted=1
                 if shader_available "$target/partition/firmware"; then
+                    keep_firmware=1
                     rm "$target/table"
                     echo "ORCA device-local ZAP available, vendor mapped and mounted read-only"
                     return 0
@@ -81,8 +102,12 @@ try_vendor() {
             else
                 echo "ORCA firmware $partition read-only mount failed"
             fi
-            if [ "$mounted" = 1 ]; then umount "$target/partition" || return 1; fi
+            if [ "$mounted" = 1 ]; then
+                umount "$target/partition" || return 1
+                mounted=0
+            fi
             firmware_tool dmsetup remove orca-gpu-vendor >/dev/null 2>&1 || return 1
+            mapped=0
         done
     done
     return 1
@@ -94,6 +119,13 @@ target=/run/orca/device-firmware
 mkdir -m 700 "$target"
 mkdir -m 700 "$target/partition"
 tools=/opt/orca/firmware-tools
+mounted=0
+mapped=0
+keep_firmware=0
+trap release_firmware EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 for suffix in _a _b; do
     partition=$(find_firmware_partition /sys "$suffix") || {
         echo "ORCA firmware modem$suffix partition unavailable"
@@ -105,15 +137,16 @@ for suffix in _a _b; do
         echo "ORCA firmware modem$suffix read-only mount failed"
         continue
     fi
+    mounted=1
     if shader_available "$target/partition/image"; then
+        keep_firmware=1
         echo "ORCA device-local ZAP available, modem mounted read-only"
         exit 0
     fi
     echo "ORCA firmware modem$suffix has no complete A610 shader"
     umount "$target/partition" || exit 1
+    mounted=0
 done
 if try_vendor; then exit 0; fi
-[ ! -f "$target/table" ] || rm "$target/table"
-rmdir "$target/partition" "$target" 2>/dev/null || :
 echo "ORCA device-local ZAP unavailable, GPU firmware remains incomplete" >&2
 exit 1

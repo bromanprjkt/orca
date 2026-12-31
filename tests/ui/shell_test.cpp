@@ -36,10 +36,11 @@ class VolumeFixture : public QObject
     Q_PROPERTY(bool volumeHeld MEMBER held NOTIFY volumeHeldChanged)
     Q_PROPERTY(bool volumeBusy MEMBER busy NOTIFY volumeChanged)
     Q_PROPERTY(QString volumeMessage MEMBER message NOTIFY volumeMessageChanged)
+    Q_PROPERTY(QString volumeStatus MEMBER status NOTIFY volumeChanged)
 public:
     int value = 45, refreshes = 0;
     bool held = false, busy = false;
-    QString message;
+    QString message, status;
     Q_INVOKABLE void refreshVolume() { ++refreshes; }
     Q_INVOKABLE void setVolume(int level) { value = level; emit volumeChanged(); }
 signals:
@@ -80,8 +81,10 @@ class ShellTest : public QObject
         if (engine.rootObjects().size() != 1)
             return false;
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        if (window)
+        if (window) {
+            SystemInfo::observeGraphics(window);
             window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
+        }
         return window && QTest::qWaitForWindowExposed(window);
     }
 
@@ -366,6 +369,16 @@ private slots:
         QVERIFY(supplies.remove("cell/capacity"));
         refresh();
         QVERIFY(!item("batteryLevel"));
+        QVERIFY(!battery.message().isEmpty());
+        QVERIFY(supplies.remove("cell/type"));
+        write("topaz-usb/type", "USB");
+        write("topaz-usb/online", "1");
+        write("topaz-usb/status", "Charging");
+        refresh();
+        QCOMPARE(battery.percent(), -1);
+        QVERIFY(!battery.charging());
+        QVERIFY(battery.message().contains("belum terdeteksi"));
+        QVERIFY(!battery.busy());
     }
 
     void commandLimits()
@@ -826,6 +839,8 @@ private slots:
         QVERIFY(Connectivity::simStatus(sim + "modem.generic.state : registered").second);
         QVERIFY(!Connectivity::simStatus(sim + "modem.generic.unlock-required : sim-puk").second);
         QVERIFY(!Connectivity::simStatus(sim + "modem.generic.state-failed-reason : sim-missing").second);
+        QVERIFY(!Connectivity::simStatus(sim + "modem.generic.unlock-required : ph-net-pin\nmodem.generic.state : registered").second);
+        QVERIFY(!Connectivity::simStatus("modem.generic.sim : /org/freedesktop/ModemManager1/SIM/\nmodem.generic.state : registered").second);
         QCOMPARE(MobileRadio::security(1, 0x100, 0), "wpa-psk");
         QCOMPARE(MobileRadio::security(1, 0x500, 0), "sae");
         QCOMPARE(MobileRadio::security(1, 0x200, 0), "unsupported");
@@ -955,6 +970,8 @@ private slots:
         QTRY_VERIFY(item("volumeNotice") && item("volumeNotice")->property("compact").toBool());
         QTest::qWait(330);
         QVERIFY(item("volumeNotice")->width() <= 15);
+        QVERIFY(item("volumeUnavailableMessage"));
+        QVERIFY(item("volumeUnavailableMessage")->property("text").toString().contains("Pengendali volume"));
         QTest::keyRelease(window, Qt::Key_VolumeUp);
         QVERIFY(!keys.volumeHeld());
         capture("volume-slim");
@@ -982,9 +999,11 @@ private slots:
         QVERIFY(write("brightness", "250\n"));
         DisplayBrightness disabled(false, backlight.path());
         QCOMPARE(disabled.percent(), -1);
+        QVERIFY(!disabled.writable());
         disabled.setPercent(80);
         DisplayBrightness brightness(true, backlight.path());
         QCOMPARE(brightness.percent(), 25);
+        QVERIFY(brightness.writable());
         QVERIFY(brightness.message().isEmpty());
         brightness.setPercent(0);
         QCOMPARE(brightness.percent(), 0);
@@ -1019,13 +1038,20 @@ private slots:
         QVERIFY(brightness.percent() > 90);
         capture("control-levels");
         QVERIFY(QFile::remove(backlight.filePath("panel/brightness")));
-        brightness.refresh();
+        brightness.setPercent(60);
         QCOMPARE(brightness.percent(), -1);
+        QVERIFY(!brightness.writable());
+        QVERIFY(!QFile::exists(backlight.filePath("panel/brightness")));
         QVERIFY(!brightness.message().isEmpty());
         QTRY_VERIFY(!light->isEnabled());
+        QTRY_VERIFY(item("brightnessMessage"));
+        QVERIFY(item("brightnessMessage")->property("text").toString().contains("tidak dapat diubah"));
         keys.value = -1;
+        keys.status = "Audio belum tersedia. Pustaka ALSA tidak dapat dimuat.";
         emit keys.volumeChanged();
         QTRY_VERIFY(!sound->isEnabled());
+        QTRY_VERIFY(item("volumeMessage"));
+        QVERIFY(item("volumeMessage")->property("text").toString().contains("ALSA"));
         capture("control-unavailable");
         dismissSystemPanel();
         keys.value = 45;
@@ -1043,6 +1069,7 @@ private slots:
         capture("volume-level-slim");
         QTest::qWait(1900);
         if (QGuiApplication::platformName() == "offscreen") window->resize(300, 380);
+        QTRY_COMPARE(item("statusStrip")->width(), qreal(window->width()));
         click("openControls");
         click("settingsToggle");
         QVERIFY(window->property("panel").toString().isEmpty());
@@ -1050,6 +1077,60 @@ private slots:
         QVERIFY(write("brightness", "0\n"));
         brightness.refresh();
         QCOMPARE(brightness.percent(), -1);
+        QVERIFY(!brightness.writable());
+        QVERIFY(write("max_brightness", "200\n"));
+        QVERIFY(write("brightness", "100\n"));
+        brightness.refresh();
+        QCOMPARE(brightness.percent(), 50);
+        brightness.setPercent(75);
+        QCOMPARE(brightness.percent(), 75);
+        QVERIFY(write("brightness", "+9\n"));
+        brightness.refresh();
+        QCOMPARE(brightness.percent(), -1);
+        QVERIFY(!brightness.writable());
+        QVERIFY(write("brightness", "100\n"));
+        if (geteuid() != 0) {
+            QVERIFY(QFile::setPermissions(backlight.filePath("panel/brightness"), QFileDevice::ReadOwner));
+            brightness.refresh();
+            QCOMPARE(brightness.percent(), 50);
+            QVERIFY(!brightness.writable());
+            brightness.setPercent(10);
+            QCOMPARE(brightness.percent(), 50);
+            QVERIFY(!brightness.message().isEmpty());
+        }
+    }
+
+    void missingAlsa()
+    {
+        DeviceKeys keys(true, {}, nullptr, temp.filePath("missing-alsa"));
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, nullptr, nullptr, &keys));
+        qApp->installEventFilter(&keys);
+        keys.refreshVolume();
+        QTRY_VERIFY(!keys.volumeBusy());
+        QCOMPARE(keys.volumePercent(), -1);
+        QVERIFY(keys.volumeStatus().contains("ALSA"));
+        QTest::keyPress(window, Qt::Key_VolumeUp);
+        QTRY_VERIFY(!keys.volumeBusy());
+        QTRY_VERIFY(item("volumeUnavailableMessage"));
+        QVERIFY(item("volumeUnavailableMessage")->property("text").toString().contains("ALSA"));
+        QTRY_VERIFY(item("volumeNotice")->property("compact").toBool());
+        settle();
+        QVERIFY(item("volumeUnavailableMessage"));
+        capture("volume-alsa-unavailable");
+        QTest::keyRelease(window, Qt::Key_VolumeUp);
+        click("openControls");
+        QTRY_VERIFY(!keys.volumeBusy());
+        QVERIFY(item("volumeControlSlider") && !item("volumeControlSlider")->isEnabled());
+        QVERIFY(item("volumeMessage")->property("text").toString().contains("ALSA"));
+        QVERIFY(item("wifiQuickPower") && !item("wifiQuickPower")->isEnabled());
+        QVERIFY(item("btQuickPower") && !item("btQuickPower")->isEnabled());
+        keys.setVolume(10);
+        keys.setVolume(90);
+        QTRY_VERIFY(!keys.volumeBusy());
+        QCOMPARE(keys.volumePercent(), -1);
+        QVERIFY(keys.volumeStatus().contains("ALSA"));
     }
 
     void animationsUnderPressure()
@@ -1274,12 +1355,20 @@ private slots:
         QCOMPARE(Connectivity::parseQuality(QByteArray(report).replace("yes", "no")), -1);
         QCOMPARE(Connectivity::parseQuality(QByteArray(report).replace("registered", "searching")), -1);
         QCOMPARE(connectivity.bluetooth(), "detected");
+        write("sys/class/rfkill/rfkill0/type", "wlan");
+        connectivity.refresh();
+        QCOMPARE(connectivity.wifi(), "unknown");
+        write("sys/class/rfkill/rfkill0/hard", "0");
+        write("sys/class/rfkill/rfkill0/soft", "0");
+        connectivity.refresh();
+        QCOMPARE(connectivity.wifi(), "connected");
         QTRY_VERIFY(item("ethernetButton") && item("ethernetButton")->isEnabled());
         click("ethernetButton");
         QFile request(temp.filePath("preview/request"));
         QVERIFY(request.open(QIODevice::ReadOnly));
         QCOMPARE(request.readAll(), "unchanged");
         write("sys/class/rfkill/rfkill1/type", "wlan");
+        QVERIFY(QDir(temp.filePath("sys/class/rfkill/rfkill0")).removeRecursively());
         write("sys/class/rfkill/rfkill1/soft", "1");
         write("sys/class/rfkill/rfkill2/type", "bluetooth");
         write("sys/class/rfkill/rfkill2/hard", "1");
@@ -1302,6 +1391,51 @@ private slots:
         QTRY_VERIFY(item("ethernetButton") && item("ethernetButton")->isEnabled());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(item("settingsSearch"));
+    }
+
+    void graphicsTelemetry()
+    {
+        QCOMPARE(SystemInfo::graphicsStatus("software")["acceleration"].toString(), "cpu");
+        for (const auto &renderer : {"llvmpipe (LLVM)", "softpipe", "swrast", "SwiftShader Device", "lavapipe"})
+            QCOMPARE(SystemInfo::graphicsStatus("OpenGL", "Mesa", renderer)["acceleration"].toString(), "cpu");
+        const auto reported = SystemInfo::graphicsStatus("OpenGL", "Mesa", "Adreno (TM) 610");
+        QCOMPARE(reported["acceleration"].toString(), "unknown");
+        QVERIFY(reported["message"].toString().contains("belum diverifikasi"));
+        QCOMPARE(SystemInfo::graphicsStatus("OpenGL", {}, "Mesa\nrenderer\r")["renderer"].toString(), "Mesarenderer");
+        QCOMPARE(SystemInfo::graphicsStatus("OpenGL", {}, QString(200, 'x'))["renderer"].toString().size(), 160);
+        const auto previousBackend = qgetenv("ORCA_DISPLAY_BACKEND");
+        const bool hadBackend = qEnvironmentVariableIsSet("ORCA_DISPLAY_BACKEND");
+        const auto restoreBackend = qScopeGuard([previousBackend, hadBackend] {
+            if (hadBackend) qputenv("ORCA_DISPLAY_BACKEND", previousBackend);
+            else qunsetenv("ORCA_DISPLAY_BACKEND");
+        });
+        qputenv("ORCA_DISPLAY_BACKEND", QByteArray("drm-dumb\n/") + QByteArray(40, 'x'));
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        QTRY_VERIFY(window->property("graphicsInfo").toMap().value("api").toString() != "unknown");
+        const auto actual = window->property("graphicsInfo").toMap();
+        QCOMPARE(actual.value("platform").toString(), QGuiApplication::platformName());
+        const auto presentation = actual.value("presentation").toString();
+        QVERIFY(presentation.startsWith("drm-dumb") && presentation.size() <= 32);
+        QVERIFY(!presentation.contains('\n') && !presentation.contains('/'));
+        if (window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)
+            QCOMPARE(actual.value("acceleration").toString(), "cpu");
+        click("Pengaturan");
+        click("aboutPhone");
+        QTRY_VERIFY(item("renderingDetails"));
+        auto cpu = SystemInfo::graphicsStatus("OpenGL", "Mesa", "llvmpipe (LLVM)");
+        QVERIFY(window->setProperty("graphicsInfo", cpu));
+        QTRY_VERIFY(item("renderingDetails")->property("text").toString().contains("Rendering CPU"));
+        QVERIFY(item("renderingDetails")->property("text").toString().contains("llvmpipe"));
+        auto *details = item("renderingDetails");
+        item("aboutPage")->setProperty("contentY", details->mapToItem(item("aboutPage"), QPointF{}).y());
+        capture("graphics-cpu");
+        QVERIFY(window->setProperty("graphicsInfo", reported));
+        QTRY_VERIFY(details->property("text").toString().contains("belum diverifikasi"));
+        QVERIFY(window->setProperty("graphicsInfo", SystemInfo::graphicsStatus("unknown")));
+        QTRY_COMPARE(window->property("graphicsInfo").toMap().value("api").toString(), "unknown");
+        QTRY_VERIFY(details->property("text").toString().contains("API rendering belum tersedia"));
     }
 
     void frameTiming()

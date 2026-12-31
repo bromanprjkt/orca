@@ -4,11 +4,14 @@ import os
 from pathlib import Path
 import pty
 import select
+import shlex
+import signal
 import subprocess
 import sys
 import tempfile
 import termios
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -22,6 +25,241 @@ class TopazUsbLogTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+
+    @staticmethod
+    def target_functions():
+        source = (ROOT / "system/userdebug/usb-log.sh").read_text()
+        return source.split('\n[ "$(id -u)"', 1)[0]
+
+    def hardware_snapshot(self, sysfs, state):
+        command = self.target_functions() + '\nusb_hardware_snapshot "$1" "$2"\n'
+        result = subprocess.run(["sh", "-c", command, "fixture", sysfs, state],
+                                check=True, capture_output=True, text=True, timeout=5)
+        return result.stdout
+
+    def power_snapshot(self, sysfs):
+        command = self.target_functions() + '\nusb_power_snapshot "$1"\n'
+        return subprocess.run(["sh", "-c", command, "fixture", sysfs], check=True,
+                              capture_output=True, text=True, timeout=5).stdout
+
+    def test_power_snapshot_distinguishes_absent_unbound_and_failed_readings(self):
+        sysfs = self.folder / "sys"
+        sysfs.mkdir()
+        absent = self.power_snapshot(sysfs)
+        for expected in ("power_supplies=0", "binding_power_i2c=absent",
+                         "binding_power_gauge=absent", "binding_power_charger=absent",
+                         "sm5602/capacity_state=absent", "topaz-usb/status_state=absent"):
+            self.assertIn(expected + "\n", absent)
+        bus = sysfs / "bus/platform/devices/4a84000.i2c"
+        gauge = bus / "i2c-7/7-0071"
+        charger = bus / "i2c-7/7-006a"
+        gauge.mkdir(parents=True)
+        charger.mkdir()
+        for node in (bus, gauge):
+            (node / "driver").symlink_to(sysfs / "private-driver")
+        pack = sysfs / "class/power_supply/sm5602"
+        pack.mkdir(parents=True)
+        (pack / "capacity").write_text("")
+        (pack / "voltage_now").write_text("private-voltage\n")
+        (pack / "cycle_count").write_text("65536\n")
+        usb = sysfs / "class/power_supply/topaz-usb"
+        usb.mkdir()
+        (usb / "online").write_text("2\n")
+        (usb / "status").write_text("private-status\n")
+        # The same address on a different board bus must never supply this status.
+        other = sysfs / "bus/platform/devices/4a88000.i2c/i2c-1/1-006a"
+        other.mkdir(parents=True)
+        (other / "driver").symlink_to(sysfs / "private-driver")
+        snapshot = self.power_snapshot(sysfs)
+        for expected in ("power_supplies=2", "binding_power_i2c=bound",
+                         "binding_power_gauge=bound", "binding_power_charger=unbound",
+                         "sm5602/capacity_state=unreadable", "sm5602/voltage_now_state=unreadable",
+                         "sm5602/cycle_count_state=unreadable", "topaz-usb/online_state=unreadable",
+                         "topaz-usb/status_state=unreadable"):
+            self.assertIn(expected + "\n", snapshot)
+        self.assertNotIn("private", snapshot)
+
+    def test_power_snapshot_reads_only_allowed_measurements_and_limits_clients(self):
+        sysfs = self.folder / "sys"
+        values = {"sm5602/capacity": "63", "sm5602/voltage_now": "4100000",
+                  "sm5602/cycle_count": "120", "topaz-usb/online": "1",
+                  "topaz-usb/status": "Charging"}
+        for field, value in values.items():
+            path = sysfs / "class/power_supply" / field
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(value + "\n")
+        os.mkfifo(sysfs / "class/power_supply/sm5602/serial_number")
+        for index in range(20):
+            (sysfs / f"bus/platform/devices/4a84000.i2c/i2c-{index}/{index}-0071").mkdir(parents=True)
+        snapshot = self.power_snapshot(sysfs)
+        for field, value in values.items():
+            self.assertIn(f"{field}={value}\n", snapshot)
+        self.assertIn("binding_power_gauge=ambiguous\n", snapshot)
+        self.assertNotIn("serial", snapshot)
+        self.assertLess(len(snapshot), 1024)
+
+    def test_hardware_snapshot_reports_absent_subsystems(self):
+        sysfs, state = self.folder / "sys", self.folder / "state"
+        sysfs.mkdir()
+        state.mkdir()
+        snapshot = self.hardware_snapshot(sysfs, state)
+        for name in ("ieee80211", "bluetooth", "wwan", "remoteproc", "rpmsg", "soundwire",
+                     "thermal_zones", "iio_devices", "sound_cards", "sound_control_devices"):
+            self.assertIn(f"{name}=0\n{name}_driver_bound=0\n{name}_limited=0\n", snapshot)
+        self.assertIn("binding_spmi=absent\n", snapshot)
+        self.assertIn("binding_adsp=absent\n", snapshot)
+        self.assertIn("hardware_firmware_errors=unknown\n", snapshot)
+        self.assertNotIn("_millidegrees=", snapshot)
+
+    def test_hardware_snapshot_exposes_only_bounded_technical_status(self):
+        sysfs, state = self.folder / "sys", self.folder / "state"
+        state.mkdir()
+
+        def write(path, text):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        def bind(node, driver):
+            target = sysfs / "drivers" / driver
+            target.mkdir(parents=True, exist_ok=True)
+            link = node / "device/driver"
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(target)
+
+        bind(sysfs / "class/ieee80211/private-radio", "private-wifi-driver")
+        bind(sysfs / "class/bluetooth/private-controller", "private-bt-driver")
+        bind(sysfs / "class/remoteproc/remoteproc0", "private-adsp-driver")
+        write(sysfs / "class/remoteproc/remoteproc0/state", "running\n")
+        write(sysfs / "class/remoteproc/remoteproc0/firmware", "/private-unit/firmware.mdt\n")
+        write(sysfs / "class/remoteproc/remoteproc1/state", "private-unit\n")
+        bind(sysfs / "bus/rpmsg/devices/private-service", "private-rpmsg-driver")
+        bind(sysfs / "bus/soundwire/devices/private-codec", "private-codec-driver")
+        bind(sysfs / "class/thermal/thermal_zone0", "qcom-spmi-temp-alarm")
+        write(sysfs / "class/thermal/thermal_zone0/temp", "42000\n")
+        write(sysfs / "class/thermal/thermal_zone0/type", "private-zone\n")
+        bind(sysfs / "class/thermal/thermal_zone1", "private-thermal-driver")
+        os.mkfifo(sysfs / "class/thermal/thermal_zone1/temp")
+        bind(sysfs / "class/thermal/thermal_zone2", "qcom-tsens")
+        write(sysfs / "class/thermal/thermal_zone2/temp", "40000\nprivate-temperature\n")
+        bind(sysfs / "class/thermal/thermal_zone3", "qcom-tsens")
+        write(sysfs / "class/thermal/thermal_zone3/temp", "-1000\n")
+        bind(sysfs / "bus/iio/devices/iio:device0", "qcom-spmi-adc5")
+        os.mkfifo(sysfs / "bus/iio/devices/iio:device0/in_temp_die_temp_input")
+        write(sysfs / "bus/iio/devices/iio:device0/name", "private-adc\n")
+        bind(sysfs / "class/sound/card0", "private-audio-driver")
+        write(sysfs / "class/sound/card0/id", "private-card\n")
+        (sysfs / "class/sound/controlC0").mkdir()
+        for address in ("1c40000", "ab00000"):
+            node = sysfs / "bus/platform/devices" / (address + ".private-device")
+            node.mkdir(parents=True)
+            (node / "driver").symlink_to(sysfs / "drivers/private-driver")
+        (sysfs / "bus/platform/devices/6080000.private-modem").mkdir()
+        write(state / "kernel-debug.log", "hardware_wifi_errors=2\nhardware_audio_errors=17\n"
+              "hardware_firmware_errors=3\n/private-unit/firmware.mdt\n")
+        snapshot = self.hardware_snapshot(sysfs, state)
+        for expected in ("ieee80211_driver_bound=1", "bluetooth_driver_bound=1", "remoteproc=2",
+                         "remoteproc0_state=running", "remoteproc1_state=unknown", "rpmsg_driver_bound=1",
+                         "soundwire_driver_bound=1", "thermal_zones=4", "thermal0_millidegrees=42000",
+                         "thermal3_millidegrees=-1000", "iio_devices=1", "iio_devices_driver_bound=1",
+                         "sound_cards=1", "sound_cards_driver_bound=1", "sound_control_devices=1",
+                         "binding_spmi=bound", "binding_adsp=bound", "binding_modem=unbound",
+                         "binding_cdsp=absent", "hardware_wifi_errors=2", "hardware_audio_errors=unknown",
+                         "hardware_firmware_errors=3"):
+            self.assertIn(expected + "\n", snapshot)
+        self.assertNotIn("thermal1_millidegrees", snapshot)
+        self.assertNotIn("thermal2_millidegrees", snapshot)
+        self.assertNotIn("private", snapshot)
+        self.assertLess(len(snapshot), 4096)
+
+    def test_hardware_snapshot_limits_each_sysfs_collection(self):
+        sysfs, state = self.folder / "sys", self.folder / "state"
+        state.mkdir()
+        for index in range(20):
+            for path in (f"class/remoteproc/remoteproc{index}", f"class/thermal/thermal_zone{index}",
+                         f"bus/iio/devices/iio:device{index}", f"class/sound/card{index}"):
+                node = sysfs / path
+                node.mkdir(parents=True)
+                if "remoteproc" in path:
+                    (node / "state").write_text("offline\n")
+        snapshot = self.hardware_snapshot(sysfs, state)
+        for name in ("remoteproc", "thermal_zones", "iio_devices", "sound_cards"):
+            self.assertIn(f"{name}=16\n", snapshot)
+            self.assertIn(f"{name}_limited=1\n", snapshot)
+        self.assertEqual(snapshot.count("_state=offline\n"), 16)
+        self.assertNotIn("remoteproc16_state", snapshot)
+        self.assertLess(len(snapshot), 4096)
+
+    def test_kernel_hardware_errors_are_counted_without_forwarding_messages(self):
+        messages = ("qcom-spmi-adc5: error private-unit\nq6afe: deferred probe pending\n"
+                    "Bluetooth: hci0: firmware error AA:BB:CC:DD:EE:FF\n"
+                    "remoteproc remoteproc0: failed /private-unit/modem.mdt\n"
+                    "remoteproc remoteproc0: processor is running\n"
+                    + "ath10k_snoc: firmware load failed /private-unit/wlan.bin\n" * 25)
+        result = subprocess.run(["sh", "-c", self.target_functions() + "\nusb_hardware_errors\n"],
+                                input=messages, check=True, capture_output=True, text=True, timeout=5)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 6)
+        for line in lines:
+            self.assertRegex(line, r"^hardware_(thermal|audio|wifi|bluetooth|remoteproc|firmware)_errors=\d+$")
+        self.assertIn("hardware_thermal_errors=1", lines)
+        self.assertIn("hardware_audio_errors=1", lines)
+        self.assertIn("hardware_bluetooth_errors=1", lines)
+        self.assertIn("hardware_remoteproc_errors=1", lines)
+        self.assertIn("hardware_wifi_errors=16", lines)
+        self.assertIn("hardware_firmware_errors=16", lines)
+        self.assertNotIn("private", result.stdout)
+        self.assertNotIn("AA:BB", result.stdout)
+        empty = subprocess.run(["sh", "-c", self.target_functions() + "\nusb_hardware_errors\n"],
+                               input="", check=True, capture_output=True, text=True, timeout=5)
+        self.assertEqual(empty.stdout.count("_errors=unknown\n"), 6)
+
+    def test_protocol_starts_while_snapshot_worker_is_blocked(self):
+        daemon = self.folder / "usb-debug"
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                        ROOT / "system/debug/usb-debug.c", "-o", daemon], check=True, timeout=30)
+        state = self.folder / "state"
+        state.mkdir()
+        requests, blocked = self.folder / "requests", self.folder / "blocked"
+        os.mkfifo(requests)
+        os.mkfifo(blocked)
+        descriptor = os.open(requests, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, descriptor)
+        wrapper = self.folder / "daemon-wrapper"
+        starts, refreshes = self.folder / "starts", self.folder / "refreshes"
+        ticks = self.folder / "ticks"
+        wrapper.write_text("#!/bin/sh\nprintf 'started\\n' >> " + shlex.quote(str(starts))
+                           + "\nexec " + shlex.quote(str(daemon)) + " --stdio --state "
+                           + shlex.quote(str(state / "debug")) + " < " + shlex.quote(str(requests)) + "\n")
+        wrapper.chmod(0o700)
+        command = self.target_functions() + '\nwrite_debug_files() { exit 42; }\n'
+        command += 'refresh_log=$3\nblocked_read=$4\n'
+        command += 'write_status() { printf "refresh\\n" >> "$refresh_log"; cat "$blocked_read"; }\n'
+        command += 'tick_log=$5\nsleep() { printf "tick\\n" >> "$tick_log"; command sleep 0.03; }\n'
+        command += 'usb_debug_service "$1" "$2"\n'
+        process = subprocess.Popen(["sh", "-c", command, "fixture", state, wrapper, refreshes, blocked, ticks],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            os.write(descriptor, b"ORCA_DEBUG/1 1 HELLO\nORCA_DEBUG/1 2 SNAPSHOT\n")
+            deadline = time.monotonic() + 5
+            response = ""
+            while time.monotonic() < deadline:
+                if (state / "usb-debug-service.log").exists():
+                    response = (state / "usb-debug-service.log").read_text()
+                if ("ORCA_DEBUG/1 2 UNAVAILABLE" in response and refreshes.exists()
+                        and ticks.exists() and len(ticks.read_text().splitlines()) >= 4):
+                    break
+                time.sleep(0.02)
+            self.assertIn("ORCA_DEBUG/1 1 OK", response)
+            self.assertIn('"project":"ORCA"', response)
+            self.assertIn("ORCA_DEBUG/1 2 UNAVAILABLE", response)
+            self.assertTrue(refreshes.exists())
+            self.assertFalse((state / "debug/snapshot").exists())
+            self.assertEqual(starts.read_text().splitlines(), ["started"])
+            self.assertEqual(refreshes.read_text().splitlines(), ["refresh"])
+            self.assertIsNone(process.poll())
+        finally:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=5)
 
     def test_only_cdc_acm_development_identity_is_enumerated(self):
         sysfs = self.folder / "sys"
@@ -94,14 +332,16 @@ class TopazUsbLogTests(unittest.TestCase):
         ring = self.folder / "ring"
         failure = "ORCA Topaz PON binding rejected (PON parent interrupts)"
         event = "topaz-fts 1-0038: invalid touch report (reason 2)"
+        power = "sm5602-battery 7-0071: error -ENXIO: battery identity read failed"
         noise = "dwc3 4e00000.dwc3: remote wakeup not configured\n" * 100
         for boot in (failure + "\n", ""):
-            ring.write_text(boot + "unrelated diagnostic\n" + event + "\n" + noise)
+            ring.write_text(boot + "unrelated diagnostic\n" + event + "\n" + power + "\n" + noise)
             result = subprocess.run(["sh", "-c", command, "fixture", self.folder],
                                     capture_output=True, check=True, text=True, timeout=5)
             self.assertEqual(result.stdout.count(failure), 1)
             self.assertEqual(result.stdout.count("remote wakeup"), 1)
             self.assertIn(event, result.stdout)
+            self.assertIn(power, result.stdout)
             self.assertNotIn("unrelated", result.stdout)
 
     def test_target_snapshot_selects_technical_fields_without_identifiers(self):

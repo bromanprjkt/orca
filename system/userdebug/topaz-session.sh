@@ -49,8 +49,18 @@ stage='UFS root'
 grep -Eq '^[^ ]+ / ext4 rw(,| )' /proc/mounts || exit 1
 log 'Topaz | userdebug | ext4'
 log "CPU online $(cat /sys/devices/system/cpu/online)"
+stage='USB diagnostics'
+/bin/sh /sbin/orca-usb-log &
+log 'USB diagnostics started'
+stage='Device firmware'
 if [ -x /sbin/orca-device-firmware ]; then
-    /bin/sh /sbin/orca-device-firmware >>/run/orca/boot.log 2>&1 || :
+    log 'Device firmware discovery started'
+    if /bin/busybox timeout -s TERM -k 2 20 /bin/sh /sbin/orca-device-firmware >>/run/orca/boot.log 2>&1; then
+        log 'Device firmware discovery complete'
+    else
+        result=$?
+        log "Device firmware discovery unavailable (exit $result), continuing boot"
+    fi
 fi
 find_keys() {
     ORCA_KEY_DEVICES=''
@@ -70,7 +80,6 @@ find_keys() {
 }
 if [ ! -x /opt/orca/bin/orca-shell ]; then
     log 'Console session ready'
-    /bin/sh /sbin/orca-usb-log &
     trap - EXIT
     exit 0
 fi
@@ -144,8 +153,6 @@ if [ -f /run/orca/input-status ]; then
         tail -n 2 | cut -c1-128 >>/run/orca/input-status || :
 fi
 stage='Qt Quick'
-/bin/sh /sbin/orca-usb-log --status
-/bin/sh /sbin/orca-usb-log &
 chmod 600 /dev/tty1 /dev/fb0
 chown orca /dev/tty1 /dev/fb0
 # Only the runtime directory and diagnostics are ephemeral. Never open logs

@@ -27,6 +27,40 @@ class TopazGpuTests(unittest.TestCase):
         self.assertFalse(any(line.startswith("-") and not line.startswith("---")
                              for line in text.splitlines()))
 
+    def test_smmu_compatible_additions_keep_enum_indentation(self):
+        text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
+        header = "--- a/Documentation/devicetree/bindings/iommu/arm,smmu.yaml\n"
+        lines = text.split(header, 1)[1].splitlines()
+        additions = [i for i, line in enumerate(lines)
+                     if line.startswith("+") and line[1:].lstrip() == "- qcom,sm6225-smmu-500"]
+        self.assertEqual(len(additions), 4)
+        for index in additions:
+            with self.subTest(line=index + 1):
+                added = re.fullmatch(r"( +)- qcom,sm6225-smmu-500", lines[index][1:])
+                self.assertIsNotNone(added)
+                for sibling in (lines[index - 1], lines[index + 1]):
+                    self.assertTrue(sibling.startswith(" "))
+                    match = re.fullmatch(r"( +)- qcom,sm[0-9]+-smmu-500", sibling[1:])
+                    self.assertIsNotNone(match)
+                    self.assertEqual(added[1], match[1])
+
+    def test_smmu_binding_matches_khaje_clock_names(self):
+        text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
+        additions = "\n".join(line[1:] for line in text.splitlines()
+                              if line.startswith("+") and not line.startswith("+++"))
+        condition = "            - const: qcom,sm6225-smmu-500\n"
+        self.assertIn(condition, additions)
+        rule = additions.split(condition, 1)[1].split("clock-names:", 1)[1].split("\n\n", 1)[0]
+        names = re.findall(r"- const: ([a-z_]+)", rule)
+        self.assertEqual(names, ["mem", "iface", "ahb", "hlos"])
+        for source, marker in ((kernel.TREE / "khaje-gpu.dtsi", "adreno_smmu: iommu@59a0000 {"),
+                               (kernel.TOPAZ_GPU[2], "&{/soc/kgsl-smmu@0x59a0000} {")):
+            with self.subTest(source=source.name):
+                body = source.read_text().split(marker, 1)[1].split("};", 1)[0]
+                clocks = re.search(r"clock-names = ([^;]+);", body)
+                self.assertIsNotNone(clocks)
+                self.assertEqual(re.findall(r'"([^"]+)"', clocks[1]), names)
+
     def test_catalog_is_built_with_the_driver(self):
         catalog = "drivers/gpu/drm/msm/adreno/a6xx_catalog.o"
         for profile in kernel.BOARDS:

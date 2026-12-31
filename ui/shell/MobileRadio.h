@@ -137,9 +137,17 @@ class MobileRadio final : public QObject
     }
     static void network(Snapshot &out, bool details)
     {
+        out.state["wifiStatus"] = tr("Layanan Wi-Fi belum tersedia.");
+        out.state["cellStatus"] = tr("Layanan seluler belum tersedia.");
         const auto manager = properties(root, nm);
         if (manager.isEmpty()) return;
+        out.state["wifiStatus"] = tr("Adaptor Wi-Fi belum terdeteksi.");
+        out.state["cellStatus"] = tr("Modem belum terdeteksi.");
         const QDBusReply<Paths> paths = call(nm, root, nm, "GetDevices");
+        if (!paths.isValid()) {
+            out.state["wifiStatus"] = out.state["cellStatus"] = tr("Daftar radio tidak dapat dibaca. Periksa izin layanan.");
+            return;
+        }
         for (const auto &path : paths.value().mid(0, 24)) {
             const auto info = properties(path.path(), nm + ".Device");
             const int type = info.value("DeviceType").toInt();
@@ -148,10 +156,19 @@ class MobileRadio final : public QObject
             const QString prefix = wifi ? "wifi" : "cell";
             const QString radio = wifi ? "Wireless" : "Wwan";
             auto &selected = wifi ? out.wifi : out.cell;
-            if (!selected.isEmpty() || !manager.contains(radio + "Enabled")) continue;
+            if (!selected.isEmpty() || !manager.contains(radio + "Enabled")
+                || !manager.contains(radio + "HardwareEnabled") || !manager.contains("NetworkingEnabled")
+                || !info.contains("State") || !info.contains("FirmwareMissing")) continue;
             selected = path.path();
-            out.state[prefix + "Available"] = manager.value(radio + "HardwareEnabled").toBool();
-            out.state[prefix + "On"] = manager.value(radio + "Enabled").toBool();
+            const bool hardware = manager.value(radio + "HardwareEnabled").toBool();
+            const bool networking = manager.value("NetworkingEnabled").toBool();
+            const bool firmware = !info.value("FirmwareMissing").toBool();
+            const bool available = hardware && networking && firmware;
+            out.state[prefix + "Available"] = available;
+            out.state[prefix + "On"] = available && manager.value(radio + "Enabled").toBool();
+            out.state[prefix + "Status"] = !hardware ? tr("Radio diblokir perangkat keras.")
+                : !networking ? tr("Jaringan sistem dinonaktifkan.")
+                : !firmware ? tr("Firmware radio belum tersedia.") : QString{};
             const int state = info.value("State").toInt();
             out.state[prefix + "State"] = state;
             if (wifi && details && state >= 30 && out.state["wifiOn"].toBool()) accessPoints(out);
@@ -159,16 +176,23 @@ class MobileRadio final : public QObject
     }
     static void bluetooth(Snapshot &out, bool details)
     {
+        out.state["btStatus"] = tr("Layanan Bluetooth belum tersedia.");
         auto *bus = QDBusConnection::systemBus().interface();
         if (!bus) return;
         out.owner = bus->serviceOwner(bluez).value();
         if (out.owner.isEmpty()) return;
+        out.state["btStatus"] = tr("Adaptor Bluetooth belum terdeteksi.");
         const QDBusReply<Objects> response = call(out.owner, "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects");
+        if (!response.isValid()) {
+            out.state["btStatus"] = tr("Adaptor Bluetooth tidak dapat dibaca. Periksa izin layanan.");
+            return;
+        }
         const auto objects = response.value();
         for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
             if (!it->value(adapter).contains("Powered")) continue;
             out.hci = it.key().path();
             out.state["btAvailable"] = true;
+            out.state["btStatus"] = QString{};
             out.state["btOn"] = it->value(adapter).value("Powered");
             out.state["discovering"] = it->value(adapter).value("Discovering");
             break;
@@ -301,8 +325,12 @@ public:
         const auto path = bt ? snapshot.hci : root;
         const auto key = bt ? "Powered" : kind == "wifi" ? "WirelessEnabled" : "WwanEnabled";
         perform([bt, path, key, on] {
-            return ok(call(bt ? bluez : nm, path, props, "Set",
-                           {bt ? adapter : nm, key, QVariant::fromValue(QDBusVariant(on))}));
+            const auto &service = bt ? bluez : nm;
+            const auto &api = bt ? adapter : nm;
+            if (!ok(call(service, path, props, "Set", {api, key, QVariant::fromValue(QDBusVariant(on))})))
+                return false;
+            const QDBusReply<QDBusVariant> result = call(service, path, props, "Get", {api, key});
+            return result.isValid() && result.value().variant().toBool() == on;
         });
     }
     Q_INVOKABLE void scan(bool bt)

@@ -286,6 +286,41 @@ class UsbfsTests(unittest.TestCase):
             transport.write(b"HELLO", time.monotonic() - 1)
         self.assertEqual(len(fake.calls), count)
 
+    def test_control_and_bulk_retry_eagain_with_the_original_deadline(self):
+        transport, fake = self.open_transport()
+        calls = []
+        failures = iter((errno.EAGAIN, None, errno.EAGAIN, None))
+
+        def temporarily_unavailable(fd, request, argument, mutate):
+            transfer = (usbfs.ControlTransfer if request == usbfs.CONTROL else
+                        usbfs.BulkTransfer).from_buffer_copy(argument)
+            calls.append((request, transfer.timeout))
+            failure = next(failures)
+            if failure is not None:
+                raise OSError(failure, "temporary transfer failure")
+            return fake(fd, request, argument, mutate)
+
+        fake.chunks = [b"complete"]
+        with patch.object(usbfs.fcntl, "ioctl", side_effect=temporarily_unavailable), \
+                patch.object(time, "monotonic", side_effect=[10, 10.01, 10.02, 10.03, 10.04, 10.05]), \
+                patch.object(time, "sleep"):
+            self.assertEqual(transport._control(0x80, 8, 0, 0, 1, 11), b"\x02")
+            self.assertEqual(transport.read(4096, 11), b"complete")
+        self.assertEqual([request for request, _ in calls],
+                         [usbfs.CONTROL, usbfs.CONTROL, usbfs.BULK, usbfs.BULK])
+        self.assertGreater(calls[0][1], calls[1][1])
+        self.assertGreater(calls[2][1], calls[3][1])
+
+    def test_eagain_retries_expire_without_resetting_the_deadline(self):
+        transport, fake = self.open_transport()
+        fake.failure = errno.EAGAIN
+        with patch.object(time, "monotonic", side_effect=[10, 10.01, 11]), \
+                patch.object(time, "sleep") as sleep:
+            with self.assertRaises(TimeoutError):
+                transport.write(b"HELLO", 11)
+        sleep.assert_called_once()
+        fake.failure = None
+
     def test_fragmented_usbfs_handshake_and_status(self):
         transport, fake = self.open_transport()
         hello = json.dumps({"project": "ORCA", "protocol": 1, "read_only": True,
@@ -377,6 +412,62 @@ class UsbfsTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "fresh kernel\n")
         interrupted.close.assert_called_once()
         complete.close.assert_called_once()
+
+    def test_initial_lock_contention_is_retried_without_publishing_partial_data(self):
+        complete = report_transport(b"fresh kernel")
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["orca-debug", "logs"]), \
+                patch.object(debug, "candidates", return_value=[("usbfs", object())]), \
+                patch.object(usbfs, "UsbfsTransport", side_effect=[
+                    BlockingIOError(errno.EAGAIN, "fixture lock busy"), complete]), \
+                patch.object(time, "sleep"), redirect_stdout(output), redirect_stderr(io.StringIO()):
+            self.assertEqual(debug.main(), 0)
+        self.assertEqual(output.getvalue(), "fresh kernel\n")
+        complete.close.assert_called_once()
+
+    def test_early_boot_diagnostic_unavailable_is_retried_before_first_report(self):
+        early = report_transport(b"early status", b"unused")
+        early.read.side_effect = [*early.read.side_effect][:2] + [
+            b"ORCA_DEBUG/1 3 UNAVAILABLE 23\nDiagnostic unavailable\n"]
+        complete = report_transport(b"ready", b"ORCA_USB_LOG_BEGIN\ncomplete\nORCA_USB_LOG_END\n",
+                                    b"kernel", b"frames", b"input")
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["orca-debug", "report"]), \
+                patch.object(debug, "candidates", return_value=[("usbfs", object())]), \
+                patch.object(usbfs, "UsbfsTransport", side_effect=[early, complete]), \
+                patch.object(time, "sleep"), redirect_stdout(output), redirect_stderr(io.StringIO()):
+            self.assertEqual(debug.main(), 0)
+        self.assertNotIn("early status", output.getvalue())
+        self.assertIn("[STATUS]\nready", output.getvalue())
+        early.close.assert_called_once()
+        complete.close.assert_called_once()
+
+    def test_protocol_error_stops_without_retrying_as_early_boot(self):
+        denied = report_transport(b"unused")
+        denied.read.side_effect = [next(denied.read.side_effect), b"ORCA_DEBUG/1 2 ERROR 7\nDenied\n"]
+        with patch.object(sys, "argv", ["orca-debug", "logs"]), \
+                patch.object(debug, "candidates", return_value=[("usbfs", object())]), \
+                patch.object(usbfs, "UsbfsTransport", return_value=denied) as opened:
+            with self.assertRaisesRegex(RuntimeError, "Denied"):
+                debug.main()
+        opened.assert_called_once()
+        denied.close.assert_called_once()
+
+    def test_discovery_eagain_is_retried_and_deadline_is_enforced(self):
+        output = io.StringIO()
+        complete = report_transport(b"fresh kernel")
+        with patch.object(sys, "argv", ["orca-debug", "logs"]), \
+                patch.object(debug, "candidates", side_effect=[
+                    BlockingIOError(errno.EAGAIN, "fixture sysfs race"), [("usbfs", object())]]), \
+                patch.object(usbfs, "UsbfsTransport", return_value=complete), \
+                patch.object(time, "sleep"), redirect_stdout(output), redirect_stderr(io.StringIO()):
+            self.assertEqual(debug.main(), 0)
+        self.assertEqual(output.getvalue(), "fresh kernel\n")
+        with patch.object(sys, "argv", ["orca-debug", "logs", "--wait", "0"]), \
+                patch.object(debug, "candidates", side_effect=BlockingIOError(errno.EAGAIN, "busy")) as find:
+            with self.assertRaisesRegex(ConnectionError, "busy"):
+                debug.main()
+        find.assert_called_once()
 
     def test_missing_interface_has_no_argument_usage_error(self):
         output, errors = io.StringIO(), io.StringIO()

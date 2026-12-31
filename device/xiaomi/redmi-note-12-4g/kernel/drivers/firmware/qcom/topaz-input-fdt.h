@@ -184,36 +184,63 @@ static inline int topaz_input_fdt_check(const void *fdt, struct topaz_input_fdt 
 	return topaz_input_cells(fdt, n[TOPAZ_QUP], "clocks", clocks, 4);
 }
 
-/* SE1 must never be inferred from the Linux adapter number. */
+static inline int topaz_power_consumer(const void *fdt, int bus, unsigned int address,
+				       const char *compatible)
+{
+	int child, found = -FDT_ERR_NOTFOUND;
+
+	fdt_for_each_subnode(child, fdt, bus) {
+		const fdt32_t *reg;
+		int address_match, compatible_match, length;
+
+		if (!topaz_fdt_available(fdt, child))
+			continue;
+		reg = fdt_getprop(fdt, child, "reg", &length);
+		address_match = reg && length >= 4 && fdt32_to_cpu(*reg) == address;
+		compatible_match = !fdt_node_check_compatible(fdt, child, compatible);
+		if (!address_match && !compatible_match)
+			continue;
+		if (found != -FDT_ERR_NOTFOUND)
+			return -FDT_ERR_EXISTS;
+		if (address_match && length == 4 && compatible_match)
+			found = child;
+		else
+			found = -FDT_ERR_BADVALUE;
+	}
+	return found;
+}
+
+/*
+ * SE1 must never be inferred from the Linux adapter number. Reader errors are
+ * independent and retain absent, mismatched and duplicate node outcomes.
+ */
 static inline int topaz_power_bus(const void *fdt, const struct topaz_input_fdt *board,
 				  int *gauge, int *charger)
 {
 	const unsigned int clock[] = { board->gcc, 94 }, irq[] = { 0, 328, 4 };
+	unsigned int irq_parent;
 	int bus = topaz_input_find(fdt, "qcom,i2c-geni", 0x4a84000, 0x4000);
-	int child;
+	int parent;
 
-	*gauge = *charger = -1;
+	*gauge = *charger = -FDT_ERR_NOTFOUND;
 	if (bus < 0 || fdt_parent_offset(fdt, bus) != board->node[TOPAZ_QUP] ||
 	    !topaz_fdt_u32(fdt, bus, "#address-cells", 1) ||
 	    !topaz_fdt_u32(fdt, bus, "#size-cells", 0) ||
 	    !topaz_input_cells(fdt, bus, "clocks", clock, 2) ||
 	    !topaz_input_cells(fdt, bus, "interrupts", irq, 3) ||
-	    topaz_input_irq_parent(fdt, bus) != topaz_input_irq_parent(fdt, board->node[TOPAZ_I2C]))
+	    fdt_getprop(fdt, bus, "interrupts-extended", NULL))
 		return -1;
-	fdt_for_each_subnode(child, fdt, bus) {
-		if (!topaz_fdt_available(fdt, child))
-			continue;
-		if (topaz_fdt_u32(fdt, child, "reg", 0x71)) {
-			if (*gauge >= 0 || fdt_node_check_compatible(fdt, child, "sm,sm5602"))
-				return -1;
-			*gauge = child;
-		} else if (topaz_fdt_u32(fdt, child, "reg", 0x6a)) {
-			if (*charger >= 0 || fdt_node_check_compatible(fdt, child, "ti,bq2589x-1"))
-				return -1;
-			*charger = child;
-		}
-	}
-	return *gauge >= 0 && *charger >= 0 ? bus : -1;
+	irq_parent = topaz_input_irq_parent(fdt, bus);
+	parent = fdt_node_offset_by_phandle(fdt, irq_parent);
+	if (!irq_parent ||
+	    irq_parent != topaz_input_irq_parent(fdt, board->node[TOPAZ_I2C]) ||
+	    parent < 0 || fdt_node_check_compatible(fdt, parent, "arm,gic-v3") ||
+	    !topaz_fdt_u32(fdt, parent, "#interrupt-cells", 3) ||
+	    !topaz_input_available(fdt, parent))
+		return -1;
+	*gauge = topaz_power_consumer(fdt, bus, 0x71, "sm,sm5602");
+	*charger = topaz_power_consumer(fdt, bus, 0x6a, "ti,bq2589x-1");
+	return bus;
 }
 
 #endif

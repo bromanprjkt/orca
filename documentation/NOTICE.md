@@ -16,6 +16,8 @@ Driver dan pengujian FTS Topaz memakai GPL-2.0-only. [Manifes kernel](../build/k
 
 [Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.
 
+[Adaptor suhu PM6125](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-pmic-fdt.h) memakai GPL-2.0-only. Resource ADC5, alarm termal dan kanal die mengacu pada `qcom/pm6125.dtsi` dari revisi devicetree yang dikunci dalam bagian `topaz_input.key_reference_sha256` manifes kernel. Adaptor tidak membawa data kalibrasi unit atau mengatur batas arus pengisian.
+
 ## Probe boot Topaz
 
 Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kecilnya, ditulis untuk ORCA dengan GPL-2.0-only. Probe membandingkan hasil dengan validator framebuffer kernel yang berlisensi sama. Alur shim komunitas digunakan sebagai referensi arsitektur. Kode pemuat, XNU dan penulisan UFS dari referensi tersebut tidak masuk ke probe.

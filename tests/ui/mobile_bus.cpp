@@ -22,6 +22,9 @@ public:
     QVariantMap options;
     bool wifi = true;
     bool paired = true;
+    bool hardware = true, networking = true, firmwareMissing = false;
+    bool denyWrites = false, ignoreWrites = false, failReadback = false;
+    bool failProperties = false, adapters = true, btPowered = true;
     QString introspect(const QString &) const override { return {}; }
     bool handleMessage(const QDBusMessage &message, const QDBusConnection &bus) override
     {
@@ -32,13 +35,16 @@ public:
         if (method == "GetDevices") {
             out << QVariant::fromValue(QList<Path>{Path("/wifi"), Path("/modem")});
         } else if (method == "GetAll") {
+            if (failProperties)
+                return bus.send(message.createErrorReply("org.freedesktop.DBus.Error.AccessDenied", "Unavailable"));
             QVariantMap info;
             const auto api = args.value(0).toString();
             if (api == nm) {
-                info = {{"WirelessEnabled", wifi}, {"WirelessHardwareEnabled", true},
-                        {"WwanEnabled", true}, {"WwanHardwareEnabled", true}};
+                info = {{"WirelessEnabled", wifi}, {"WirelessHardwareEnabled", hardware},
+                        {"WwanEnabled", true}, {"WwanHardwareEnabled", hardware}, {"NetworkingEnabled", networking}};
             } else if (api == nm + ".Device") {
-                info = {{"DeviceType", message.path() == "/wifi" ? 2u : 8u}, {"Managed", true}, {"State", 30u}};
+                info = {{"DeviceType", message.path() == "/wifi" ? 2u : 8u}, {"Managed", true},
+                        {"State", 30u}, {"FirmwareMissing", firmwareMissing}};
             } else if (api == nm + ".Device.Wireless") {
                 info = {{"AccessPoints", QVariant::fromValue(QList<Path>{Path("/ap")})},
                         {"ActiveAccessPoint", QVariant::fromValue(Path("/"))}};
@@ -47,12 +53,22 @@ public:
             }
             out << info;
         } else if (method == "GetManagedObjects") {
-            const Objects objects{{Path("/adapter"), {{"org.bluez.Adapter1", {{"Powered", true}}}}},
+            const Objects objects{{Path("/adapter"), {{"org.bluez.Adapter1", {{"Powered", btPowered}}}}},
                                   {Path("/accessory"), {{"org.bluez.Device1", {{"Name", "Test"}, {"Paired", paired},
                                       {"Adapter", QVariant::fromValue(Path("/adapter"))}}}}}};
-            out << QVariant::fromValue(objects);
-        } else if (method == "Set" && message.signature() == "ssv" && args.value(1) == "WirelessEnabled") {
-            wifi = args.value(2).value<QDBusVariant>().variant().toBool();
+            out << QVariant::fromValue(adapters ? objects : Objects{});
+        } else if (method == "Set" && message.signature() == "ssv") {
+            if (denyWrites)
+                return bus.send(message.createErrorReply("org.freedesktop.DBus.Error.AccessDenied", "Denied"));
+            if (!ignoreWrites) {
+                const bool value = args.value(2).value<QDBusVariant>().variant().toBool();
+                if (args.value(1) == "WirelessEnabled") wifi = value;
+                else if (args.value(1) == "Powered") btPowered = value;
+            }
+        } else if (method == "Get" && message.signature() == "ss") {
+            if (failReadback)
+                return bus.send(message.createErrorReply("org.freedesktop.DBus.Error.AccessDenied", "Unreadable"));
+            out << QVariant::fromValue(QDBusVariant(args.value(1) == "Powered" ? btPowered : wifi));
         } else if (method == "AddAndActivateConnection2" && message.signature() == "a{sa{sv}}ooa{sv}") {
             profile = qdbus_cast<Fields>(args.at(0));
             options = qdbus_cast<QVariantMap>(args.at(3));
@@ -103,6 +119,14 @@ private slots:
         QVERIFY(bus.registerVirtualObject("/", &endpoints, QDBusConnection::SubPath));
         for (const auto &name : {nm, bluez, fp}) QVERIFY(bus.registerService(name));
     }
+    void init()
+    {
+        endpoints.calls.clear();
+        endpoints.wifi = endpoints.paired = endpoints.hardware = endpoints.networking = true;
+        endpoints.adapters = endpoints.btPowered = true;
+        endpoints.firmwareMissing = endpoints.denyWrites = endpoints.ignoreWrites = false;
+        endpoints.failReadback = endpoints.failProperties = false;
+    }
     void network()
     {
         MobileRadio radios(true);
@@ -129,6 +153,71 @@ private slots:
         radios.inspect(false);
         QTRY_VERIFY(endpoints.calls.contains("StopDiscovery"));
         QVERIFY(!radios.state().contains("devices"));
+    }
+    void availability()
+    {
+        MobileRadio radios(true);
+        radios.inspect(true);
+        QTRY_VERIFY(radios.state()["wifiAvailable"].toBool());
+        endpoints.hardware = false;
+        radios.refresh();
+        QTRY_VERIFY(!radios.state()["wifiAvailable"].toBool());
+        QVERIFY(!radios.state()["wifiOn"].toBool());
+        QVERIFY(!radios.state()["cellOn"].toBool());
+        QVERIFY(radios.state()["wifiStatus"].toString().contains("perangkat keras"));
+        endpoints.calls.clear();
+        radios.power("wifi", true);
+        QVERIFY(!radios.busy() && !endpoints.calls.contains("Set"));
+        endpoints.hardware = true;
+        endpoints.firmwareMissing = true;
+        radios.refresh();
+        QTRY_VERIFY(radios.state()["wifiStatus"].toString().contains("Firmware"));
+        QVERIFY(!radios.state()["wifiOn"].toBool());
+        endpoints.firmwareMissing = false;
+        endpoints.networking = false;
+        radios.refresh();
+        QTRY_VERIFY(radios.state()["wifiStatus"].toString().contains("dinonaktifkan"));
+        QVERIFY(!radios.state()["wifiAvailable"].toBool());
+        endpoints.networking = true;
+        endpoints.adapters = false;
+        endpoints.failProperties = true;
+        radios.refresh();
+        QTRY_VERIFY(!radios.state()["btAvailable"].toBool());
+        QVERIFY(!radios.state()["wifiAvailable"].toBool() && !radios.state()["wifiOn"].toBool());
+        QVERIFY(radios.state()["wifiStatus"].toString().contains("Layanan"));
+        QVERIFY(radios.state()["networks"].toList().isEmpty());
+        QVERIFY(radios.state()["devices"].toList().isEmpty());
+        endpoints.failProperties = false;
+        endpoints.adapters = true;
+        radios.refresh();
+        QTRY_VERIFY(radios.state()["wifiAvailable"].toBool() && radios.state()["btAvailable"].toBool());
+    }
+    void failedPowerRequests()
+    {
+        MobileRadio radios(true);
+        radios.inspect(true);
+        QTRY_VERIFY(radios.state()["wifiAvailable"].toBool());
+        endpoints.denyWrites = true;
+        radios.power("wifi", false);
+        QTRY_VERIFY(!radios.busy() && !radios.message().isEmpty());
+        QVERIFY(radios.state()["wifiOn"].toBool());
+        endpoints.denyWrites = false;
+        endpoints.ignoreWrites = true;
+        radios.power("wifi", false);
+        QTRY_VERIFY(!radios.busy() && !radios.message().isEmpty());
+        QVERIFY(radios.state()["wifiOn"].toBool());
+        endpoints.ignoreWrites = false;
+        endpoints.failReadback = true;
+        radios.power("wifi", false);
+        QTRY_VERIFY(!radios.busy() && !radios.message().isEmpty());
+        QTRY_VERIFY(!radios.state()["wifiOn"].toBool());
+        endpoints.failReadback = false;
+        radios.power("wifi", true);
+        QTRY_VERIFY(!radios.busy() && radios.message().isEmpty());
+        QTRY_VERIFY(radios.state()["wifiOn"].toBool());
+        radios.power("bt", false);
+        QTRY_VERIFY(!radios.busy() && !radios.state()["btOn"].toBool());
+        QVERIFY(radios.message().isEmpty());
     }
     void pairing()
     {

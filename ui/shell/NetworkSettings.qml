@@ -85,6 +85,7 @@ Flickable {
         case "soft-blocked": return "Radio diblokir perangkat lunak."
         case "connected": return "Wi-Fi tersambung. Akses internet belum diperiksa."
         case "detected": return "Adaptor terdeteksi. Menunggu layanan radio."
+        case "unknown": return "Status pemblokiran radio tidak dapat dibaca."
         default: return "Adaptor tidak terdeteksi."
         }
     }
@@ -117,6 +118,7 @@ Flickable {
         id: power
         required property string radio
         required property string title
+        objectName: radio + "Power"
         visible: !!network.report[radio + "Available"]
         enabled: visible && !network.services.busy && !network.selected
         checked: !!network.report[radio + "On"]
@@ -269,7 +271,7 @@ Flickable {
                     objectName: "wifiDetails"
                     visible: network.showWifi
                     Layout.fillWidth: true; label: "Wi-Fi"
-                    note: !network.report.wifiAvailable ? network.radioDetail(network.connection.wifi)
+                    note: !network.report.wifiAvailable ? network.report.wifiStatus || network.radioDetail(network.connection.wifi)
                           : network.report.wifiOn ? network.dataState(network.report.wifiState) : "Mati"
                     Power { radio: "wifi"; title: "Wi-Fi" }
                 }
@@ -323,7 +325,8 @@ Flickable {
                     visible: network.showCell
                     Layout.fillWidth: true; label: "SIM dan data seluler"
                     note: network.connection.sim + (network.connection.cellular < 0 ? "" : " · Sinyal " + network.connection.cellular + "%")
-                          + (network.report.cellAvailable ? "\n" + (network.report.cellOn ? network.dataState(network.report.cellState) : "Radio mati") : "")
+                          + (network.report.cellAvailable ? "\n" + (network.report.cellOn ? network.dataState(network.report.cellState) : "Radio mati")
+                             : network.report.cellStatus ? "\n" + network.report.cellStatus : "")
                     Power { radio: "cell"; title: "Radio seluler" }
                 }
                 Field {
@@ -342,7 +345,7 @@ Flickable {
                     objectName: "bluetoothDetails"
                     visible: network.showBluetooth
                     Layout.fillWidth: true; label: "Bluetooth"
-                    note: !network.report.btAvailable ? network.radioDetail(network.connection.bluetooth)
+                    note: !network.report.btAvailable ? network.report.btStatus || network.radioDetail(network.connection.bluetooth)
                           : !network.report.btOn ? "Mati" : network.report.discovering ? "Mencari perangkat…" : "Aktif"
                     Power { radio: "bt"; title: "Bluetooth" }
                 }

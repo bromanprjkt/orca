@@ -43,8 +43,11 @@ static int sm5602_property(struct power_supply *psy,
 	if (version < 0)
 		return version;
 	ret = sm5602_ready(status, version);
-	if (ret)
+	if (ret) {
+		dev_warn_ratelimited(&client->dev,
+				     "telemetry unavailable until gauge initialization and parameter version are valid\n");
 		return ret;
+	}
 
 	raw = i2c_smbus_read_word_data(client, reg);
 	if (raw < 0)
@@ -71,17 +74,23 @@ static int sm5602_probe(struct i2c_client *client)
 		.fwnode = dev_fwnode(&client->dev),
 		.no_wakeup_source = true,
 	};
+	struct power_supply *psy;
 	int id;
 
-	if (client->addr != 0x71 || !i2c_check_functionality(client->adapter,
-							 I2C_FUNC_SMBUS_READ_WORD_DATA))
-		return -ENODEV;
+	if (client->addr != 0x71)
+		return dev_err_probe(&client->dev, -ENODEV, "unsupported I2C address\n");
+	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_READ_WORD_DATA))
+		return dev_err_probe(&client->dev, -ENODEV, "SMBus word reads are unavailable\n");
 	id = i2c_smbus_read_word_data(client, SM5602_ID);
 	if (id < 0)
-		return id;
+		return dev_err_probe(&client->dev, id, "failed to read chip identity\n");
 	if ((id & 0xf0) != 0x10)
-		return -ENODEV;
-	return PTR_ERR_OR_ZERO(devm_power_supply_register(&client->dev, &sm5602_desc, &cfg));
+		return dev_err_probe(&client->dev, -ENODEV, "unsupported chip identity\n");
+	psy = devm_power_supply_register(&client->dev, &sm5602_desc, &cfg);
+	if (IS_ERR(psy))
+		return dev_err_probe(&client->dev, PTR_ERR(psy),
+				     "failed to register battery power supply\n");
+	return 0;
 }
 
 static const struct of_device_id sm5602_match[] = {

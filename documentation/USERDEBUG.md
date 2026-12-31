@@ -9,7 +9,7 @@ Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alp
 1. [Kontainer v4](BOOT.md#format-boot-topaz) memuat Image ARM64. Bootloader menyediakan DTB. Ramdisk generik hanya berisi penutup CPIO. [Konfigurasi kernel](../build/kernel/topaz-userdebug.config) menonaktifkan `BLK_DEV_INITRD` dan membangun driver UFS, SCSI, GPT serta ext4 langsung ke dalam kernel.
 2. [Adaptor perangkat](TOPAZ.md#penyimpanan-ufs-dan-regulator) memeriksa sambungan UFS dan menyiapkan RPM, suplai PM6125, interconnect serta SMMU pada DTB yang sesuai. Jalur ini berjalan sebelum inisialisasi grafis. Kernel mencari `root=PARTLABEL=userdata` dengan `rootwait=30` lalu memasang ext4 dalam mode baca saja. Jika partisi tidak ditemukan atau sistem berkas rusak, proses boot dapat berhenti sebelum PID 1 berjalan.
 3. [Program init](../system/userdebug/init.sh) memeriksa arsitektur, rilis kernel dan profil. Entri root dalam `/proc/self/mountinfo` menentukan nomor perangkat blok. Nomor itu harus menunjuk ke partisi `userdata` pada pengendali UFS `0x04804000` di sysfs. Setelah cocok, init memasang ulang root dengan `rw,nosuid,nodev` dan menjalankan BusyBox init. Jika pemeriksaan gagal, init mencetak tahap terakhir dan berhenti tanpa membuka shell.
-4. [OpenRC](../system/init/inittab) menjalankan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userdebug/topaz-session.sh) memeriksa Khaje ID 518, ID board Topaz dan sambungan ST21. [Diagnostik USB ORCA](TESTING.md#log-usb-topaz) tersedia setelah layanan dimulai dan pengendali USB terikat. Kegagalan sebelum mount memerlukan log konsol awal.
+4. [OpenRC](../system/init/inittab) menjalankan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userdebug/topaz-session.sh) memeriksa Khaje ID 518, ID board Topaz dan sambungan ST21. [Diagnostik USB ORCA](TESTING.md#log-usb-topaz) dimulai setelah pemeriksaan board dan root, sebelum pencarian firmware GPU serta Qt. Pengendali USB harus sudah terikat. Kegagalan sebelum mount memerlukan log konsol awal.
 5. Profil grafis menjalankan Qt Quick dengan akun khusus `orca` (UID 1000, login dinonaktifkan). Direktori `/home/orca` menyimpan berkas dan konfigurasi. Direktori `/run/orca` menampung log serta data sementara. [Layar kunci](SECURITY.md#kunci-layar) tampil sebelum Beranda. Penyimpanan belum terenkripsi.
 
 ## Diagnosis sebelum OpenRC
@@ -57,6 +57,14 @@ OpenRC menjalankan eudev, D-Bus, polkit dan layanan perangkat. [Aturan polkit](.
 Klien NTP menggunakan akun `ntp` tanpa login dengan kapabilitas pengaturan jam dan port istimewa. NTP standar ini belum menyediakan autentikasi waktu. Tanpa jaringan pada boot pertama, jam dapat meleset. Waktu PMIC yang tercetak pada log awal kernel tetap dapat menunjukkan tahun 1970 sebelum `swclock` berjalan.
 
 SQE dan lisensinya mengikuti [ketentuan firmware](NOTICE.md#port-gpu-dan-phy-khaje). `ORCA_FIRMWARE_INPUTS` dapat menunjuk direktori cache berisi `a630_sqe.fw` dengan hash yang sama. Build tidak mengambil shader ZAP dari server. Mount firmware perangkat tidak mengubah `userdata`, tabel partisi atau isi slot lain.
+
+### Pencarian firmware dengan batas waktu
+
+Layanan mencari shader yang sudah ada pada modem FAT atau vendor Android di perangkat. Pemetaan vendor memakai tabel dm-linear baca saja yang berasal dari metadata super tervalidasi. Mount ext4 menonaktifkan pemulihan jurnal. Shader tetap diverifikasi oleh pemuat MDT terautentikasi.
+
+Bundel alat privat tidak menyertakan aturan notifikasi device-mapper milik udev. Setiap pemanggilan `dmsetup` memakai `--noudevsync --noudevrules` dan node pemetaan dibuat melalui `mknodes`. Setiap alat dibatasi lima detik dengan eskalasi penghentian satu detik. Sesi memberi pencarian firmware keseluruhan 20 detik dengan eskalasi dua detik. Kegagalan dicatat dan sesi melanjutkan pemeriksaan renderer perangkat lunak.
+
+Pembersihan melepas mount dan pemetaan milik layanan yang belum menghasilkan shader lengkap. Mount yang berhasil menyediakan shader tetap tersedia dalam mode baca saja selama sesi. Pemetaan yang sudah ada sebelum layanan dimulai dibiarkan utuh. USB tetap dapat melaporkan tahap pencarian ketika daemon dan pengendali berhasil berjalan. Batas waktu userspace tidak menjamin penghentian operasi kernel yang terjebak dalam keadaan tidak dapat diinterupsi.
 
 ## Perakitan rootfs
 

@@ -7,6 +7,7 @@ Flickable {
     onMovingChanged: if (about.host.frameTiming) about.host.frameTiming.scrolling(about, moving)
     required property var host
     readonly property var info: host.systemInfo
+    readonly property var graphics: host.graphicsInfo
     readonly property var timing: host.frameTiming ? host.frameTiming.summary : ({samples: 0})
     objectName: "aboutPage"
     contentWidth: width
@@ -84,9 +85,14 @@ Flickable {
         Label {
             objectName: "renderingDetails"
             width: parent.width; padding: 14
-            text: (GraphicsInfo.api === GraphicsInfo.Software ? "Software (CPU)"
-                  : GraphicsInfo.api === GraphicsInfo.OpenGL ? "OpenGL"
-                  : GraphicsInfo.api === GraphicsInfo.Vulkan ? "Vulkan" : "API " + GraphicsInfo.api)
+            text: (about.graphics.api === "software" ? "Software (CPU)"
+                  : about.graphics.api === "unknown" ? "API rendering belum tersedia" : about.graphics.api)
+                  + "\n" + about.graphics.message
+                  + (about.graphics.renderer ? "\nRenderer: " + about.graphics.renderer : "")
+                  + (about.graphics.vendor ? "\nVendor: " + about.graphics.vendor : "")
+                  + (about.graphics.version ? "\nVersi API: " + about.graphics.version : "")
+                  + (about.graphics.platform ? "\nPlatform Qt: " + about.graphics.platform : "")
+                  + (about.graphics.presentation ? "\nPresentasi: " + about.graphics.presentation : "")
                   + (about.timing.samples > 0
                      ? "\nInterval frame Qt, " + about.timing.samples + " sampel"
                        + "\nMedian " + about.timing.medianMs.toFixed(1) + " ms"

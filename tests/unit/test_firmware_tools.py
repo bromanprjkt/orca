@@ -100,7 +100,7 @@ class FirmwareToolTests(unittest.TestCase):
                             "--partition=vendor_b:readonly:1048576", "--force-full-image", "--output=" + str(image)],
                            check=True, capture_output=True, timeout=10)
             for slot in ("0", "1"):
-                text = subprocess.check_output(["lpdump", "--slot=" + slot, image], text=True, timeout=5)
+                text = subprocess.check_output(["lpdump", "--slot=" + slot, image], text=True, timeout=15)
                 self.assertEqual(self.parse(text, slot=slot).returncode, 0)
 
     def test_manifest_locks_only_two_elf_executables_and_libraries(self):
@@ -149,6 +149,67 @@ firmware_tool() {
                                     capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, table)
+
+    def service_functions(self):
+        text = (ROOT / "system/userdebug/device-firmware.sh").read_text()
+        return text[text.index("find_ufs_partition() {"):text.index('\n[ "$(id -u)"')]
+
+    def test_private_dmsetup_never_waits_for_absent_udev_rules(self):
+        script = self.service_functions().replace("/bin/busybox timeout", "fixture_timeout")
+        script = script.replace("/lib/ld-musl-aarch64.so.1", "fixture_loader")
+        script += '''
+tools=/private/tools
+fixture_timeout() {
+    [ "$1 $2 $3 $4 $5" = '-s TERM -k 1 5' ] || return 1
+    shift 5
+    "$@"
+}
+fixture_loader() { printf '<%s>' "$@"; printf '\\n'; }
+firmware_tool dmsetup create orca-gpu-vendor --readonly /private/table
+firmware_tool dmsetup mknodes orca-gpu-vendor
+firmware_tool dmsetup remove orca-gpu-vendor
+firmware_tool lpdump --slot=0 /dev/sda1
+'''
+        result = subprocess.run(["sh", "-ec", script], capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        for line, command in zip(lines[:3], ("create", "mknodes", "remove")):
+            self.assertIn(f"<dmsetup><--noudevsync><--noudevrules><{command}>",
+                          line.replace("</private/tools/bin/dmsetup>", "<dmsetup>"))
+        self.assertTrue(lines[0].endswith("<--readonly></private/table>"))
+        self.assertTrue(lines[-1].endswith("</private/tools/bin/lpdump><--slot=0></dev/sda1>"))
+        self.assertNotIn("--noudev", lines[-1])
+
+    def test_firmware_cleanup_only_releases_owned_resources(self):
+        script = self.service_functions() + '''
+target=/private/runtime
+mounted=$1
+mapped=$2
+keep_firmware=$3
+umount() { printf 'umount %s\\n' "$*"; }
+firmware_tool() { printf 'tool %s\\n' "$*"; }
+rmdir() { printf 'rmdir %s\\n' "$*"; }
+release_firmware
+printf 'state %s %s\\n' "$mounted" "$mapped"
+'''
+        for mounted, mapped, keep in ((0, 0, 0), (1, 0, 0), (1, 1, 0), (1, 1, 1)):
+            with self.subTest(mounted=mounted, mapped=mapped, keep=keep):
+                result = subprocess.run(["sh", "-ec", script, "test", str(mounted), str(mapped), str(keep)],
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual("umount /private/runtime/partition" in result.stdout, bool(mounted and not keep))
+                # Production redirects dmsetup output, so state confirms its release.
+                self.assertTrue(result.stdout.endswith(
+                    f"state {mounted if keep else 0} {mapped if keep else 0}\n"))
+
+    def test_usb_starts_before_bounded_firmware_discovery(self):
+        text = (ROOT / "system/userdebug/topaz-session.sh").read_text()
+        usb = text.index("/bin/sh /sbin/orca-usb-log &")
+        discovery = text.index("timeout -s TERM -k 2 20 /bin/sh /sbin/orca-device-firmware")
+        self.assertLess(usb, discovery)
+        self.assertEqual(text.count("/bin/sh /sbin/orca-usb-log &"), 1)
+        self.assertIn('trap release_firmware EXIT', (ROOT / "system/userdebug/device-firmware.sh").read_text())
+        self.assertIn('unavailable (exit $result), continuing boot', text)
 
 
 if __name__ == "__main__":

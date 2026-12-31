@@ -2,15 +2,191 @@
 # Collect bounded diagnostics for ORCA's own CDC ACM protocol service.
 set -eu
 
+usb_hardware_errors() {
+    # Count messages retained in the kernel ring. Never forward firmware paths.
+    awk '
+        function add(name) { if (count[name] < 16) count[name]++ }
+        {
+            line = tolower($0)
+            if (line !~ /fail|error|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
+            if (line ~ /qcom.spmi.adc|spmi.temp.alarm|tsens/) add("thermal")
+            if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc/) add("audio")
+            if (line ~ /ath10k|wcn3990|cnss/) add("wifi")
+            if (line ~ /bluetooth|btqca|bt_qcomsmd|hci[0-9]/) add("bluetooth")
+            if (line ~ /remoteproc|q6v5|qcom.pas/) add("remoteproc")
+            if (line ~ /firmware/) add("firmware")
+        }
+        END {
+            split("thermal audio wifi bluetooth remoteproc firmware", names, " ")
+            for (i = 1; i <= 6; i++)
+                printf "hardware_%s_errors=%s\n", names[i], NR ? count[names[i]] + 0 : "unknown"
+        }'
+}
+
+usb_hardware_count() {
+    usb_count_label=$1
+    shift
+    usb_count_total=0
+    usb_count_bound=0
+    usb_count_limited=0
+    for usb_count_node do
+        [ -d "$usb_count_node" ] || continue
+        if [ "$usb_count_total" -eq 16 ]; then usb_count_limited=1; break; fi
+        usb_count_total=$((usb_count_total + 1))
+        if [ -L "$usb_count_node/driver" ] || [ -L "$usb_count_node/device/driver" ]; then
+            usb_count_bound=$((usb_count_bound + 1))
+        fi
+    done
+    printf '%s=%d\n%s_driver_bound=%d\n%s_limited=%d\n' \
+        "$usb_count_label" "$usb_count_total" "$usb_count_label" "$usb_count_bound" \
+        "$usb_count_label" "$usb_count_limited"
+}
+
+usb_hardware_number() {
+    usb_number_value=$(head -c 24 "$2" 2>/dev/null) || return 0
+    usb_number_digits=${usb_number_value#-}
+    case "$usb_number_digits" in ''|*[!0-9]*|??????????*) return 0 ;; esac
+    printf '%s=%s\n' "$1" "$usb_number_value"
+}
+
+usb_hardware_binding() {
+    usb_binding_state=absent
+    usb_binding_count=0
+    for usb_binding_node in "$1"/bus/platform/devices/"$3".*; do
+        [ -d "$usb_binding_node" ] || continue
+        usb_binding_count=$((usb_binding_count + 1))
+        if [ "$usb_binding_count" -gt 16 ]; then usb_binding_state=limited; break; fi
+        usb_binding_state=unbound
+        if [ -L "$usb_binding_node/driver" ]; then usb_binding_state=bound; break; fi
+    done
+    # Labels describe fixed board resources. Device and driver names stay local.
+    printf 'binding_%s=%s\n' "$2" "$usb_binding_state"
+}
+
+usb_power_snapshot() {
+    printf '\nBattery and charging\n'
+    usb_hardware_count power_supplies "$1"/class/power_supply/*
+    usb_hardware_binding "$1" power_i2c 4a84000
+    for usb_power_client in gauge:0071 charger:006a; do
+        usb_power_binding=absent
+        usb_power_seen=0
+        for usb_power_node in "$1"/bus/platform/devices/4a84000.*/i2c-[0-9]*/*-"${usb_power_client#*:}"; do
+            [ -d "$usb_power_node" ] || continue
+            usb_power_seen=$((usb_power_seen + 1))
+            if [ "$usb_power_seen" -gt 1 ]; then usb_power_binding=ambiguous; break; fi
+            usb_power_binding=unbound
+            [ ! -L "$usb_power_node/driver" ] || usb_power_binding=bound
+        done
+        printf 'binding_power_%s=%s\n' "${usb_power_client%:*}" "$usb_power_binding"
+    done
+    for usb_power_field in sm5602/capacity sm5602/voltage_now sm5602/cycle_count topaz-usb/online topaz-usb/status; do
+        usb_power_path=$1/class/power_supply/$usb_power_field
+        if [ ! -e "$usb_power_path" ]; then
+            printf '%s_state=absent\n' "$usb_power_field"
+            continue
+        fi
+        usb_power_value=$(head -c 24 "$usb_power_path" 2>/dev/null) || usb_power_value=''
+        usb_power_valid=0
+        case "$usb_power_field:$usb_power_value" in
+            topaz-usb/status:Charging|topaz-usb/status:Discharging|topaz-usb/status:Full|topaz-usb/status:'Not charging')
+                usb_power_valid=1 ;;
+            topaz-usb/status:*|*:*[!0-9]*|*:|*:??????????*) ;;
+            sm5602/capacity:*) [ "$usb_power_value" -gt 100 ] || usb_power_valid=1 ;;
+            sm5602/voltage_now:*)
+                if [ "$usb_power_value" -ge 1000000 ] && [ "$usb_power_value" -le 6000000 ]; then usb_power_valid=1; fi ;;
+            sm5602/cycle_count:*) [ "$usb_power_value" -gt 65535 ] || usb_power_valid=1 ;;
+            topaz-usb/online:0|topaz-usb/online:1) usb_power_valid=1 ;;
+        esac
+        if [ "$usb_power_valid" = 1 ]; then
+            printf '%s=%s\n' "$usb_power_field" "$usb_power_value"
+        else
+            printf '%s_state=unreadable\n' "$usb_power_field"
+        fi
+    done
+}
+
+usb_hardware_snapshot() {
+    printf '\nMobile hardware\n'
+    for usb_hardware_class in ieee80211 bluetooth wwan remoteproc; do
+        usb_hardware_count "$usb_hardware_class" "$1/class/$usb_hardware_class"/*
+    done
+    usb_hardware_count rpmsg "$1"/bus/rpmsg/devices/*
+    usb_hardware_count soundwire "$1"/bus/soundwire/devices/*
+    usb_remote_index=0
+    for usb_remote_node in "$1"/class/remoteproc/*; do
+        [ -d "$usb_remote_node" ] || continue
+        [ "$usb_remote_index" -lt 16 ] || break
+        usb_remote_state=$(head -c 24 "$usb_remote_node/state" 2>/dev/null) || usb_remote_state=unknown
+        case "$usb_remote_state" in offline|suspended|running|crashed|deleted|attached|detached) ;;
+            *) usb_remote_state=unknown ;; esac
+        printf 'remoteproc%d_state=%s\n' "$usb_remote_index" "$usb_remote_state"
+        usb_remote_index=$((usb_remote_index + 1))
+    done
+    printf '\nThermal and IIO\n'
+    usb_hardware_count thermal_zones "$1"/class/thermal/thermal_zone[0-9]*
+    usb_hardware_count iio_devices "$1"/bus/iio/devices/iio:device[0-9]*
+    usb_thermal_index=0
+    for usb_thermal_node in "$1"/class/thermal/thermal_zone[0-9]*; do
+        [ -d "$usb_thermal_node" ] || continue
+        [ "$usb_thermal_index" -lt 16 ] || break
+        usb_thermal_driver=$(basename "$(readlink -f "$usb_thermal_node/device/driver" 2>/dev/null)")
+        case "$usb_thermal_driver" in qcom-spmi-temp-alarm|qcom-tsens|tsens)
+            usb_hardware_number "thermal${usb_thermal_index}_millidegrees" "$usb_thermal_node/temp" ;; esac
+        usb_thermal_index=$((usb_thermal_index + 1))
+    done
+    printf '\nAudio\n'
+    usb_hardware_count sound_cards "$1"/class/sound/card[0-9]*
+    usb_hardware_count sound_control_devices "$1"/class/sound/controlC[0-9]*
+    printf '\nHardware suppliers\n'
+    for usb_supplier in gcc:1400000 spmi:1c40000 geni:4ac0000 smmu:c600000 \
+        system_noc:1880000 config_noc:1900000 bimc:4480000 adsp:ab00000 \
+        cdsp:b300000 modem:6080000 slimbus:a5c0000 slimbus_dma:a584000; do
+        usb_hardware_binding "$1" "${usb_supplier%:*}" "${usb_supplier#*:}"
+    done
+    printf '\nHardware kernel events\n'
+    for usb_event in thermal audio wifi bluetooth remoteproc firmware; do
+        usb_event_line=$(grep -m 1 -E "^hardware_${usb_event}_errors=([0-9]|1[0-6])$" \
+            "$2/kernel-debug.log" 2>/dev/null) || usb_event_line="hardware_${usb_event}_errors=unknown"
+        printf '%s\n' "$usb_event_line"
+    done
+}
+
+usb_debug_service() {
+    mkdir -p "$1/debug"
+    chmod 755 "$1/debug"
+    pid=''
+    refresh_pid=''
+    trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || :; [ -z "$refresh_pid" ] || kill "$refresh_pid" 2>/dev/null || :' EXIT
+    trap 'exit 0' INT TERM
+    while :; do
+        if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+            "$2" >>"$1/usb-debug-service.log" 2>&1 &
+            pid=$!
+        fi
+        if [ -z "$refresh_pid" ] || ! kill -0 "$refresh_pid" 2>/dev/null; then
+            (
+                while :; do
+                    write_status
+                    write_debug_files
+                    sleep 5
+                done
+            ) &
+            refresh_pid=$!
+        fi
+        sleep 5
+    done
+}
+
 usb_kernel_log() {
     # Preserve the one-time DT diagnostics even after the ring buffer wraps.
     if [ ! -s "$1/kernel-bindings.log" ]; then
         dmesg | grep -F 'ORCA Topaz' | head -n 32 | cut -c1-200 >"$1/kernel-bindings.log" || :
     fi
     cat "$1/kernel-bindings.log"
-    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
+    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|sm5602|topaz-bq2589x|4a84000|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
         grep -vF 'ORCA Topaz' | awk '/remote wakeup not configured/ { if (seen++) next } { print }' |
         tail -n 32 | cut -c1-200 || :
+    dmesg | usb_hardware_errors
 }
 
 usb_log_snapshot() {
@@ -44,34 +220,13 @@ usb_log_snapshot() {
             cat "$device/$name"
         done
     done
-    printf '\nMobile hardware\n'
-    # Counts only. Never export radio identifiers or nearby networks.
-    for name in ieee80211 bluetooth wwan remoteproc; do
-        count=0
-        for device in "$sysfs/class/$name"/*; do
-            [ -d "$device" ] && count=$((count + 1))
-        done
-        printf '%s=%d\n' "$name" "$count"
-    done
-    for field in sm5602/capacity sm5602/voltage_now topaz-usb/online topaz-usb/status; do
-        value=$(cat "$sysfs/class/power_supply/$field" 2>/dev/null) || continue
-        case "$field:$value" in
-            topaz-usb/status:Charging|topaz-usb/status:Discharging|topaz-usb/status:Full|topaz-usb/status:'Not charging') ;;
-            topaz-usb/status:*|*:*[!0-9]*|*:) continue ;;
-        esac
-        printf '%s=%.12s\n' "$field" "$value"
-    done
+    usb_hardware_snapshot "$sysfs" "$state"
+    usb_power_snapshot "$sysfs"
     printf '\nInput devices\n'
     for device in "$sysfs"/class/input/input*; do
         [ -r "$device/name" ] || continue
         cat "$device/name"
     done
-    printf '\nAudio\n'
-    cards=0
-    for device in "$sysfs"/class/sound/card[0-9]*; do
-        [ -d "$device" ] && cards=$((cards + 1))
-    done
-    printf 'sound_cards=%d\n' "$cards"
     printf '\nCPU online\n'
     cat "$sysfs/devices/system/cpu/online" 2>/dev/null || :
     printf '\nCPU frequency policies\n'
@@ -210,18 +365,9 @@ write_status() {
     chmod 644 /run/orca/device-status.tmp
     mv /run/orca/device-status.tmp /run/orca/device-status
 }
-write_status
-write_debug_files
-[ "${1:-}" != --status ] || exit 0
-pid=''
-trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || :' EXIT
-trap 'exit 0' INT TERM
-while :; do
+if [ "${1:-}" = --status ]; then
     write_status
     write_debug_files
-    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
-        /sbin/orca-usb-debug >>/run/orca/usb-debug-service.log 2>&1 &
-        pid=$!
-    fi
-    sleep 5
-done
+    exit 0
+fi
+usb_debug_service /run/orca /sbin/orca-usb-debug
