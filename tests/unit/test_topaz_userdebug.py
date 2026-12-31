@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -42,6 +43,27 @@ def read_newc(data):
 
 
 class TopazUserdebugTests(unittest.TestCase):
+    def test_ci_preserves_preparation_failure_and_its_exit_status(self):
+        workflow = (ROOT / ".github/workflows/build-kernel.yml").read_text()
+        section = workflow.split("- name: Compile Linux for the verified ext4 root on UFS\n", 1)[1]
+        run = section.split("        run: |\n", 1)[1].split("      - uses:", 1)[0]
+        command = textwrap.dedent(run)
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            script = work / "scripts/build/topaz_kernel.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("import sys\nprint('preparation failed fixture', file=sys.stderr)\nsys.exit(23)\n")
+            result = subprocess.run(["bash", "-e", "-c", command],
+                                    cwd=work, env=os.environ | {"INCLUDE_QT": "true"},
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 23)
+            self.assertIn("preparation failed fixture", (work / "out/logs/topaz-kernel-stage.log").read_text())
+            self.assertFalse((work / "out/kernel").exists())
+        upload = section.split("name: topaz-kernel-log-", 1)[1].split("      - uses:", 1)[0]
+        self.assertIn("path: out/logs/topaz-kernel-stage.log", upload)
+        self.assertIn("retention-days: 1", upload)
+        self.assertIn("if: always() && hashFiles('out/logs/topaz-kernel-stage.log') != ''", section)
+
     def test_mobile_services_are_pinned_and_limited_to_the_graphical_account(self):
         mobile = session.mobile
         dependencies = mobile.specification()["packages"]

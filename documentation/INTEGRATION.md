@@ -28,6 +28,14 @@ Seluruh 192 uji unit Python lulus, termasuk dua kasus diagnostik daya. Putaran s
 
 **`INTEGRATION_TESTED` untuk integrasi telemetri pada UI x86_64.** Rangkaian lengkap Qt Test dengan renderer perangkat lunak menghasilkan 30 hasil lulus tanpa kegagalan atau kasus yang dilewati, termasuk inisialisasi dan pembersihan. Lima kasus layanan pada bus D-Bus privat menghasilkan tujuh hasil lulus. Pengujian meliputi kesalahan baca baterai, radio yang tidak tersedia, perubahan daya yang ditolak, baca balik volume serta kecerahan, laporan renderer, PIN, gestur dan material kaca. Percobaan lengkap pertama gagal pada dua kasus paket karena variabel fixture database belum diisi. Pengujian ulang memakai database 22 paket dari rootfs terverifikasi dan lulus seluruhnya. Observer grafis awal yang gagal sudah diperbaiki dan log kegagalannya dipertahankan. Lint ketujuh QML yang berubah serta kompilasi native `main.cpp` lulus. Hasil ini belum membuktikan fungsi hardware ARM64 atau kestabilan frame pada Topaz.
 
+### Kegagalan persiapan kernel pada CI
+
+Run `53011216054` untuk revisi `56d2815fd123` meluluskan rootfs dan Qt ARM64. Tahap kernel berhenti setelah sekitar 47 detik, sebelum `out/kernel/build.log` tersedia, sehingga artefak kernel dan kontainer boot tidak dihasilkan. Endpoint log job menolak pembacaan tanpa autentikasi dengan HTTP 403. Anotasi hanya memuat kode keluar 1. Penyebab tahap persiapan belum terkonfirmasi dan build ini tidak dipasang ke perangkat.
+
+Workflow kini merekam stdout serta stderr seluruh proses kernel ke artefak log tersendiri sejak awal perintah. `pipefail` mempertahankan kegagalan proses build ketika keluaran melewati `tee`. Artefak log memakai retensi satu hari dan tidak mengubah isi artefak kernel yang diverifikasi. Uji fixture kegagalan sebelum pembuatan direktori kernel memastikan teks kesalahan tersimpan dan kode keluar 23 tetap diteruskan.
+
+Reproduksi persiapan pada salinan terisolasi meluluskan pinctrl dan seluruh 16 port tanpa fuzz. Sebanyak 33 sumber tersalin identik, 36 hash keluaran patch dan sembilan hash upstream cocok. Kelima URL Linux, pinctrl dan paket toolchain menjawab HEAD 200. Pemeriksaan tersebut belum menguji ulang transfer payload toolchain atau Kbuild, sehingga kegagalan CI belum tereproduksi. Seluruh 193 uji unit lokal dan actionlint lulus setelah penambahan pencatatan awal.
+
 ## Penolakan GPU KGSL dan pemetaan firmware vendor
 
 Pada 31 Desember 2026, run `52991784607` untuk revisi `b9805333c863` menghasilkan kernel, rootfs grafis dan boot image yang lolos verifikasi manifes serta checksum. Fastboot mengonfirmasi penghapusan dan penulisan `userdata`, penulisan `boot_a` serta reboot. Slot `b` dan pemilihan slot dipertahankan. Laporan lengkap diterima melalui USB ORCA pada uptime sekitar 306 detik. SHA-256 laporan adalah `2ea07e393d0df7198c0676994251b81272bea0ef60d79ff5b3d37bed2e00d1e0`.
