@@ -206,6 +206,8 @@ Profil grafis menyertakan SQE dari [manifes firmware](../build/firmware/topaz.js
 
 Adaptor menerima placeholder GPU maupun tata letak KGSL Khaje yang memiliki register, IRQ, chip ID dan clock sesuai referensi. Resolusi resource memakai path serta phandle yang diperiksa sehingga tidak bergantung pada `__symbols__` ABL. Referensi suplai tingkat vendor digantikan oleh domain CX/MX upstream. Konteks KGSL lama yang cocok dinonaktifkan sebelum DRM MSM meminta stream GPU. Pemetaan layar ABL dan stream UFS serta USB tetap dipertahankan. Uji negatif menolak perubahan resource dan konteks IOMMU.
 
+Clock `GCC_BIMC_GPU_AXI_CLK` pada resource KGSL memakai indeks 3 dari header Khaje. Fixture serta pemeriksa harus memakai nilai yang sama dengan referensi terkunci. Uji regresi menolak indeks 75 yang menyebabkan penolakan pada run `52991784607`. Pemetaan vendor menggunakan berkas tabel sebagai argumen posisi `dmsetup create` dengan `--readonly`. Opsi `--table` menerima isi tabel dan tidak digunakan untuk nama berkas. [Catatan integrasi](INTEGRATION.md#penolakan-gpu-kgsl-dan-pemetaan-firmware-vendor) memisahkan hasil koreksi lokal dari pengujian GPU fisik.
+
 CPUFreq menggunakan driver Qualcomm upstream, tabel firmware dan dua klaster yang diperiksa melalui [validator topologi](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-cpu-fdt.h). Adaptor mengganti binding domain dua sel menjadi satu sel dan menyambungkan XO serta GPLL0 ke penyedia upstream. Kebijakan menggunakan `schedutil`. Frekuensi aktual dan dampak suhu masih harus diukur pada perangkat.
 
 ## Diagnosis USB dan tombol dari layar

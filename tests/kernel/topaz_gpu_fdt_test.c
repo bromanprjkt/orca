@@ -122,6 +122,13 @@ int main(int argc, char **argv)
 	load(argv[1], original);
 	check_zap(argv[2]);
 	prepare();
+	value = fdt_getprop_w(tree, node(gpu_path), "clocks", &len);
+	assert(value && len == 24 * sizeof(*value));
+	assert(fdt32_to_cpu(value[5]) == 3);
+	value[5] = cpu_to_fdt32(75);
+	assert(topaz_gpu_check(tree, &board));
+	value[5] = cpu_to_fdt32(3);
+	assert(!topaz_gpu_check(tree, &board));
 	for (i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
 		int n = node(targets[i]);
 

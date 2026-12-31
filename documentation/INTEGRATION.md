@@ -2,6 +2,16 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Penolakan GPU KGSL dan pemetaan firmware vendor
+
+Pada 31 Desember 2026, run `52991784607` untuk revisi `b9805333c863` menghasilkan kernel, rootfs grafis dan boot image yang lolos verifikasi manifes serta checksum. Fastboot mengonfirmasi penghapusan dan penulisan `userdata`, penulisan `boot_a` serta reboot. Slot `b` dan pemilihan slot dipertahankan. Laporan lengkap diterima melalui USB ORCA pada uptime sekitar 306 detik. SHA-256 laporan adalah `2ea07e393d0df7198c0676994251b81272bea0ef60d79ff5b3d37bed2e00d1e0`.
+
+**`PHYSICAL_DEVICE_TESTED` · boot berhasil, GPU gagal aktif.** Root ext4 baca-tulis, sentuhan, CPUFreq dan perangkat tombol tersedia. Adaptor menolak `KGSL resource layout`. Layanan firmware mencapai tahap pembuatan pemetaan vendor, lalu gagal. Qt memakai linuxfb dan DRM dumb buffer. Median interval frame pada laporan berada sekitar 35–55 ms dengan P95 sekitar 80–85 ms. Angka tersebut merupakan sampel sesi perangkat lunak dan belum memenuhi target 60 Hz.
+
+Pemeriksaan sumber menemukan dua kesalahan yang sesuai dengan laporan. Pemeriksa clock KGSL memakai indeks GCC 75 untuk `GCC_BIMC_GPU_AXI_CLK`, sementara header Khaje terkunci dan resource perangkat memakai indeks 3. Fixture lama mengulang nilai keliru itu. Pemeriksa serta fixture kini memakai indeks 3, dengan uji penolakan eksplisit terhadap indeks 75. Layanan firmware sebelumnya memberikan nama berkas kepada opsi `dmsetup --table`, yang menerima isi tabel. Perintah kini menggunakan argumen berkas posisi pada pemetaan baca saja. Validasi metadata liblp, batas sektor, pemasangan baca saja dan autentikasi MDT tetap berlaku.
+
+**`COMPILED` dan `UNIT_TESTED` untuk koreksi.** Uji baru mereproduksi kedua kegagalan sebelum perubahan produksi. Sesudah koreksi, seluruh 173 uji unit Python dan uji overlay GPU dengan ASan serta UBSan lulus. Objek adaptor terkompilasi AArch64 tanpa diagnostik dengan flag Clang Kbuild yang tersimpan. Pemanggilan Kbuild awal berhenti karena linker LLD lokal tidak tersedia. Log kegagalan dipertahankan di luar repositori. Link Image dan eksekusi shader, render node serta presenter EGL pada perangkat masih memerlukan build CI dan uji fisik revisi koreksi.
+
 ## Rombakan tampilan shell, 31 Desember 2026
 
 **`INTEGRATION_TESTED` pada x86_64.** Shell Qt 6.12.1 menjalankan Beranda, Setelan, Pusat Kontrol, Notifikasi, kartu aplikasi terbaru, layar kunci dan papan PIN dengan susunan baru. Pengujian offscreen dan Wayland pada Weston 16.0.93, keduanya dengan renderer perangkat lunak, masing-masing meluluskan seluruh 25 kasus Qt Test. Pengujian offscreen tambahan setelah penonaktifan cache gambar kartu juga meluluskan skenario desain baru beserta inisialisasi dan pembersihan. Seluruh 169 uji unit Python dan lint QML lulus. Lint tidak mencakup `CameraCapture.qml` karena SDK Qt Multimedia opsional belum tersedia pada lingkungan native.

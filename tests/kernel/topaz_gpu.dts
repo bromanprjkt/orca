@@ -49,7 +49,7 @@
 			compatible = "qcom,kgsl-3d0", "qcom,kgsl-3d";
 			reg = <0x5900000 0x90000 0x5961000 0x800>;
 			qcom,chipid = <0x06010001>; interrupt-parent = <&intc>; interrupts = <0 177 4>;
-			clocks = <&gpucc 10 &gpucc 7 &gcc 75 &gpucc 0 &gcc 76 &gpucc 4
+			clocks = <&gpucc 10 &gpucc 7 &gcc 3 &gpucc 0 &gcc 76 &gpucc 4
 				  &gpucc 12 &rpmcc 99 &gpucc 0 &gcc 76 &gpucc 12 &gcc 77>;
 			zap-shader { memory-region = <&pil_gpu_mem>; };
 		};

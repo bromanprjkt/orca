@@ -135,6 +135,10 @@ Untuk pengujian fisik setelah [prasyarat](RELEASE.md#prasyarat-uji-fisik) terpen
 
 ## Verifikasi akselerasi GPU Topaz
 
+Uji libfdt GPU memakai clock KGSL dari referensi Khaje dan menolak indeks GCC yang keliru. Kompilasikan fixture serta overlay dari sumber produksi yang sama sebelum menjalankan `topaz_gpu_fdt_test.c`. Uji mencakup reservasi ZAP yang dipindahkan ABL, ketiadaan simbol, mutasi resource dan penonaktifan konteks KGSL lama. Menjalankan fixture baru dengan DTBO lama dapat gagal sebelum tahap yang diuji.
+
+`test_firmware_tools.py` memeriksa keluaran tabel liblp dan argumen pemanggilan pemetaan vendor. Uji pemanggilan menjalankan potongan shell produksi dengan fungsi pengganti yang membaca berkas tabel posisi. Uji ini berjalan tanpa akses perangkat blok. Keberhasilan `dmsetup`, pemasangan vendor serta autentikasi shader tetap diperiksa langsung pada Topaz.
+
 Profil `userdebug` memilih DRM MSM dan GPUCC. Pemeriksaan objek serta pemuatan pustaka ARM64 tidak mengukur eksekusi GPU. Kumpulkan bukti berikut.
 
 1. Cocokkan GPUCC Zonda/Lucid, clock GCC, domain CX/GX, rail CX/MX, interconnect, IOMMU serta speedbin dengan Khaje. Pertahankan konfigurasi panel IPS pengganti selama jalur panel belum dikenal.

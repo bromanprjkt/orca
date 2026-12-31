@@ -25,7 +25,7 @@ static inline int topaz_gpu_legacy(const void *fdt, int gpu, unsigned int cc,
 	const unsigned int reg[] = { 0x5900000, 0x90000, 0x5961000, 0x800 };
 	const unsigned int irq[] = { 0, 177, 4 };
 	const char types[] = "qcom,kgsl-3d0\0qcom,kgsl-3d";
-	const unsigned int clocks[] = { cc, 10, cc, 7, gcc, 75, cc, 0, gcc, 76, cc, 4,
+	const unsigned int clocks[] = { cc, 10, cc, 7, gcc, 3, cc, 0, gcc, 76, cc, 4,
 		cc, 12, topaz_ufs_provider(fdt, "qcom,rpmcc-khaje"), 24,
 		cc, 0, gcc, 76, cc, 12, gcc, 77 };
 	int len;

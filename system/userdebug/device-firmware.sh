@@ -63,7 +63,7 @@ try_vendor() {
                 echo "ORCA firmware $partition metadata slot $slot unavailable"
                 continue
             fi
-            if ! firmware_tool dmsetup create orca-gpu-vendor --readonly --table "$target/table" >/dev/null 2>&1; then
+            if ! firmware_tool dmsetup create orca-gpu-vendor --readonly "$target/table" >/dev/null 2>&1; then
                 echo "ORCA firmware read-only vendor mapping failed"
                 return 1
             fi

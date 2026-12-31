@@ -113,6 +113,6 @@ class TopazFirmwareTests(unittest.TestCase):
         self.assertNotEqual(discover().returncode, 0)
         self.assertIn("ro,nosuid,nodev,noexec", text)
         self.assertIn("ro,noload,nosuid,nodev,noexec", text)
-        self.assertIn("--readonly --table", text)
+        self.assertIn('--readonly "$target/table"', text)
         self.assertNotIn("dd ", text)
         self.assertNotIn("remount", text)

@@ -117,13 +117,38 @@ class FirmwareToolTests(unittest.TestCase):
     def test_runtime_keeps_mapping_and_mount_read_only(self):
         text = (ROOT / "system/userdebug/device-firmware.sh").read_text()
         subprocess.run(["sh", "-n"], input=text, text=True, check=True)
-        self.assertIn("create orca-gpu-vendor --readonly --table", text)
+        self.assertIn('create orca-gpu-vendor --readonly "$target/table"', text)
         self.assertIn("ro,noload,nosuid,nodev,noexec", text)
         self.assertIn("ro,nosuid,nodev,noexec,shortname=lower", text)
         self.assertIn("leaving it unchanged", text)
         self.assertNotIn("dmsetup reload", text)
         self.assertNotIn("lpunpack", text)
         self.assertNotIn("fastboot", text)
+
+    def test_vendor_mapping_passes_table_file_without_inline_table_option(self):
+        text = (ROOT / "system/userdebug/device-firmware.sh").read_text()
+        call = next(line.strip() for line in text.splitlines()
+                    if "firmware_tool dmsetup create orca-gpu-vendor" in line)
+        self.assertTrue(call.startswith("if ! "))
+        call = call.removeprefix("if ! ").split(" >/dev/null", 1)[0]
+        script = '''
+set -eu
+target=$1
+firmware_tool() {
+    [ "$#" = 5 ]
+    [ "$1" = dmsetup ] && [ "$2" = create ]
+    [ "$3" = orca-gpu-vendor ] && [ "$4" = --readonly ]
+    [ "$5" = "$target/table" ]
+    cat "$5"
+}
+'''
+        table = self.parse().stdout
+        with tempfile.TemporaryDirectory(prefix="orca-dm-table-") as folder:
+            (Path(folder) / "table").write_text(table)
+            result = subprocess.run(["sh", "-ec", script + call, "test", folder],
+                                    capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, table)
 
 
 if __name__ == "__main__":

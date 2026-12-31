@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 31 Desember 2026. [Uji fisik terbaru](INTEGRATION.md#uji-fisik-pembaruan-gpu-cpufreq-dan-pon) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. CPUFreq dua klaster, sentuhan dan tombol power berfungsi. IRQ kedua tombol volume tercatat, tetapi efek volume belum terverifikasi. GPU dan radio belum aktif. Median interval frame dalam snapshot berada pada 29–35 ms, sehingga target 60 Hz belum tercapai. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+Pembaruan 31 Desember 2026. [Uji fisik terbaru](INTEGRATION.md#penolakan-gpu-kgsl-dan-pemetaan-firmware-vendor) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. CPUFreq dua klaster, sentuhan dan tombol power berfungsi. Perangkat tombol volume tersedia dan penerimaan volume atas tercatat, tetapi keluaran audio belum tersedia. GPU dan radio belum aktif. Median interval frame dalam laporan berada sekitar 35–55 ms, sehingga target 60 Hz belum tercapai. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -33,7 +33,7 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
 | GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
-| Akselerasi Qt pada GPU Topaz | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 gagal aktif pada reservasi ZAP dan shader perangkat yang belum ditemukan. Sesi tetap memakai rasterisasi CPU. |
+| Akselerasi Qt pada GPU Topaz | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52991784607 ditolak pada clock KGSL dan pemetaan vendor gagal. Koreksi indeks GCC serta argumen dmsetup lulus uji lokal. Pengujian fisik koreksi masih diperlukan. |
 | Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
 | Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Modem, radio, sensor dan layanan di perangkat belum diuji. |
 | Baterai dan pengisian | `IN_PROGRESS` | `COMPILED` | SM5602 dan BQ2589x memakai I²C SE1. Verifikasi telemetri dan proteksi termal fisik masih terbuka. |
