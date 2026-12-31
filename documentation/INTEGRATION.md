@@ -14,6 +14,12 @@ Pada 31 Desember 2026, [run 52835885830](https://github.com/bromanprjkt/orca/act
 
 Perubahan kernel berikutnya mempertahankan tegangan awal L4 dan L18, meminta bandwidth MDP ke DDR dan menghubungkan DWC3 ke SMMU serta regulator PM6125. Pemeriksaan lokal mencakup 57 objek AArch64 (`COMPILED`), penerapan overlay pada DTB referensi dan uji negatif jalur USB serta layar dengan ASan dan UBSan (`UNIT_TESTED`). [Penanda boot](USERDEBUG.md#diagnosis-sebelum-openrc) membedakan penemuan partisi, mount awal dan eksekusi init.
 
+### Uji ulang dengan rootfs yang sama
+
+Pada 31 Desember 2026, [run 52894417998](https://github.com/bromanprjkt/orca/actions/runs/52894417998) untuk revisi `e00e107adff4` menghasilkan kernel ARM64 berukuran 21.538.824 byte dan `boot.img` v4 berukuran 21.549.056 byte. SHA-256 image boot adalah `60d20a678aa7cf11499d62073c35b2f84c521e263272aa6145407d2f242727c8`. Fastboot mengonfirmasi penulisan `boot_a` dan reboot. Rootfs di UFS tetap berasal dari run `52835885830`. Pembaruan musl dalam artefak CI belum terpasang di perangkat.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Teks awal kernel menghilang dan layar tetap hitam. Banner OpenRC tidak terlihat. Setelah kabel disambungkan kembali, host mencatat kegagalan membaca deskriptor USB dengan kode `-71`. Tidak ada laporan dari perangkat yang mengonfirmasi tahap boot terakhir. Pengujian berikutnya memisahkan diagnosis konsol dari permintaan daya VDDIO dengan [penanda khusus](USERDEBUG.md#diagnosis-sebelum-openrc).
+
 ## Profil grafis dan layanan Topaz
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.

@@ -40,6 +40,48 @@ static inline int topaz_storage_ldo(const void *fdt, int consumer, const char *n
 	       topaz_fdt_u32(fdt, resource, "qcom,resource-id", id);
 }
 
+/* VDDIO is independent of UFS. Unknown panel wiring must neither enable L9
+ * nor prevent the storage overlay from being applied.
+ */
+static inline int topaz_panel_vddio(const void *fdt)
+{
+	int dsi = fdt_path_offset(fdt, "/soc/qcom,dsi-display-primary");
+	int group = fdt_path_offset(fdt, "/soc/dsi_panel_pwr_supply_no_labibb");
+	const fdt32_t *panel_ref;
+	int panel, entry, len;
+
+	if (dsi < 0 || group < 0 || !topaz_input_available(fdt, dsi) ||
+	    fdt_node_check_compatible(fdt, dsi, "qcom,dsi-display") ||
+	    !topaz_storage_ldo(fdt, dsi, "vddio-supply", 9, 1504000, 2000000, 1800000))
+		return 0;
+	panel_ref = fdt_getprop(fdt, dsi, "qcom,dsi-default-panel", &len);
+	if (!panel_ref || len != sizeof(*panel_ref))
+		return 0;
+	panel = fdt_node_offset_by_phandle(fdt, fdt32_to_cpu(*panel_ref));
+	entry = fdt_subnode_offset(fdt, group, "qcom,panel-supply-entry@0");
+	return panel >= 0 && entry >= 0 && topaz_input_available(fdt, panel) &&
+	       topaz_input_available(fdt, group) && topaz_input_available(fdt, entry) &&
+	       fdt_get_phandle(fdt, group) &&
+	       topaz_fdt_u32(fdt, panel, "qcom,panel-supply-entries", fdt_get_phandle(fdt, group)) &&
+	       topaz_ufs_names(fdt, entry, "qcom,supply-name", "vddio", sizeof("vddio")) &&
+	       topaz_fdt_u32(fdt, entry, "qcom,supply-min-voltage", 1800000) &&
+	       topaz_fdt_u32(fdt, entry, "qcom,supply-max-voltage", 1800000) &&
+	       topaz_fdt_u32(fdt, entry, "qcom,supply-enable-load", 62000);
+}
+
+static inline int topaz_enable_panel_vddio(void *dtbo, const void *fdt)
+{
+	int regs = fdt_node_offset_by_compatible(dtbo, -1, "qcom,rpm-pm6125-regulators");
+	int ldo = regs < 0 ? regs : fdt_subnode_offset(dtbo, regs, "l9");
+
+	return ldo >= 0 && topaz_panel_vddio(fdt) &&
+	       topaz_ufs_names(dtbo, ldo, "status", "disabled", sizeof("disabled")) &&
+	       topaz_fdt_u32(dtbo, ldo, "regulator-min-microvolt", 1800000) &&
+	       topaz_fdt_u32(dtbo, ldo, "regulator-max-microvolt", 1800000) &&
+	       topaz_fdt_u32(dtbo, ldo, "regulator-system-load", 62000) &&
+	       !fdt_nop_property(dtbo, ldo, "status");
+}
+
 /* ABL is still scanning out the splash while the storage PHY powers up. */
 static inline int topaz_scanout_check(const void *fdt)
 {

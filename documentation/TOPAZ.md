@@ -44,6 +44,8 @@ Untuk boot [Topaz userdebug](USERDEBUG.md), [validator UFS](../device/xiaomi/red
 
 PHY UFS dan DSI berbagi L4 dan L18. Selama layar masih dikendalikan firmware, overlay mempertahankan kedua regulator pada batas bawah sesuai `qcom,init-voltage` sebesar 880.000 µV dan 1.232.000 µV. Untuk pembacaan framebuffer 1080 × 2400 piksel RGBA8888, driver meminta bandwidth rata-rata 622.080 kB/s dan puncak 2.400.000 kB/s melalui MMRT dan BIMC. Perhitungan ini memakai sasaran 60 Hz. Laju aktual pada panel belum diukur.
 
+Suplai I/O panel terhubung ke L9 PM6125 pada DTB referensi. Node L9 di overlay dinonaktifkan secara bawaan. [Pemeriksa VDDIO](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-storage-fdt.h) menelusuri `vddio-supply` dari DSI primer dan tabel suplai panel bawaan. Permintaan 1.800.000 µV dengan beban 62.000 µA hanya berlaku jika identitas regulator, tegangan dan beban cocok. Jika data berbeda, pengaturan L9 tetap mengikuti firmware dan pemeriksaan UFS berlanjut. DTB tidak memastikan jenis panel pengganti atau tegangan aktual pada perangkat.
+
 Ketidakcocokan DTB menghentikan adaptasi UFS. Keberhasilan pemasangan overlay hanya mengonfirmasi perubahan device tree dalam memori. Probe penyedia, enumerasi SCSI dan mount ext4 memerlukan [uji perangkat](TESTING.md#rootfs-topaz-pada-ufs).
 
 ### Baterai dan periferal

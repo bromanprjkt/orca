@@ -120,9 +120,12 @@ class TopazUserdebugTests(unittest.TestCase):
         self.assertEqual(values["ARM64_VA_BITS_48"], "y")
         self.assertEqual(values["SMP"], "y")
         self.assertEqual(values["NR_CPUS"], "8")
-        for argument in ("earlycon=topazfb", "console=tty0", "panic=0", "maxcpus=8",
+        for argument in ("earlycon=topazfb", "keep_bootcon", "console=tty0", "panic=0", "maxcpus=8",
                          "clk_ignore_unused", "pd_ignore_unused"):
             self.assertIn(argument, values["CMDLINE"].strip('"').split())
+        self.config.write_text(self.options.replace(" keep_bootcon", ""))
+        with self.assertRaisesRegex(ValueError, "CMDLINE"):
+            session.check_config(self.config)
         for key, value in (("QCOM_TOPAZ_BOOTFB", "n"), ("ARM64_VA_BITS_48", "n"), ("LOG_BUF_SHIFT", "17"),
                            ("SERIAL_CORE", "n"), ("SERIAL_CORE_CONSOLE", "n"), ("SERIAL_EARLYCON", "n"),
                            ("SMP", "n"), ("NR_CPUS", "512")):
@@ -182,12 +185,16 @@ class TopazUserdebugTests(unittest.TestCase):
 
     def test_display_rails_keep_firmware_voltage_during_ufs_probe(self):
         overlay = next(path for path in kernel.TOPAZ_STORAGE if path.name == "topaz-ufs.dtso").read_text()
-        for rail, voltage in ((4, 880000), (18, 1232000)):
+        for rail, voltage in ((4, 880000), (9, 1800000), (18, 1232000)):
             node = re.search(rf"\bl{rail}\s*\{{([^}}]+)\}};", overlay)
             self.assertIsNotNone(node)
             for prop in ("regulator-boot-on;", "regulator-always-on;",
                          f"regulator-min-microvolt = <{voltage}>;"):
                 self.assertIn(prop, node[1])
+            if rail == 9:
+                self.assertIn('status = "disabled";', node[1])
+                self.assertIn("regulator-max-microvolt = <1800000>;", node[1])
+                self.assertIn("regulator-system-load = <62000>;", node[1])
 
     def test_khaje_interconnect_routes_match_firmware_endpoints(self):
         source = kernel.TOPAZ_STORAGE[0].read_text()

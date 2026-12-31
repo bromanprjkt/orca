@@ -460,6 +460,53 @@ static int provider(const char *name, const char *type, int phandle)
 	return node;
 }
 
+static void panel_vddio_tests(void)
+{
+	static unsigned char dtbo[2048] __attribute__((aligned(8)));
+	int n, ldo;
+
+	assert(!fdt_create_empty_tree(dtbo, sizeof(dtbo)));
+	n = fdt_add_subnode(dtbo, 0, "regulators");
+	assert(n >= 0);
+	assert(!fdt_setprop_string(dtbo, n, "compatible", "qcom,rpm-pm6125-regulators"));
+	ldo = fdt_add_subnode(dtbo, n, "l9");
+	assert(ldo >= 0);
+	assert(!fdt_setprop_string(dtbo, ldo, "status", "disabled"));
+	assert(!fdt_setprop_u32(dtbo, ldo, "regulator-min-microvolt", 1800000));
+	assert(!fdt_setprop_u32(dtbo, ldo, "regulator-max-microvolt", 1800000));
+	assert(!fdt_setprop_u32(dtbo, ldo, "regulator-system-load", 62000));
+	assert(!topaz_enable_panel_vddio(dtbo, tree));
+
+	n = provider("qcom,dsi-display-primary", "qcom,dsi-display", 51);
+	assert(!fdt_setprop_u32(tree, n, "vddio-supply", 44));
+	assert(!fdt_setprop_u32(tree, n, "qcom,dsi-default-panel", 52));
+	n = provider("panel", "qcom,mdss-dsi-panel", 52);
+	assert(!fdt_setprop_u32(tree, n, "qcom,panel-supply-entries", 53));
+	n = provider("dsi_panel_pwr_supply_no_labibb", "test,supplies", 53);
+	n = fdt_add_subnode(tree, n, "qcom,panel-supply-entry@0");
+	assert(n >= 0);
+	assert(!fdt_setprop_string(tree, n, "qcom,supply-name", "vddio"));
+	assert(!fdt_setprop_u32(tree, n, "qcom,supply-min-voltage", 1800000));
+	assert(!fdt_setprop_u32(tree, n, "qcom,supply-max-voltage", 1800000));
+	assert(!fdt_setprop_u32(tree, n, "qcom,supply-enable-load", 61000));
+	assert(!topaz_enable_panel_vddio(dtbo, tree));
+	assert(!fdt_setprop_u32(tree, n, "qcom,supply-enable-load", 62000));
+	assert(topaz_panel_vddio(tree));
+	n = path("/soc/qcom,dsi-display-primary");
+	assert(!fdt_setprop_u32(tree, n, "vddio-supply", 41));
+	assert(!topaz_enable_panel_vddio(dtbo, tree));
+	assert(topaz_scanout_check(tree));
+	assert(!fdt_setprop_u32(tree, n, "vddio-supply", 44));
+	assert(!fdt_setprop_u32(dtbo, ldo, "regulator-max-microvolt", 1900000));
+	assert(!topaz_enable_panel_vddio(dtbo, tree));
+	assert(!topaz_input_available(dtbo, ldo));
+	assert(!fdt_setprop_u32(dtbo, ldo, "regulator-max-microvolt", 1800000));
+	assert(topaz_enable_panel_vddio(dtbo, tree));
+	assert(topaz_input_available(dtbo, ldo));
+	assert(!topaz_enable_panel_vddio(dtbo, tree));
+	puts("Topaz panel VDDIO binding tests passed");
+}
+
 static void scanout_usb_tests(void)
 {
 	static const struct {
@@ -470,6 +517,7 @@ static void scanout_usb_tests(void)
 		{ "ldo12", "vdda18-supply", 12, 1620000, 1980000, 1800000 },
 		{ "ldo15", "vdda33-supply", 15, 2700000, 3544000, 3080000 },
 		{ "ldo18", NULL, 18, 1100000, 1300000, 1232000 },
+		{ "ldo9", NULL, 9, 1504000, 2000000, 1800000 },
 	};
 	const char names[] = "usb-ddr\0usb-ipa\0ddr-usb";
 	const char *wrapper = "/soc/usb@4e00000";
@@ -513,6 +561,7 @@ static void scanout_usb_tests(void)
 	assert(!topaz_scanout_check(tree));
 	cells(n, "qcom,sde-ib-bw-vote", (unsigned int[]){ 2400000, 0, 1600000 }, 3);
 	assert(topaz_scanout_check(tree));
+	panel_vddio_tests();
 	n = path(wrapper);
 	cells(n, "interconnects", (unsigned int[]){ 21, 28, 22, 512, 21, 28, 23, 536,
 						    22, 0, 23, 558 }, 12);

@@ -14,11 +14,16 @@ Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` den
 
 ## Diagnosis sebelum OpenRC
 
+Pada profil ini, `tty0` dapat terdaftar saat konsol virtual masih menggunakan `dummycon`. Opsi `keep_bootcon` mempertahankan log langsung pada framebuffer ABL selama tahap tersebut. [Driver konsol](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-bootfb.c) mendaftarkan framebuffer untuk `simpledrm` setelah pemeriksaan awal GPT. Penulisan langsung berhenti saat `fbcon` mengambil alih.
+
 | Penanda konsol | Makna |
 |---|---|
+| `ORCA Topaz early console` | Kernel telah memetakan framebuffer awal dan menunggu konsol grafis. |
+| `ORCA Topaz DSI` | `L9 VDDIO 1800 mV requested` menandai permintaan suplai dalam overlay. `VDDIO unverified` berarti L9 tetap mengikuti firmware. Keduanya belum membuktikan tegangan aktual. |
 | `ORCA Topaz ABL scanout bandwidth active` | Driver berhasil meminta bandwidth untuk layar firmware. |
 | `ORCA Topaz GPT` | `found` berarti label `userdata` sudah ditemukan. `pending` berarti pencarian masih dapat berlanjut selama `rootwait`. |
-| `ORCA Topaz pre-init` dan `ORCA Topaz UFS` | Jika kernel masih dalam tahap `SYSTEM_SCHEDULING` sekitar 12 detik setelah pemeriksaan GPT, kedua baris melaporkan status RPM, SMMU, layar, PHY, host dan BIMC. |
+| `ORCA Topaz pre-init` dan `ORCA Topaz UFS` | Saat GPT masih `pending`, kernel melaporkan status RPM, SMMU, layar, PHY, host dan BIMC lalu menunggu 1,5 detik sebelum perpindahan konsol. Pemeriksaan berikutnya berjalan sekitar 12 detik setelah pemeriksaan GPT jika kernel masih dalam tahap `SYSTEM_SCHEDULING`. |
+| `ORCA Topaz console` atau `ORCA Topaz fbcon unavailable` | `fbcon active` menunjukkan perpindahan konsol. Jika `fbcon` belum siap, driver mempertahankan konsol awal yang masih aktif. |
 | `VFS: Mounted root` | Kernel berhasil memasang root awal. Periksa jenis sistem berkas dan mode baca saja. |
 | `Run /sbin/orca-init as init process` | Kernel mencoba menjalankan PID 1. |
 | `ORCA userdebug` dengan `ext4 rw` | Init memvalidasi partisi dan memasang ulang root dalam mode baca tulis sebelum menyerahkan kendali ke BusyBox. |

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Bind the storage suppliers independently of the GPU and its firmware. */
 #include <linux/blkdev.h>
+#include <linux/delay.h>
 #include <linux/init.h>
 #include <linux/interconnect.h>
 #include <linux/kernel.h>
@@ -74,8 +75,13 @@ static int __init topaz_storage_init(void)
 		return -ENOMEM;
 	if (topaz_storage_overlay(overlay, size, board.xo,
 				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-mmrt_virt"),
-				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-bimc")))
+				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-bimc"))) {
+		if (topaz_enable_panel_vddio(overlay, initial_boot_params))
+			pr_notice("ORCA Topaz DSI | L9 VDDIO 1800 mV requested\n");
+		else
+			pr_warn("ORCA Topaz DSI | VDDIO unverified, preserving firmware settings\n");
 		ret = of_overlay_fdt_apply(overlay, size, &id, NULL);
+	}
 	kfree(overlay);
 	if (ret) {
 		if (id)
@@ -107,10 +113,8 @@ static const char *topaz_probe_state(const char *path)
 	return state;
 }
 
-static void topaz_root_status(struct work_struct *work)
+static void topaz_log_probes(void)
 {
-	if (READ_ONCE(system_state) != SYSTEM_SCHEDULING)
-		return;
 	pr_notice("ORCA Topaz pre-init | RPM %s | SMMU %s | display %s\n",
 		  topaz_probe_state("/soc/rpm-glink"),
 		  topaz_probe_state("/soc/apps-smmu@0xc600000"),
@@ -121,18 +125,31 @@ static void topaz_root_status(struct work_struct *work)
 		  topaz_probe_state("/soc/interconnect@4480000"));
 }
 
+static void topaz_root_status(struct work_struct *work)
+{
+	if (READ_ONCE(system_state) == SYSTEM_SCHEDULING)
+		topaz_log_probes();
+}
+
 static DECLARE_DELAYED_WORK(topaz_root_diagnostic, topaz_root_status);
 
 static int __init topaz_root_check(void)
 {
 	dev_t root;
+	int pending;
 
 	if (!topaz_bootfb_fdt(initial_boot_params))
 		return 0;
+	pending = early_lookup_bdev("PARTLABEL=userdata", &root);
 	pr_notice("ORCA Topaz GPT | userdata %s | root ext4 ro requested\n",
-		  early_lookup_bdev("PARTLABEL=userdata", &root) ? "pending" : "found");
+		  pending ? "pending" : "found");
 	/* After the deferred-probe deadline, before the 30 s rootwait. */
 	schedule_delayed_work(&topaz_root_diagnostic, 12 * HZ);
+	if (pending) {
+		topaz_log_probes();
+		/* Keep this first report visible before simpledrm takes over. */
+		msleep(1500);
+	}
 	return 0;
 }
 late_initcall_sync(topaz_root_check);

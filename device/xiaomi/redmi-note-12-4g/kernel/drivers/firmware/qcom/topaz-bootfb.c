@@ -4,6 +4,7 @@
 #include <linux/font.h>
 #include <linux/init.h>
 #include <linux/io.h>
+#include <linux/kernel.h>
 #include <linux/libfdt.h>
 #include <linux/memblock.h>
 #include <linux/of_fdt.h>
@@ -27,17 +28,31 @@ static bool row_dirty, ready;
 static void __iomem *framebuffer;
 static struct console *boot_console;
 
+/*
+ * tty0 exists before there is a physical console. fbcon becomes the
+ * default VT driver on this profile. Never paint over it or the Qt UI.
+ */
+static bool topaz_vt_ready(void)
+{
+	const struct consw *driver = READ_ONCE(conswitchp);
+
+	return driver && driver != &dummy_con;
+}
+
 static void __ref topaz_bootfb_write(struct console *console, const char *text,
 			       unsigned int length)
 {
 	const unsigned int line_bytes = TOPAZ_FB_STRIDE * CELL_HEIGHT;
 	unsigned int count, i, x, y;
-	void __iomem *line;
+	void __iomem *base = READ_ONCE(framebuffer), *line;
 	const unsigned char *glyph;
 	unsigned char ch;
 
+	if (topaz_vt_ready() || (!base && READ_ONCE(system_state) >= SYSTEM_FREEING_INITMEM))
+		return;
+
 	while (length) {
-		line = framebuffer ? framebuffer + row * line_bytes :
+		line = base ? base + row * line_bytes :
 			early_memremap_prot(TOPAZ_FB_BASE + row * line_bytes,
 				line_bytes, pgprot_val(pgprot_writecombine(PAGE_KERNEL)));
 		if (!line)
@@ -62,7 +77,7 @@ static void __ref topaz_bootfb_write(struct console *console, const char *text,
 						(column * CELL_WIDTH + x) * 4U);
 			column++;
 		}
-		if (!framebuffer)
+		if (!base)
 			early_memunmap(line, line_bytes);
 		text += i;
 		length -= i;
@@ -100,9 +115,15 @@ EARLYCON_DECLARE(topazfb, topaz_bootfb_setup);
 static int __init topaz_bootfb_remap(void)
 {
 	if (ready && console_is_registered(boot_console)) {
-		framebuffer = ioremap_wc(TOPAZ_FB_BASE, TOPAZ_FB_STRIDE * TOPAZ_FB_HEIGHT);
-		if (!framebuffer)
+		void __iomem *base = ioremap_wc(TOPAZ_FB_BASE, TOPAZ_FB_STRIDE * TOPAZ_FB_HEIGHT);
+
+		if (!base) {
+			/* The temporary fixmap helpers disappear with init memory. */
+			unregister_console(boot_console);
 			return -ENOMEM;
+		}
+		WRITE_ONCE(framebuffer, base);
+		pr_notice("ORCA Topaz early console | waiting for fbcon\n");
 	}
 	return 0;
 }
@@ -129,20 +150,38 @@ static int __init topaz_bootfb_register(void)
 	}
 	device = platform_device_register_resndata(NULL, "simple-framebuffer",
 		PLATFORM_DEVID_AUTO, &resource, 1, &data, sizeof(data));
-	if (IS_ERR(device))
+	if (IS_ERR(device)) {
+		pr_err("ORCA Topaz framebuffer registration failed: %pe\n", device);
 		return PTR_ERR(device);
+	}
 	pr_info("ORCA Topaz ABL framebuffer registered, %ux%u\n",
 		TOPAZ_FB_WIDTH, TOPAZ_FB_HEIGHT);
 	return 0;
 }
-subsys_initcall(topaz_bootfb_register);
 
-static int __init topaz_bootfb_unmap(void)
+static int __init topaz_bootfb_handoff(void)
 {
-	if (framebuffer && !console_is_registered(boot_console)) {
-		iounmap(framebuffer);
-		framebuffer = NULL;
+	int ret;
+
+	/* Keep the firmware scanout through the first storage probe report. */
+	ret = topaz_bootfb_register();
+	if (ret)
+		return ret;
+	if (!framebuffer)
+		return 0;
+	if (!topaz_vt_ready()) {
+		if (console_is_registered(boot_console)) {
+			pr_err("ORCA Topaz fbcon unavailable | retaining early console\n");
+			return 0;
+		}
+		pr_err("ORCA Topaz fbcon unavailable | early console inactive\n");
+	} else {
+		pr_notice("ORCA Topaz console | fbcon active\n");
 	}
+	if (console_is_registered(boot_console) && unregister_console(boot_console))
+		return -EBUSY;
+	iounmap(framebuffer);
+	framebuffer = NULL;
 	return 0;
 }
-late_initcall(topaz_bootfb_unmap);
+late_initcall_sync(topaz_bootfb_handoff);
