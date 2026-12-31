@@ -66,7 +66,9 @@ Setelah SCSI mengenali disk, `block/partitions/efi.c` membaca GPT. Kernel mencar
 
 #### Pemetaan layar selama inisialisasi SMMU
 
-Driver Android memeriksa `qcom,handoff-smrs` sebelum memprogram ulang SMMU. [Patch ORCA](../build/kernel/topaz-smmu.patch) memeriksa register aktif untuk layar nonaman `0x420` dengan mask `0x2` atau dua entri terpisah `0x420` dan `0x422`. Driver mempertahankan grup dan bank konteks yang sesuai selama reset MMU-500. Entri UFS, USB dan layar aman tidak termasuk. Batas DTB untuk SMMU aplikasi adalah 50 grup dan 48 bank. SMMU Adreno memiliki batas terpisah sebesar 4 grup dan 5 bank. Kedua batas mengikuti jumlah perangkat keras jika nilainya lebih kecil.
+Driver Android memeriksa `qcom,handoff-smrs` sebelum memprogram ulang SMMU. [Patch ORCA](../build/kernel/topaz-smmu.patch) memeriksa register aktif untuk layar nonaman `0x420` dengan mask `0x2` atau dua entri terpisah `0x420` dan `0x422`. Driver mempertahankan grup dan bank konteks yang sesuai selama reset MMU-500. Entri UFS, USB dan layar aman tidak termasuk. Batas akses port untuk SMMU aplikasi adalah 50 grup dan 48 bank. SMMU Adreno memiliki batas terpisah sebesar 4 grup dan 5 bank.
+
+Properti `qcom,num-smr-override` dan `qcom,num-context-banks-override` mengikuti semantik opsional driver Android. Jumlah efektif merupakan nilai terkecil dari register ID, batas port dan override yang tersedia. Properti hilang memakai jumlah perangkat keras dengan batas port yang sama. Properti bernilai nol, kosong atau berisi beberapa sel ditolak. Pengurangan jumlah bank harus tetap menyisakan bank tahap pertama dan menampung bank layar yang dipertahankan. Petunjuk `qcom,handoff-smrs` boleh hilang jika endpoint SDE tetap cocok. Petunjuk yang tersedia harus tepat `0x420 0x2`. [Uji fisik terakhir](INTEGRATION.md#panic-root-dan-validasi-smmu) menemukan penolakan pada aturan lama yang mewajibkan nilai persis. Nilai DT aktif masih perlu dikonfirmasi melalui log diagnosis.
 
 ### Baterai dan periferal
 

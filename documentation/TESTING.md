@@ -36,6 +36,8 @@ Jalankan [verifikasi artefak](USERDEBUG.md#verifikasi-artefak) untuk satu revisi
 
 Sebelum root tersedia, periksa [ringkasan konsol](USERDEBUG.md#diagnosis-sebelum-openrc) dari `ORCA Topaz pre-init` hingga `ORCA UFS DT`. Jika muncul `overlay applied`, periksa registrasi RPM, PM6125, SMMU, jalur interconnect serta perangkat SCSI. Jika muncul kode kesalahan, catat nama pemeriksaan yang gagal dan pesan `deferred probe pending` terkait. Kernel menjadwalkan laporan probe tertunda setelah 10 detik. Batas `rootwait` untuk penemuan partisi adalah 30 detik.
 
+Pada penolakan jumlah SMMU, cocokkan `ORCA SMMU DT` dengan jumlah efektif pada log driver. Uji libfdt harus menerima properti override hilang dan satu sel positif, serta menolak nilai nol, properti kosong dan beberapa sel. Uji pembatas memastikan nilai efektif tidak melampaui jumlah perangkat keras, override atau batas akses port. Pemeriksaan MMIO, IRQ, jalur interconnect, endpoint SDE dan bank aktif tetap wajib. `unknown-block(0,0)` tanpa disk SCSI terdaftar menunjukkan bahwa kernel belum menemukan perangkat root. Penghapusan ext4 tidak memperbaiki tahap enumerasi ini.
+
 Bukti boot fisik harus mencakup penemuan host UFS, tabel GPT, pemasangan ext4 pada `/`, penanda `ORCA userdebug | root=PARTLABEL=userdata | ext4 rw` dan OpenRC `default`. Untuk menerima persistensi, periksa kembali berkas uji setelah reboot pada sistem yang sama. Pengujian ini memerlukan persiapan pemulihan dan persetujuan perangkat tersendiri.
 
 ## Antarmuka dan kegagalan boot

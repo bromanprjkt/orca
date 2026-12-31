@@ -81,8 +81,8 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	mmu_clks[4] = mmu_clks[6] = fdt_get_phandle(fdt, cc);
 	if (mmu < 0 || fdt_node_check_compatible(fdt, mmu, "qcom,qsmmu-v500") ||
 	    fdt_node_check_compatible(fdt, mmu, "qcom,adreno-smmu") ||
-	    !topaz_fdt_u32(fdt, mmu, "qcom,num-smr-override", 4) ||
-	    !topaz_fdt_u32(fdt, mmu, "qcom,num-context-banks-override", 5) ||
+	    !topaz_fdt_optional_count(fdt, mmu, "qcom,num-smr-override") ||
+	    !topaz_fdt_optional_count(fdt, mmu, "qcom,num-context-banks-override") ||
 	    !topaz_fdt_u32(fdt, mmu, "#iommu-cells", 2) || !topaz_fdt_u32(fdt, mmu, "#global-interrupts", 1) ||
 	    topaz_input_irq_parent(fdt, mmu) != fdt_get_phandle(fdt, gic) ||
 	    !topaz_input_cells(fdt, mmu, "reg", mmu_reg, 4) ||

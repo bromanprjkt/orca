@@ -40,6 +40,18 @@ Pada 31 Desember 2026, [run 52914942721](https://github.com/bromanprjkt/orca/act
 
 **`COMPILED` dan `UNIT_TESTED`.** Perubahan [diagnosis konsol](USERDEBUG.md#diagnosis-sebelum-openrc) setelah uji ini mencakup font framebuffer 16 × 32 dan pelaporan ulang tahap penyiapan UFS. Pemeriksaan lokal mencakup Kconfig efektif, kompilasi objek ARM64 dan uji penolakan konfigurasi SMMU. Keterbacaan di panel dan penyebab kegagalan pada DTB perangkat masih perlu dikonfirmasi.
 
+### Panic root dan validasi SMMU
+
+Pada 31 Desember 2026, [run 52929776750](https://github.com/bromanprjkt/orca/actions/runs/52929776750) untuk revisi `8df4f8f3976a` menghasilkan `boot.img` sebesar 21.549.056 byte dengan SHA-256 `ad3dda690aa5fc35c8cfae45fa8b297c8e31cbc1ec1c4824a77867389a912a35`. Fastboot mengonfirmasi penulisan `boot_a` dan reboot. Rootfs dari run `52903478235`, `userdata` dan slot `b` dipertahankan.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Foto konsol mengonfirmasi font 16 × 32, registrasi FTS dan `gpio-keys`, serta penolakan `ORCA UFS DT | SMMU stream count (-19)`. Overlay penyimpanan belum diterapkan. RPM, SMMU, BIMC, PHY dan host UFS tetap `unbound`. Sekitar detik ke-36, pencarian `PARTLABEL=userdata` berakhir dengan `unknown-block(0,0)` dan `VFS: Unable to mount root fs`. OpenRC dan layanan debug USB belum berjalan. Foto tidak memuat nilai properti SMMU yang ditolak dan belum membuktikan fungsi tombol.
+
+Pemeriksaan sumber Zepharo dan Xiaomi menemukan bahwa `qcom,num-smr-override` serta `qcom,num-context-banks-override` bersifat opsional. Driver Android mengambil jumlah dari register ID lalu menguranginya jika override tersedia. Pemeriksa ORCA sebelumnya mewajibkan nilai persis 50 dan 48 sehingga dapat menolak DT yang dapat ditangani driver.
+
+Perbaikan menerima properti yang hilang atau satu sel positif. Nilai nol, properti kosong dan sel berlebih tetap ditolak. Driver membatasi akses dengan nilai terkecil dari jumlah perangkat keras, override bila tersedia dan batas port. Batas aplikasi tetap 50 grup serta 48 bank. Batas GPU tetap 4 grup serta 5 bank. Petunjuk handoff yang hilang diterima setelah endpoint SDE cocok. Petunjuk yang tersedia harus tetap menunjuk `0x420` dengan mask `0x2`. Pemilihan entri aktif dan reservasi bank layar tetap diperiksa sebelum penulisan register.
+
+**`COMPILED` dan `UNIT_TESTED`.** Kconfig efektif dan sembilan objek AArch64 lulus pemeriksaan LLVM 23.1.7. Penerapan overlay UFS dan GPU serta pemeriksaan suplai USB dan layar lulus pada DTB referensi. Uji libfdt dengan ASan dan UBSan lulus untuk properti opsional, penolakan data rusak dan perlindungan handoff. Uji pembatas mencakup seluruh pasangan jumlah perangkat keras dan firmware dari 0 sampai 256. Seluruh 155 uji unit Python lulus. Diagnosis baru menampilkan nilai DT atau `absent` melalui `ORCA SMMU DT`, lalu driver melaporkan jumlah efektif. Keberhasilan probe UFS, pemasangan ext4 dan boot OpenRC pada revisi perbaikan masih memerlukan uji fisik.
+
 ## Profil grafis dan layanan Topaz
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.

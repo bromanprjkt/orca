@@ -24,6 +24,7 @@ Konsol awal menggandakan ukuran glyph 8 × 16 piksel. Saat `fbcon` mengambil ali
 | `before SMMU and UFS` | Kernel mengenali framebuffer Topaz dan menunggu 1,5 detik sebelum menyiapkan penyedia UFS. |
 | `ORCA Topaz DSI` | `L9 VDDIO 1800 mV requested` menandai permintaan suplai dalam overlay. `VDDIO unverified` berarti L9 tetap mengikuti firmware. Keduanya belum membuktikan tegangan aktual. |
 | `ORCA Topaz SMMU` | `display translations` menghitung pemetaan layar aktif yang dipertahankan. Angka nol berarti tidak ada entri translasi yang cocok. |
+| `ORCA SMMU DT` | Nilai properti jumlah grup dan bank pada DT firmware. `absent` memakai jumlah perangkat keras dengan batas akses port. `invalid` menunjukkan panjang atau struktur properti yang tidak dapat dibaca. Jumlah efektif diperiksa saat driver terikat. |
 | `ORCA Topaz ABL scanout bandwidth active` | Driver berhasil meminta bandwidth untuk layar firmware. |
 | `ORCA Topaz GPT` | `found` berarti label `userdata` sudah ditemukan. `pending` berarti pencarian masih dapat berlanjut selama `rootwait`. |
 | `ORCA Topaz pre-init`, `ORCA APCS` dan `ORCA BIMC` | Status RPM, SMMU, mailbox APCS, bandwidth layar, BIMC, PHY dan host UFS. Nilai `busy` berarti kunci perangkat sedang dipakai. `display BW missing` berarti perangkat untuk permintaan bandwidth layar belum terdaftar. |

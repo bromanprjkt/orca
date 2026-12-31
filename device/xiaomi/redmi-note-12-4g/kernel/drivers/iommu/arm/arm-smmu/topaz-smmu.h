@@ -10,6 +10,17 @@
 #define TOPAZ_GPU_GROUPS 4U
 #define TOPAZ_GPU_BANKS 5U
 
+/* Apply both firmware restrictions and the known accessible register
+ * window. Neither an absent override nor a larger value expands it.
+ */
+static inline unsigned int topaz_smmu_limit(unsigned int hardware, unsigned int maximum,
+					  unsigned int firmware)
+{
+	unsigned int count = hardware < maximum ? hardware : maximum;
+
+	return count < firmware ? count : firmware;
+}
+
 struct topaz_smmu_plan {
 	unsigned long long streams;
 	unsigned long long banks;

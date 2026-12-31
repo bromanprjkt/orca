@@ -155,11 +155,16 @@ static inline const char *topaz_storage_smmu_error(const void *fdt, unsigned int
 	    !topaz_fdt_u32(fdt, mmu, "#global-interrupts", 1) ||
 	    fdt_getprop(fdt, mmu, "interrupts-extended", NULL))
 		return "SMMU resources";
-	if (!topaz_fdt_u32(fdt, mmu, "qcom,num-smr-override", 50))
+	if (!topaz_fdt_optional_count(fdt, mmu, "qcom,num-smr-override"))
 		return "SMMU stream count";
-	if (!topaz_fdt_u32(fdt, mmu, "qcom,num-context-banks-override", 48))
+	if (!topaz_fdt_optional_count(fdt, mmu, "qcom,num-context-banks-override"))
 		return "SMMU bank count";
-	if (!topaz_input_cells(fdt, mmu, "qcom,handoff-smrs", handoff, 2))
+	/* Firmware may omit the handoff hint. The SDE endpoint below and
+	 * live SMR/S2CR registers still define which translations survive.
+	 */
+	if ((fdt_getprop(fdt, mmu, "qcom,handoff-smrs", &len) ||
+	     len != -FDT_ERR_NOTFOUND) &&
+	    !topaz_input_cells(fdt, mmu, "qcom,handoff-smrs", handoff, 2))
 		return "SMMU display handoff";
 	display[0] = fdt_get_phandle(fdt, mmu);
 	if (!display[0] || sde < 0 || !topaz_input_available(fdt, sde) ||

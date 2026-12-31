@@ -586,6 +586,23 @@ static void smmu_handoff_tests(void)
 {
 	struct topaz_smmu_plan plan = { .scratch = -1 };
 	unsigned int banks = TOPAZ_APPS_BANKS;
+	unsigned int hardware, firmware, limited;
+
+	/* ID registers, firmware and the port's register window all bound
+	 * accesses. A larger or absent firmware override cannot expand it.
+	 */
+	for (hardware = 0; hardware <= 256; hardware++) {
+		for (firmware = 0; firmware <= 256; firmware++) {
+			limited = topaz_smmu_limit(hardware, TOPAZ_APPS_GROUPS, firmware);
+			assert(limited <= hardware && limited <= firmware);
+			assert(limited <= TOPAZ_APPS_GROUPS);
+			assert(!!limited == (!!hardware && !!firmware));
+		}
+	}
+	assert(topaz_smmu_limit(128, TOPAZ_APPS_GROUPS, ~0U) == TOPAZ_APPS_GROUPS);
+	assert(topaz_smmu_limit(64, TOPAZ_APPS_BANKS, 32) == 32);
+	assert(topaz_smmu_limit(128, TOPAZ_GPU_GROUPS, 128) == TOPAZ_GPU_GROUPS);
+	assert(topaz_smmu_limit(64, TOPAZ_GPU_BANKS, 4) == 4);
 
 	/* UFS, USB, secure SDE and an untranslated display stay with Linux. */
 	assert(!topaz_smmu_record(&plan, 0, 1, 1, 0x100, 0, 0, banks));
@@ -665,13 +682,37 @@ static void storage_tests(void)
 	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
 	assert(!topaz_storage_smmu_error(tree, 5));
 	assert(!strcmp(topaz_storage_smmu_error(tree, 6), "SMMU resources"));
-	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS + 1));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", 0));
 	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU stream count"));
+	assert(!fdt_setprop(tree, n, "qcom,num-smr-override", NULL, 0));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU stream count"));
+	cells(n, "qcom,num-smr-override", (unsigned int[]){ 50, 48 }, 2);
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU stream count"));
+	assert(!fdt_delprop(tree, n, "qcom,num-smr-override"));
+	assert(!topaz_storage_smmu_error(tree, 5));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS + 1));
+	assert(!topaz_storage_smmu_error(tree, 5));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS - 1));
+	assert(!topaz_storage_smmu_error(tree, 5));
 	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS));
-	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS - 1));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", 0));
 	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU bank count"));
+	assert(!fdt_setprop(tree, n, "qcom,num-context-banks-override", NULL, 0));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU bank count"));
+	cells(n, "qcom,num-context-banks-override", (unsigned int[]){ 48, 50 }, 2);
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU bank count"));
+	assert(!fdt_delprop(tree, n, "qcom,num-context-banks-override"));
+	assert(!topaz_storage_smmu_error(tree, 5));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS - 1));
+	assert(!topaz_storage_smmu_error(tree, 5));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS + 1));
+	assert(!topaz_storage_smmu_error(tree, 5));
 	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS));
 	assert(!fdt_delprop(tree, n, "qcom,handoff-smrs"));
+	assert(!topaz_storage_smmu_error(tree, 5));
+	assert(!fdt_setprop(tree, n, "qcom,handoff-smrs", NULL, 0));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU display handoff"));
+	cells(n, "qcom,handoff-smrs", (unsigned int[]){ 0x100, 0 }, 2);
 	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU display handoff"));
 	cells(n, "qcom,handoff-smrs", handoff, 2);
 	cells(path("/soc/qcom,smmu_sde_unsec_cb"), "iommus", (unsigned int[]){ 24, 0x100, 0 }, 3);

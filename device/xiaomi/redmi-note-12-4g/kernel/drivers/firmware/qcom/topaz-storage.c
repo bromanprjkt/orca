@@ -56,6 +56,31 @@ builtin_platform_driver(topaz_scanout_driver);
 
 /* The delayed root diagnostic can outlive the init sections. */
 static char topaz_storage_failure[48] __ro_after_init;
+static char topaz_smmu_counts[48] __ro_after_init;
+
+static void __init topaz_storage_read_counts(const void *fdt)
+{
+	static const char * const properties[] = {
+		"qcom,num-smr-override", "qcom,num-context-banks-override",
+	};
+	char counts[2][12];
+	const fdt32_t *value;
+	int mmu = fdt_path_offset(fdt, "/soc/apps-smmu@0xc600000");
+	int i, len;
+
+	for (i = 0; i < ARRAY_SIZE(properties); i++) {
+		value = fdt_getprop(fdt, mmu, properties[i], &len);
+		if (!value && len == -FDT_ERR_NOTFOUND)
+			strscpy(counts[i], "absent", sizeof(counts[i]));
+		else if (!value || len != sizeof(*value))
+			strscpy(counts[i], "invalid", sizeof(counts[i]));
+		else
+			scnprintf(counts[i], sizeof(counts[i]), "%u", fdt32_to_cpu(*value));
+	}
+	scnprintf(topaz_smmu_counts, sizeof(topaz_smmu_counts),
+		  "groups %s banks %s", counts[0], counts[1]);
+	pr_notice("ORCA SMMU DT | %s\n", topaz_smmu_counts);
+}
 
 static int __init topaz_storage_fail(const char *reason, int ret)
 {
@@ -75,6 +100,7 @@ static int __init topaz_storage_init(void)
 
 	if (!topaz_bootfb_fdt(initial_boot_params))
 		return 0;
+	topaz_storage_read_counts(initial_boot_params);
 	/* One visible checkpoint before the first MMU-500 or UFS probe. */
 	pr_notice("ORCA Topaz | before SMMU and UFS | root on userdata\n");
 	msleep(1500);
@@ -145,6 +171,7 @@ static void topaz_log_probes(void)
 		pr_err("ORCA UFS DT | %s\n", topaz_storage_failure);
 	else
 		pr_notice("ORCA UFS DT | overlay applied\n");
+	pr_notice("ORCA SMMU DT | %s\n", topaz_smmu_counts);
 }
 
 static void topaz_root_status(struct work_struct *work)

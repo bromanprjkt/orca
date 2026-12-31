@@ -19,6 +19,20 @@ static inline int topaz_fdt_u32(const void *fdt, int node, const char *name,
 	return value && length == 4 && fdt32_to_cpu(*value) == wanted;
 }
 
+/* Downstream SMMU overrides reduce hardware counts when present. Their
+ * absence selects the hardware count, still bounded by the Topaz driver.
+ */
+static inline int topaz_fdt_optional_count(const void *fdt, int node, const char *name)
+{
+	const fdt32_t *value;
+	int length;
+
+	value = fdt_getprop(fdt, node, name, &length);
+	if (!value)
+		return length == -FDT_ERR_NOTFOUND;
+	return length == sizeof(*value) && fdt32_to_cpu(*value);
+}
+
 static inline int topaz_fdt_available(const void *fdt, int node)
 {
 	const char *value;
