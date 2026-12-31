@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# Client mode only. Clock writes are limited to CAP_SYS_TIME.
+description="Synchronize the system clock when a network is available"
+command=/usr/sbin/ntpd
+command_args="-n -p pool.ntp.org"
+command_user=ntp
+capabilities="^cap_sys_time,^cap_net_bind_service"
+supervisor=supervise-daemon
+depend() {
+    need swclock
+    after networkmanager
+}

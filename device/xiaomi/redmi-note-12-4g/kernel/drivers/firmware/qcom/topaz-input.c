@@ -10,6 +10,7 @@
 
 #include "topaz-input-fdt.h"
 #include "topaz-keys-fdt.h"
+#include "topaz-cpu-fdt.h"
 #include "topaz-storage-fdt.h"
 #include "topaz-fdt-log.h"
 
@@ -53,6 +54,45 @@ static void __init topaz_input_remove(struct device_node *node, const char *name
 
 	if (prop && !change_error)
 		change_error = of_changeset_remove_property(&changes, node, prop);
+}
+
+static void __init topaz_cpu_prepare(const void *fdt, const struct topaz_input_fdt *board)
+{
+	struct topaz_cpu_fdt wiring = {};
+	struct device_node *nodes[9] = {};
+	const char *reason = topaz_cpu_check(fdt, board, &wiring);
+	char path[128];
+	__be32 value, cells[3];
+	unsigned int i;
+
+	if (reason) {
+		pr_warn("ORCA Topaz CPUFreq binding rejected (%s)\n", reason);
+		return;
+	}
+	for (i = 0; i < ARRAY_SIZE(nodes); i++) {
+		int node = i ? wiring.cpu[i - 1] : wiring.controller;
+
+		if (fdt_get_path(fdt, node, path, sizeof(path)))
+			goto put_nodes;
+		nodes[i] = of_find_node_by_path(path);
+		if (!nodes[i])
+			goto put_nodes;
+	}
+	cells[0] = cpu_to_be32(board->xo);
+	cells[1] = cpu_to_be32(board->gcc);
+	cells[2] = cpu_to_be32(162);
+	topaz_input_set(nodes[0], "clocks", cells, sizeof(cells));
+	value = cpu_to_be32(1);
+	topaz_input_set(nodes[0], "#freq-domain-cells", &value, sizeof(value));
+	for (i = 0; i < 8; i++) {
+		cells[0] = cpu_to_be32(wiring.phandle);
+		cells[1] = cpu_to_be32(i / 4);
+		topaz_input_set(nodes[i + 1], "qcom,freq-domain", cells, 2 * sizeof(*cells));
+	}
+	pr_info("ORCA Topaz CPUFreq DT ready, firmware LUT, two clusters\n");
+put_nodes:
+	for (i = 0; i < ARRAY_SIZE(nodes); i++)
+		of_node_put(nodes[i]);
 }
 
 static void __init topaz_keys_prepare(const void *fdt)
@@ -358,6 +398,8 @@ static int __init topaz_input_init(void)
 	value = cpu_to_be32(24000);
 	topaz_input_set(touch, "touchscreen-size-y", &value, sizeof(value));
 	topaz_keys_prepare(fdt);
+	if (IS_ENABLED(CONFIG_ARM_QCOM_CPUFREQ_HW))
+		topaz_cpu_prepare(fdt, &wiring);
 	ret = change_error ? change_error : of_changeset_apply(&changes);
 	if (ret) {
 		if (!topaz_ufs_rejection)

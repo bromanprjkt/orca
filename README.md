@@ -2,11 +2,11 @@
 
 ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
 
-**Status pada 31 Desember 2026.** Versi terdahulu mencapai Beranda dan menerima sentuhan dasar pada Topaz. [Uji boot UFS terakhir](documentation/INTEGRATION.md#build-diagnosis-ufs) masih berhenti sebelum OpenRC. RPM dan PHY terikat, tetapi registrasi SMMU gagal dengan `-EBUSY` sehingga perangkat root belum ditemukan. Perbaikan berikutnya memisahkan node konteks layar vendor dari domain Linux yang baru sambil mempertahankan pemetaan layar ABL. Pratinjau QEMU ARM64 tersedia untuk pengujian antarmuka.
+**Status pada 31 Desember 2026.** [Boot UFS Topaz](documentation/INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC `default`. Laporan USB ORCA mengonfirmasi SMMU terikat, root ext4 baca-tulis dan laporan sentuhan tanpa error pada dua pembacaan. GPU, power serta volume bawah belum aktif dan kelancaran 60 Hz belum tercapai. Pratinjau QEMU ARM64 tersedia untuk pengujian antarmuka.
 
 ## Menjalankan ORCA
 
-[Topaz userdebug](documentation/USERDEBUG.md) memakai Linux `7.3.11-orca` dan rootfs ext4 pada partisi `userdata` di UFS internal. Build konsol dan Qt menghasilkan `boot.img` serta `userdata.ext4` yang harus berasal dari satu percobaan CI.
+[Topaz userdebug](documentation/USERDEBUG.md) memakai Linux `7.3.11-orca` dan rootfs ext4 pada partisi `userdata` di UFS internal. Untuk instalasi baru, build konsol dan Qt menghasilkan pasangan `boot.img` serta `userdata.ext4` dari satu percobaan CI. Pembaruan kernel dengan rootfs lama memerlukan pemeriksaan kecocokan isi dan kontrak seperti pada [uji terakhir](documentation/INTEGRATION.md#benturan-konsumen-sde-saat-registrasi-smmu).
 
 **Risiko data.** Kedua slot Android berbagi `userdata`. Menulis image sistem ke partisi tersebut menggantikan data Android. Artefak ini masih untuk pemeriksaan pengembangan.
 
@@ -26,10 +26,10 @@ Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding 
 | Target | Hasil pengujian | Batas |
 |---|---|---|
 | QEMU `virt` | Boot, OpenRC, reboot, shutdown, input virtual, UDP, Binder dan zRAM lulus. Shell berjalan dengan rendering perangkat lunak. | Performa GPU dan konsumsi daya pada ponsel belum diukur. |
-| Topaz | [Uji fisik sebelumnya](documentation/INTEGRATION.md#diagnostik-usb-fisik-topaz) mencapai Beranda, menerima sentuhan dasar dan membaca lima laporan [USB ORCA](documentation/TESTING.md#log-usb-topaz). | Boot `userdebug`, tombol dan akselerasi GPU belum terverifikasi. Koneksi USB dan interval frame belum stabil. |
+| Topaz | [Boot userdebug dari UFS](documentation/INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar), OpenRC, antarmuka dan dua pembacaan lima laporan [USB ORCA](documentation/TESTING.md#log-usb-topaz) terkonfirmasi. FTS mengirim laporan sentuhan. | Power dan volume bawah, GPU serta radio belum aktif. Interval frame gagal mencapai 60 Hz. Persistensi setelah reboot dan stabilitas USB jangka panjang belum diuji. |
 | Tapas | Profil Khaje dengan ID board tersendiri dan NFC dinonaktifkan. | DTB uji. Identitas dan periferal belum diperiksa pada unit Tapas. |
 
-[Profil grafis Topaz](documentation/USERDEBUG.md#layanan-profil-grafis) memuat jalur Adreno, pengaturan jaringan, pemantauan daya, zona waktu, PIN dan klien sidik jari. [Verifikasi lokal](documentation/INTEGRATION.md#profil-grafis-dan-layanan-topaz) menguji perangkat lunak. Boot UFS, firmware dan fungsi periferal masih memerlukan validasi di Topaz.
+[Profil grafis Topaz](documentation/USERDEBUG.md#layanan-profil-grafis) memuat jalur Adreno, pengaturan jaringan, pemantauan daya, zona waktu, PIN dan klien sidik jari. [Verifikasi lokal](documentation/INTEGRATION.md#profil-grafis-dan-layanan-topaz) menguji perangkat lunak. Firmware, fungsi periferal, penguncian dan persistensi masih memerlukan validasi di Topaz.
 
 [Status pengembangan](documentation/ROADMAP.md) mencatat hasil setiap komponen. Lihat [port Topaz dan Tapas](documentation/TOPAZ.md) untuk detail driver dan [matriks perangkat keras](documentation/HARDWARE.md) untuk bukti yang masih diperlukan.
 

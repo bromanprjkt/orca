@@ -1,0 +1,30 @@
+{
+  "project": "linux-firmware",
+  "repository": "https://gitlab.com/kernel-firmware/linux-firmware",
+  "revision": "9a2a3333228a853a6e1f0fbb4ce0176335c337df",
+  "firmware": {
+    "qcom/a630_sqe.fw": {
+      "path": "qcom/a630_sqe.fw",
+      "bytes": 34188,
+      "sha256": "1c21b527d9183487cc550dabbb3f43e555df5a977a461934fc61f0635a9aa90c",
+      "license": "LicenseRef-LICENSE.qcom"
+    }
+  },
+  "notices": {
+    "qcom-firmware-license.txt": {
+      "source": "LICENSES/LICENSE.qcom",
+      "sha256": "be904cd28cb292b80cdb6cf412ab0d9159d431671e987ad433c1f62e0988a9bc"
+    },
+    "qcom-firmware-notice.txt": {
+      "source": "LICENSES/NOTICE.qcom",
+      "sha256": "fa43e1b9a13b341a07adca9dbe73d0f9072d7966fdfe811c01f0dd2872d7309a"
+    }
+  },
+  "zap_source": "Device-local modem FAT partition mounted read-only. No device ZAP binary is distributed.",
+  "device_mount_reference": {
+    "repository": "https://github.com/shelby-stuffs/android_device_xiaomi_topaz-dev",
+    "revision": "dcf44a2dcf7f1fc2fcff2eca896efbea2b543f03",
+    "path": "init/fstab.qcom",
+    "sha256": "1107c1db0b2507d5457bacb4f2c3ade34a989bc11bd64242166faa9713a57b2c"
+  }
+}

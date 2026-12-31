@@ -76,7 +76,38 @@ Overlay kini menonaktifkan node konteks SDE vendor sebelum enumerasi platform. R
 
 **`COMPILED` dan `UNIT_TESTED`.** Dua objek AArch64 untuk SMMU dan DTBO lulus kompilasi. Uji overlay dengan ASan dan UBSan lulus serta menolak DTBO sebelumnya yang masih mengaktifkan konteks SDE. Penggabungan overlay UFS dan GPU pada DTB referensi lulus dengan node SDE nonaktif. Seluruh 155 uji unit Python, actionlint dan pemeriksaan diff lulus. Pengujian lokal belum membuktikan penyelesaian registrasi SMMU pada ponsel.
 
+[Run 52947000860](https://github.com/bromanprjkt/orca/actions/runs/52947000860), revisi `921009d703ba`, meluluskan keempat job Topaz pada 31 Desember 2026. Digest ketiga arsip Actions, checksum internal, manifes, sumber, konfigurasi tertanam dan kontainer v4 lulus pemeriksaan lokal. Log kernel tidak memuat peringatan atau kesalahan. Uji overlay produksi juga lulus di CI. Kontainer `boot.img` berukuran 21.553.152 byte dengan SHA-256 `ea7f3a95972df749e80506aeb15980b7d2a839e8764e23e71ead9109a73f912f`. Isi init, shell dan kontrak rootfs cocok dengan ext4 run `52903478235` yang masih terpasang, sehingga lingkup pembaruan tetap `boot_a`.
+
+Percobaan transfer pertama berhenti saat `Sending` dengan USB `Protocol error`, sebelum tahap `Writing`. Setelah koneksi Fastboot dipulihkan, pengiriman, penulisan `boot_a` dan reboot dikonfirmasi pada 31 Desember 2026 pukul 17.41.02 WIB. Userdata dan slot `b` tetap dipertahankan.
+
+### Boot UFS dan USB setelah pemisahan konteks layar
+
+**`PHYSICAL_DEVICE_TESTED` · boot berhasil.** Pada run `52947000860`, antarmuka tampil setelah reboot. Percobaan awal membaca USB berakhir tanpa antarmuka yang tersedia. Setelah kabel disambungkan kembali saat ORCA berjalan, klien menerima `HELLO` dan kelima laporan protokol ORCA dua kali, pada uptime sekitar 154 dan 194 detik. Laporan kedua mencatat UDC `configured` dengan koneksi `high-speed`. Hasil ini mengonfirmasi komunikasi pada dua pembacaan tersebut. Stabilitas sambungan jangka panjang masih perlu diuji.
+
+| Subsistem | Bukti perangkat | Batas hasil |
+|---|---|---|
+| SMMU aplikasi | Driver terikat dengan 50 grup, 48 bank dan satu translasi layar dipertahankan. | Keadaan GPU memakai SMMU terpisah. |
+| Penyimpanan dan init | Host `ufshcd-qcom` pada `4804000`, PHY QMP UFS pada `4807000`, `/` bertipe ext4 dalam mode `rw` dan OpenRC `default`. | Persistensi berkas setelah reboot belum diuji. |
+| Sentuhan | FTS ID `5452`, `/dev/input/event0`, 2.888 laporan pada snapshot kedua tanpa error I²C atau dekoder. | Koordinat tepi, multitouch dan latensi masih memerlukan pengujian khusus. |
+| Tombol | Satu perangkat `gpio-keys` dan IRQ `volume_up` tercatat. | Validasi PON menolak `PON parent interrupts`, sehingga power dan volume bawah belum tersedia. |
+| Grafis | Qt memakai linuxfb melalui DRM dumb buffer. Median interval frame sekitar 120 ms, P95 hingga 194,66 ms dan median render sekitar 49 ms. | Target 60 Hz gagal. Adaptor GPU menolak node yang sudah dimiliki atau hilang. `a630_sqe.fw` belum tersedia dan GPUCC menunggu suplai S5. |
+| Radio dan waktu | Snapshot mencatat nol perangkat Wi-Fi, Bluetooth, WWAN dan remoteproc. RTC memulai waktu pada tahun 1970. | Radio belum tersedia dan waktu perangkat belum benar. |
+
+SHA-256 laporan pertama adalah `a18af4502d94d99ace496669f535f0d09cef1588329b96cf5ddce741efab6817`, sedangkan laporan kedua `b367b8f5988d93403c43ec432baf7216f7429ce8d3638f46a29772d5fafd7bec`. Keduanya berisi diagnostik terpilih, dibuat dengan izin `0600` dan disimpan di keluaran lokal yang tidak dilacak Git. Identitas sesi berasal dari rootfs ext4 run `52903478235` yang dipertahankan. Provenansi kernel baru mengikuti manifes dan bukti penulisan `boot_a` run `52947000860`.
+
 ## Profil grafis dan layanan Topaz
+
+### Perbaikan berdasarkan laporan USB UFS
+
+Pada 31 Desember 2026, laporan fisik dari run `52947000860` menjadi dasar perbaikan binding GPU, IRQ PON, CPUFreq, waktu dan klien diagnostik. Validator PON kini menerima tepat tiga tuple IRQ yang teramati, sambil menolak setiap perubahan sel. Validator GPU menerima tata letak KGSL Khaje dan bekerja tanpa simbol ABL. Overlay mengganti suplai tingkat vendor, menyediakan endpoint interconnect grafis dan menonaktifkan konsumen konteks KGSL lama yang cocok. Jalur UFS dan tampilan ABL tidak diubah.
+
+Konfigurasi CPUFreq dua klaster, `schedutil` dan VFAT lulus pemeriksaan Kconfig efektif. Delapan objek AArch64 untuk adaptor input, GPU, DTBO, interconnect, CPUFreq, governor serta FAT/VFAT lulus kompilasi lokal. Fixture libfdt produksi lulus untuk input, tombol, penyimpanan, USB dan GPU. Seluruh 164 uji unit Python lulus. Uji GPU, input dan overlay penyimpanan dengan ASan serta UBSan lulus. Penggabungan overlay UFS lalu GPU pada DTB referensi juga lulus dengan sanitizer.
+
+Perakitan ext4 512 MiB dengan klien ARM64 yang sudah tersedia lulus pemeriksaan paket, dependensi, layanan, akun, izin, firmware SQE dan lisensinya, tautan shader perangkat serta `e2fsck -fn`. Percobaan awal memakai direktori klien lama yang tidak memiliki backend GBM dan ditolak pemeriksa. Percobaan berikutnya memakai runtime Adreno yang lengkap. Uji integrasi DTB awal melampaui batas 15 dan 180 detik saat mengulang banyak mutasi pada DTB besar. Seluruh mutasi tetap diperiksa pada fixture terisolasi. Penggabungan DTB referensi dijalankan terpisah dan lulus.
+
+Waktu awal memakai `swclock`, timestamp shutdown tersimpan dan klien NTP tanpa autentikasi. Timestamp image baru adalah batas perkiraan 31 Desember 2026 UTC. Kebijakan tidak menulis ulang RTC PMIC. Radio yang belum terikat membuat sinkronisasi jaringan belum dapat dibuktikan. Klien host sekarang menjalankan laporan lengkap tanpa argumen dan mengulang sambungan awal untuk seluruh perintah diagnosis.
+
+Status lokal adalah `COMPILED`, `UNIT_TESTED` dan `INTEGRATION_TESTED` sesuai lingkup di atas. Build CI baru dan uji fisik perbaikan ini belum tercatat. GPU aktif, tombol fisik, waktu tersinkronisasi dan 60 Hz belum dapat dinyatakan berhasil.
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.
 

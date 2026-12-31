@@ -23,8 +23,11 @@ from virt_boot import newc
 BOOTFB_TEST = ROOT / "tests/kernel/topaz_bootfb_fdt_test.c"
 INPUT_TEST = ROOT / "tests/kernel/topaz_input_fdt_test.c"
 STORAGE_TEST = ROOT / "tests/kernel/topaz_storage_overlay_test.c"
+GPU_TEST = ROOT / "tests/kernel/topaz_gpu_fdt_test.c"
+GPU_FIXTURE = ROOT / "tests/kernel/topaz_gpu.dts"
 BOOT_POLICY = ROOT / "build/kernel/topaz-boot.json"
 SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(), BOOTFB_TEST, INPUT_TEST, STORAGE_TEST,
+           GPU_TEST, GPU_FIXTURE,
            BOOT_POLICY,
            ROOT / "scripts/build/virt_boot.py"}
 PAGE = 4096
@@ -166,6 +169,16 @@ def check_bootfb(src, out, env, log):
                *(library / (name + ".c") for name in names), "-o", test]
     subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
     subprocess.run([test, overlay], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
+    fixture = out / "topaz-gpu-test.dtb"
+    # Preserve the downstream kgsl-smmu@0x59a0000 path in the test fixture.
+    subprocess.run([out / "scripts/dtc/dtc", "-@", "-Wno-unit_address_format", "-I", "dts", "-O", "dtb", "-o", fixture, GPU_FIXTURE],
+                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30)
+    test = out / "topaz-gpu-fdt-test"
+    command[command.index(STORAGE_TEST)] = GPU_TEST
+    command[-1] = test
+    subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+    subprocess.run([test, fixture, out / "drivers/firmware/qcom/topaz-adreno.dtbo"],
+                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
 
 
 def build_revision():
@@ -220,6 +233,7 @@ def build(folder, userdata):
                 run_make([*make, *target], src, env, log)
                 session.check_config(out / ".config")
                 if target == ["scripts_dtc"]:
+                    run_make([*make, "drivers/firmware/qcom/topaz-adreno.dtbo.o"], src, env, log)
                     # Compile the reference wiring only. The lab container takes its DTB from ABL.
                     kernel.check_board(src, out, env, log, "topaz")
                     check_bootfb(src, out, env, log)

@@ -17,6 +17,7 @@ import qt_runtime
 import rootfs
 import topaz_debug
 import topaz_mobile as mobile
+import topaz_firmware as firmware
 
 CONFIG = ROOT / "build/kernel/topaz-userdebug.config"
 RUNTIME = ROOT / "system/userdebug"
@@ -164,6 +165,17 @@ def check_ext4(image, info):
     expected["etc/shadow"] = (0o100640, 0, 42)
     expected["bin/busybox"] = (0o100755, 0, 0)
     if info["shell"]:
+        firmware.check_ext4(image)
+        expected["sbin/orca-device-firmware"] = (0o100700, 0, 0)
+        expected["var/lib/misc/openrc-shutdowntime"] = (0o100600, 0, 0)
+        for name in firmware.SPEC["firmware"]:
+            expected["lib/firmware/" + name] = (0o100644, 0, 0)
+        for source in firmware.NOTICES:
+            expected["usr/share/licenses/orca-firmware/" + source.name] = (0o100644, 0, 0)
+        for name in firmware.ZAP_NAMES:
+            expected["lib/firmware/qcom/xiaomi/topaz/" + name] = (0o120777, 0, 0)
+        require(tool("debugfs", "-R", "cat /sbin/orca-device-firmware", image) == firmware.SERVICE.read_text(),
+                "wrong device firmware service")
         for name in mobile.BINARIES:
             expected[name] = (0o100755, 0, 0)
         for script in mobile.INIT_SCRIPTS:
@@ -213,6 +225,7 @@ def inputs(base, shell, *, qt=None):
                    runtime_sha256=kernel.digest(shell / qt_runtime.RUNTIME), **GRAPHICS)
     if app:
         sources.extend(mobile.SOURCES)
+        sources.extend(firmware.SOURCES)
     source = digest_files(ROOT, sources)
     tag = "topaz-userdebug-" + source[:12] + ("-" + app["build_id"] if app else "-console")
     return dict(project="ORCA", profile="topaz-userdebug", target="aarch64-linux-musl", build_id=tag,
@@ -251,6 +264,7 @@ def build(output, base, shell, info, *, prepared_client=None, profile="ubuntu-24
         populate(base / rootfs.TAR, tree, info["build_id"], client, debug_binary)
         if client:
             mobile.install(work / "mobile", tree)
+            firmware.install(tree)
         make_ext4(tree, stage / IMAGE)
         app = info["shell"] if prepared_client else None
         require(inputs(base, shell, qt=app) == info, "userdebug inputs changed during assembly")

@@ -34,7 +34,7 @@ Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RE
 
 ## Layanan perangkat Topaz
 
-[Manifes paket grafis](../build/rootfs/topaz-mobile.json) mencatat versi, repositori, commit aports, SHA-256 dan lisensi tiap paket Alpine ARM64 tambahan. Alamat mirror serta kunci verifikasi mengikuti [manifes dasar](../build/rootfs/alpine.json). Tinjau kewajiban tiap paket sebelum redistribusi. Image tidak menyertakan firmware radio, SQE, ZAP, templat biometrik atau data kalibrasi perangkat.
+[Manifes paket grafis](../build/rootfs/topaz-mobile.json) mencatat versi, repositori, commit aports, SHA-256 dan lisensi tiap paket Alpine ARM64 tambahan. Alamat mirror serta kunci verifikasi mengikuti [manifes dasar](../build/rootfs/alpine.json). Tinjau kewajiban tiap paket sebelum redistribusi. Image tidak menyertakan firmware radio, ZAP, templat biometrik atau data kalibrasi perangkat.
 
 [Monitor BQ2589x](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/topaz_bq2589x.c) memakai GPL-2.0-only. Definisi bidang register mengacu pada `drivers/power/supply/bq25890_charger.c` dalam [revisi Linux yang dikunci](../build/kernel/linux.json).
 
@@ -44,4 +44,6 @@ Patch katalog A6xx mempertahankan lisensi GPL-2.0-only Linux. ID chip dan speedb
 
 Port PHY memakai alur driver Femto upstream dan referensi Xiaomi berlisensi GPL-2.0-only. Dekoder tuning hanya menerima tuple register yang dibatasi dan tidak menyertakan firmware atau data kalibrasi unit.
 
-Firmware SQE dan ZAP belum menjadi bagian artefak ORCA. Lisensi kode driver tidak memberikan hak distribusi firmware. Integrasi firmware memerlukan asal, revisi, checksum dan ketentuan distribusi setiap berkas. ZAP harus sesuai dengan autentikasi perangkat. Firmware untuk OEM atau board lain tidak dianggap saling menggantikan.
+Profil grafis mengambil `qcom/a630_sqe.fw` tanpa modifikasi dari revisi linux-firmware yang dikunci dalam [manifes firmware](../build/firmware/topaz.json). Berkas berukuran 34.188 byte tersebut memakai ketentuan [LICENSE.qcom](../LICENSES/qcom-firmware-license.txt). [NOTICE.qcom](../LICENSES/qcom-firmware-notice.txt) menyertai salinannya di `/usr/share/licenses/orca-firmware`. Ketentuan membatasi penggunaan pada chipset Qualcomm dan mengharuskan pemberitahuan tetap disertakan. Build memeriksa checksum firmware serta kedua pemberitahuan sebelum perakitan dan setelah transfer ext4.
+
+Shader ZAP tidak didistribusikan. [Layanan firmware perangkat](../system/userdebug/device-firmware.sh) hanya memasang partisi FAT `modem_a` atau `modem_b` dari UFS yang dikenali, dalam mode baca saja, lalu menyediakan tautan menuju shader yang sudah ada pada perangkat. Layanan tidak menyalin isi partisi, tidak mengekspor biner melalui USB dan tidak mengubah firmware. Jika shader tidak tersedia atau autentikasinya gagal, jalur GPU tetap tidak tersedia. Firmware untuk OEM atau board lain tidak dianggap saling menggantikan. Validasi tanda tangan tetap dilakukan oleh firmware aman perangkat.

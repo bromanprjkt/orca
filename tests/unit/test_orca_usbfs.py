@@ -354,6 +354,39 @@ class UsbfsTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "ORCA CLI fixture\n")
         self.assertEqual(fake.written, b"ORCA_DEBUG/1 1 HELLO\nORCA_DEBUG/1 2 STATUS\n")
 
+    def test_no_argument_defaults_to_complete_report(self):
+        complete = report_transport(b"status", b"ORCA_USB_LOG_BEGIN\nORCA_USB_LOG_END\n",
+                                    b"kernel", b"frames", b"input")
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["orca-debug"]), \
+                patch.object(debug, "candidates", return_value=[("usbfs", object())]), \
+                patch.object(usbfs, "UsbfsTransport", return_value=complete), redirect_stdout(output):
+            self.assertEqual(debug.main(), 0)
+        self.assertIn("[SNAPSHOT]\nORCA_USB_LOG_BEGIN", output.getvalue())
+        self.assertIn("[INPUT]\ninput", output.getvalue())
+
+    def test_diagnostic_restarts_after_transient_timeout(self):
+        interrupted = report_transport(TimeoutError("request deadline"))
+        complete = report_transport(b"fresh kernel")
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["orca-debug", "logs"]), \
+                patch.object(debug, "candidates", return_value=[("usbfs", object())]), \
+                patch.object(usbfs, "UsbfsTransport", side_effect=[interrupted, complete]), \
+                patch.object(time, "sleep"), redirect_stdout(output), redirect_stderr(io.StringIO()):
+            self.assertEqual(debug.main(), 0)
+        self.assertEqual(output.getvalue(), "fresh kernel\n")
+        interrupted.close.assert_called_once()
+        complete.close.assert_called_once()
+
+    def test_missing_interface_has_no_argument_usage_error(self):
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", ["orca-debug", "--wait", "0"]), \
+                patch.object(debug, "candidates", return_value=[]), \
+                redirect_stdout(output), redirect_stderr(errors):
+            with self.assertRaisesRegex(ConnectionError, "interface unavailable"):
+                debug.main()
+        self.assertEqual(output.getvalue() + errors.getvalue(), "")
+
     def test_report_restarts_after_udev_race_and_link_failure(self):
         interrupted = report_transport(b"discarded status", OSError(errno.EPROTO, "transfer failed"))
         complete = report_transport(b"fresh status", b"ORCA_USB_LOG_BEGIN\nok\nORCA_USB_LOG_END\n",

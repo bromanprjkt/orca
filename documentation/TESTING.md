@@ -76,6 +76,7 @@ Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Klien host mengut
 
 ```sh
 ./orca-debug devices
+./orca-debug
 ./orca-debug report --wait 60 --output /var/tmp/orca-report.log
 ./orca-debug status --wait 120
 ./orca-debug snapshot --output /var/tmp/orca-snapshot.log
@@ -87,6 +88,8 @@ Profil pengembangan memakai CDC ACM dan protokol ORCA sendiri. Klien host mengut
 ```
 
 `report` meminta `STATUS`, `SNAPSHOT`, `KERNEL`, `FRAMES` dan `INPUT` melalui satu koneksi setelah `HELLO`. Bagian `UFS root` pada `SNAPSHOT` memuat mode pemasangan ext4 dan nama driver pengendali serta PHY jika tersedia. Klien memeriksa penanda awal dan akhir snapshot, lalu menampilkan dan menyimpan laporan setelah kelima balasan lengkap. Layanan memperbarui berkas diagnostik setiap lima detik. Dua bagian laporan dapat merekam waktu yang berbeda.
+
+Tanpa argumen, klien menjalankan `report` dengan waktu tunggu awal 30 detik. Percobaan koneksi ulang berlaku pada kedua transport dan seluruh perintah diagnosis sebelum hasil pertama selesai. Snapshot menyertakan kebijakan CPUFreq, waktu sistem dan waktu shutdown tersimpan. Waktu tersimpan pada image baru hanya batas awal perkiraan, bukan bukti sinkronisasi NTP.
 
 Saat USBFS terputus atau izin udev belum tersedia, klien membuang laporan parsial dan mengulang dari `HELLO` selama batas `--wait`. Gunakan `--wait 0` untuk satu percobaan. Batas `--timeout` berlaku per permintaan. Kesalahan validasi protokol langsung menghentikan proses. Pada `--follow`, pengulangan koneksi hanya berlaku sebelum laporan pertama selesai.
 

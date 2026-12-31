@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 31 Desember 2026. [Uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisik-topaz) pada profil terdahulu mengonfirmasi boot, sentuhan dasar dan pembacaan lima laporan USB. Koneksi masih terputus sesekali, tombol belum terdaftar dan interval frame belum stabil. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+Pembaruan 31 Desember 2026. [Boot UFS Topaz](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC. Dua pembacaan USB mengonfirmasi root ext4 baca-tulis serta laporan sentuhan tanpa error. Power, volume bawah, GPU dan radio belum aktif. Interval frame gagal mencapai 60 Hz. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Pembaruan 31 Desember 2026. [Uji fisik Topaz](INTEGRATION.md#diagnostik-usb-fisi
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
 | 3 | [Rootfs ext4 Topaz](USERDEBUG.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Perakitan konsol dan Qt, pemeriksaan ext4 dan pencocokan input lokal. |
-| 3 | [Boot Topaz dari UFS](BOOT.md#format-boot-topaz) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | [Diagnosis UFS](INTEGRATION.md#build-diagnosis-ufs) mengonfirmasi RPM dan PHY terikat, tetapi registrasi SMMU gagal dengan `-EBUSY`. Perbaikan kepemilikan stream layar masih memerlukan uji fisik. |
+| 3 | [Boot Topaz dari UFS](BOOT.md#format-boot-topaz) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | [Run 52947000860](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC `default`. USB mengonfirmasi SMMU terikat serta root ext4 `rw`. Persistensi setelah reboot belum diuji. |
 | 3 | [Boot fisik profil RAM terdahulu](BOOT.md) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai setelah userdata dihapus dan image ditulis ke slot aktif `a`. Dua salinan boot kini berisi ORCA. Log kernel terpilih tersedia lewat USB. Cadangan boot Android belum tersedia. |
 | 3 | [Diagnostik framebuffer ABL](BOOT.md#diagnostik-boot-topaz) | `IMPLEMENTED` | `PHYSICAL_DEVICE_TESTED` | Beranda tampil melalui handoff ABL dan simpledrm pada uji manual. Log awal pada layar belum direkam. |
 | 3 | [Dual boot Android dan ORCA](BOOT.md#kelayakan-dual-boot) | `BLOCKED` | `NOT_TESTED` | Belum ada jalur yang terverifikasi untuk mempertahankan instalasi Android dan menambahkan menu boot. |
@@ -31,13 +31,13 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
 | GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
-| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `NOT_TESTED` | DRM MSM, GPUCC dan jalur EGLFS tersedia. Eksekusi Adreno memerlukan SQE, ZAP bertanda tangan, penyedia daya dan SMMU. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Gagal aktif pada run 52947000860. Adaptor GPU menolak node, GPUCC menunggu suplai S5 dan SQE belum tersedia. Sesi memakai rasterisasi CPU. |
 | Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
 | Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Modem, radio, sensor dan layanan di perangkat belum diuji. |
 | Baterai dan pengisian | `IN_PROGRESS` | `COMPILED` | SM5602 dan BQ2589x memakai I²C SE1. Verifikasi telemetri dan proteksi termal fisik masih terbuka. |
-| Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Statistik Qt terbaca lewat USB. P95 interval mencapai 150,81 ms pada salah satu jendela 240 sampel. Dampak pemilihan inti belum diisolasi. |
-| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Validasi PON gagal pada run 52754572086. Shell mendeteksi nol perangkat evdev tombol. Penguncian Qt diuji terpisah. |
-| PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | `HELLO` dan kelima laporan berhasil melalui USBFS. Pengulangan masih mengalami putus koneksi dan `EPROTO`. |
+| Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52947000860 mencatat median interval sekitar 120 ms dan P95 hingga 194,66 ms. Target 60 Hz gagal. Dampak pemilihan inti belum diisolasi. |
+| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52947000860 mendeteksi satu `gpio-keys` dan IRQ volume atas. Validasi PON masih gagal, sehingga power dan volume bawah belum tersedia. Penguncian Qt diuji terpisah. |
+| PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52947000860 menerima `HELLO` serta kelima laporan dua kali setelah penyambungan ulang kabel. UDC `configured` pada laporan kedua. Stabilitas jangka panjang belum diuji. |
 | Presentasi DRM dumb buffer | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Backend aktif pada run 52742104726. Kelancaran masih gagal. Rasterisasi tetap CPU, scanout fisik belum diukur. |
 
 ## Prioritas berikutnya

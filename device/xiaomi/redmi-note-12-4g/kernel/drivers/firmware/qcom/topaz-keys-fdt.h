@@ -57,6 +57,7 @@ static inline const char *topaz_pon_check(const void *fdt, struct topaz_keys_fdt
 	const unsigned int resin_irq[] = { 0, 8, 1, 3 };
 	const unsigned int irqs[] = { 0, 8, 0, 3, 0, 8, 1, 3 };
 	const unsigned int reversed[] = { 0, 8, 1, 3, 0, 8, 0, 3 };
+	const unsigned int with_bark[] = { 0, 8, 0, 3, 0, 8, 1, 3, 0, 8, 5, 3 };
 	int pon, power, resin, split;
 
 	pon = topaz_key_child(fdt, out->node[TOPAZ_KEY_PMIC], NULL, "reg", 0x800);
@@ -92,7 +93,8 @@ static inline const char *topaz_pon_check(const void *fdt, struct topaz_keys_fdt
 		if (fdt_getprop(fdt, power, "interrupts", NULL) ||
 		    fdt_getprop(fdt, resin, "interrupts", NULL) ||
 		    (!topaz_input_cells(fdt, pon, "interrupts", irqs, 8) &&
-		     !topaz_input_cells(fdt, pon, "interrupts", reversed, 8)))
+		     !topaz_input_cells(fdt, pon, "interrupts", reversed, 8) &&
+		     !topaz_input_cells(fdt, pon, "interrupts", with_bark, 12)))
 			return "PON parent interrupts";
 	}
 	out->node[TOPAZ_KEY_PON] = pon;

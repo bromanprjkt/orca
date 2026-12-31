@@ -49,6 +49,9 @@ stage='UFS root'
 grep -Eq '^[^ ]+ / ext4 rw(,| )' /proc/mounts || exit 1
 log 'Topaz | userdebug | ext4'
 log "CPU online $(cat /sys/devices/system/cpu/online)"
+if [ -x /sbin/orca-device-firmware ]; then
+    /bin/sh /sbin/orca-device-firmware >>/run/orca/boot.log 2>&1 || :
+fi
 find_keys() {
     ORCA_KEY_DEVICES=''
     for event in /sys/class/input/event*; do

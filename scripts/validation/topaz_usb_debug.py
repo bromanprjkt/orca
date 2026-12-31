@@ -196,6 +196,7 @@ def read_session(args, kind, device):
 def diagnostics(args, parser):
     deadline = time.monotonic() + args.wait
     last_error = None
+    waiting = False
     while True:
         found = candidates(args.transport, args.port)
         if len(found) > 1:
@@ -208,12 +209,13 @@ def diagnostics(args, parser):
                 except OSError as error:
                     # A new node can appear before udev grants access. Discard
                     # incomplete reports and renegotiate after a link failure.
-                    transient = (isinstance(error, (ConnectionError, PermissionError)) or
-                                 error.errno in (errno.ENOENT, errno.ENODEV, errno.ESHUTDOWN, errno.EPROTO))
-                    if args.command != "report" or kind != "usbfs" or not transient:
+                    transient = (isinstance(error, (ConnectionError, PermissionError, TimeoutError)) or
+                                 error.errno in (errno.ENOENT, errno.ENODEV, errno.ESHUTDOWN, errno.EPROTO,
+                                                 errno.EIO, errno.EPIPE, errno.ETIMEDOUT, errno.ECONNRESET))
+                    if not transient:
                         raise
                     if last_error is None and time.monotonic() < deadline:
-                        print(f"{error}. Retrying ORCA USB report", file=sys.stderr)
+                        print(f"{error}. Retrying ORCA USB {args.command}", file=sys.stderr)
                     last_error = error.with_traceback(None)
                 else:
                     yield first
@@ -225,18 +227,21 @@ def diagnostics(args, parser):
                 if not found:
                     raise ConnectionError(f"ORCA debug USB interface disappeared. Last error: {last_error}")
                 raise last_error
-            parser.error("ORCA debug USB interface unavailable")
+            raise ConnectionError("ORCA debug USB interface unavailable after discovery deadline")
+        if not found and not waiting:
+            print("Waiting for ORCA USB interface", file=sys.stderr)
+            waiting = True
         time.sleep(min(0.25, remaining))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("devices", "report", *COMMANDS),
-                        help="report reads all five diagnostics on one connection")
+    parser.add_argument("command", nargs="?", default="report", choices=("devices", "report", *COMMANDS),
+                        help="report (default) reads all five diagnostics on one connection")
     parser.add_argument("--port", type=Path, help="one detected ORCA CDC ACM terminal")
     parser.add_argument("--transport", choices=("auto", "tty", "usbfs"), default="auto",
                         help="use usbfs automatically when the CDC ACM terminal is unavailable")
-    parser.add_argument("--wait", type=float, default=10, help="seconds for discovery and initial USBFS report retries")
+    parser.add_argument("--wait", type=float, default=30, help="seconds for discovery and initial connection retries")
     parser.add_argument("--timeout", type=float, default=4, help="deadline for each protocol request")
     parser.add_argument("--follow", type=int, default=0, metavar="SECONDS", help="repeat diagnostics for up to one hour")
     parser.add_argument("--output", type=Path, help="new file for sanitized diagnostic output")

@@ -8,7 +8,7 @@ usb_kernel_log() {
         dmesg | grep -F 'ORCA Topaz' | head -n 32 | cut -c1-200 >"$1/kernel-bindings.log" || :
     fi
     cat "$1/kernel-bindings.log"
-    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
+    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
         grep -vF 'ORCA Topaz' | awk '/remote wakeup not configured/ { if (seen++) next } { print }' |
         tail -n 32 | cut -c1-200 || :
 }
@@ -78,6 +78,12 @@ usb_log_snapshot() {
             cat "$policy/$name"
         done
     done
+    printf '\nSystem time\n'
+    date -u '+%Y-%m-%dT%H:%M:%SZ'
+    if [ -r /var/lib/misc/openrc-shutdowntime ]; then
+        printf 'saved_clock_epoch='
+        stat -c %Y /var/lib/misc/openrc-shutdowntime
+    fi
     printf '\nFramebuffer\n'
     for name in name virtual_size stride bits_per_pixel modes; do
         [ -r "$sysfs/class/graphics/fb0/$name" ] || continue

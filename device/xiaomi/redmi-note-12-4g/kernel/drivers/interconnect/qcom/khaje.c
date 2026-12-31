@@ -15,7 +15,7 @@
 #include "icc-rpm.h"
 
 enum {
-	APPS = 0, RT_BIMC_IN = 1, SNOC_BIMC_IN = 3, SNOC_CNOC_IN = 8,
+	APPS = 0, RT_BIMC_IN = 1, SNOC_BIMC_IN = 3, GFX = 4, SNOC_CNOC_IN = 8,
 	MDP = 14, ANOC_SNOC_IN = 17, BIMC_SNOC_IN = 18, USB = 28, UFS = 29,
 	DDR = 512, BIMC_SNOC_OUT = 513, USB_CFG = 558, RT_BIMC_OUT = 564,
 	SNOC_CNOC_OUT = 566, SNOC_BIMC_OUT = 569, TCU = 572,
@@ -31,6 +31,7 @@ enum {
 	}
 
 KHAJE_NODE(apps_proc, APPS, 16, 0, -1, DDR, BIMC_SNOC_OUT);
+KHAJE_NODE(qnm_gpu, GFX, 32, -1, -1, DDR, BIMC_SNOC_OUT);
 KHAJE_NODE(qxm_mdp, MDP, 16, -1, -1, RT_BIMC_OUT);
 KHAJE_NODE(slv_snoc_bimc_rt, RT_BIMC_OUT, 16, -1, -1, RT_BIMC_IN);
 KHAJE_NODE(mas_snoc_bimc_rt, RT_BIMC_IN, 16, -1, -1, DDR);
@@ -64,6 +65,7 @@ static const struct qcom_icc_desc khaje_mmrt = {
 
 static struct qcom_icc_node * const bimc_nodes[] = {
 	[APPS] = &apps_proc,
+	[GFX] = &qnm_gpu,
 	[RT_BIMC_IN] = &mas_snoc_bimc_rt,
 	[SNOC_BIMC_IN] = &mas_snoc_bimc,
 	[DDR] = &ebi,

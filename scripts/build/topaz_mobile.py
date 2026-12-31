@@ -14,11 +14,11 @@ import rootfs
 LOCK = ROOT / "build/rootfs/topaz-mobile.json"
 RUNTIME = ROOT / "system/userdebug"
 RULE = RUNTIME / "10-orca.rules"
-INIT_SCRIPTS = (RUNTIME / "orca-fprintd", RUNTIME / "orca-wifi")
+INIT_SCRIPTS = (RUNTIME / "orca-fprintd", RUNTIME / "orca-wifi", RUNTIME / "orca-ntpd")
 SOURCES = [Path(__file__).resolve(), LOCK, RULE, *INIT_SCRIPTS]
-SERVICES = {"sysinit": ("udev", "udev-trigger"), "boot": ("dbus", "polkit"),
-            "default": ("orca-wifi", "modemmanager", "networkmanager", "bluetooth", "orca-fprintd")}
-ACCOUNTS = {"messagebus": 80, "polkitd": 102, "orca": 1000}
+SERVICES = {"sysinit": ("udev", "udev-trigger"), "boot": ("swclock", "dbus", "polkit"),
+            "default": ("orca-wifi", "modemmanager", "networkmanager", "bluetooth", "orca-fprintd", "orca-ntpd")}
+ACCOUNTS = {"messagebus": 80, "polkitd": 102, "ntp": 123, "orca": 1000}
 BINARIES = ("usr/bin/dbus-daemon", "usr/lib/polkit-1/polkitd", "usr/sbin/NetworkManager",
             "usr/sbin/ModemManager", "usr/lib/bluetooth/bluetoothd", "sbin/wpa_supplicant",
             "usr/libexec/fprintd", "sbin/udevd")
@@ -42,6 +42,21 @@ def configure(tree):
         for name, line in (("passwd", f"{account}:x:{uid}:{uid}:{account}:{home}:/sbin/nologin"),
                            ("group", f"{account}:x:{uid}:"), ("shadow", f"{account}:!:::::::")):
             file = tree / "etc" / name
+            entries = [entry.split(":") for entry in file.read_text().splitlines()]
+            existing = [fields for fields in entries if fields[0] == account]
+            if account == "ntp" and existing:
+                require(len(existing) == 1, f"duplicate {name} account ntp")
+                fields = existing[0]
+                if name == "shadow":
+                    require(fields[1] in ("!", "*"), "unlocked ntp account")
+                else:
+                    require(fields[2] == str(uid) and
+                            sum(entry[2] == str(uid) for entry in entries) == 1,
+                            f"conflicting {name} account ntp")
+                    if name == "passwd":
+                        require(fields[3] == str(uid) and fields[5:] == [home, "/sbin/nologin"],
+                                "unexpected ntp privileges")
+                continue
             for entry in file.read_text().splitlines():
                 fields = entry.split(":")
                 require(fields[0] != account and (name == "shadow" or fields[2] != str(uid)),
@@ -64,6 +79,13 @@ def configure(tree):
     # No factory ID, radio credentials, or authentication templates in a build.
     require(not (tree / "etc/machine-id").exists(), "unexpected machine identity")
     (tree / "etc/localtime").symlink_to("../usr/share/zoneinfo/UTC")
+    # swclock preserves time without rewriting the Android PMIC counter.
+    clock = tree / "var/lib/misc/openrc-shutdowntime"
+    clock.parent.mkdir(parents=True, exist_ok=True)
+    require(not clock.exists() and not clock.is_symlink(), "unexpected saved clock")
+    clock.touch(mode=0o600)
+    # A fresh image has only a release-date lower bound until NTP succeeds.
+    os.utime(clock, (1798675200, 1798675200))
 
 
 def install(work, tree):

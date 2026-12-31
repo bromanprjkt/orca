@@ -13,6 +13,7 @@
 #include "topaz-smmu.h"
 #include "topaz-usb-fdt.h"
 #include "topaz-keys-fdt.h"
+#include "topaz-cpu-fdt.h"
 
 static unsigned char tree[16384] __attribute__((aligned(8)));
 static struct topaz_input_fdt wiring;
@@ -356,6 +357,20 @@ static void key_tests(void)
 	prepare_keys();
 	assert(topaz_keys_fdt_check(tree, &keys));
 	assert(!keys.pon_error && keys.gic == 5 && keys.spmi == 9 && keys.gpio == 10);
+	{
+		unsigned int irqs[] = { 0, 8, 0, 3, 0, 8, 1, 3, 0, 8, 5, 3 };
+
+		cells(path(targets[3]), "interrupts", irqs, 12);
+		assert(topaz_keys_fdt_check(tree, &keys) && !keys.pon_error);
+		for (i = 0; i < 12; i++) {
+			irqs[i] ^= 1;
+			cells(path(targets[3]), "interrupts", irqs, 12);
+			assert(topaz_keys_fdt_check(tree, &keys) && keys.pon_error);
+			irqs[i] ^= 1;
+		}
+		cells(path(targets[3]), "interrupts", irqs, 11);
+		assert(topaz_keys_fdt_check(tree, &keys) && keys.pon_error);
+	}
 	for (i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
 		int pon_only = i >= 3 && i <= 5;
 
@@ -872,6 +887,66 @@ static void ufs_tests(void)
 	puts("Topaz UFS binding tests passed");
 }
 
+static void cpu_tests(void)
+{
+	const unsigned int reg[] = { 0xf521000, 0x1000, 0xf523000, 0x1000 };
+	const unsigned int clocks[] = { 50, 0, 2, 162 };
+	struct topaz_cpu_fdt cpu = {};
+	unsigned int i;
+	int n, cpus;
+	char name[32];
+
+	prepare();
+	provider("rpmcc", "qcom,rpmcc-khaje", 50);
+	n = provider("qcom,cpufreq-hw", "qcom,cpufreq-hw", 51);
+	cells(n, "reg", reg, 4);
+	cells(n, "clocks", clocks, 4);
+	assert(!fdt_setprop(tree, n, "clock-names", "xo\0alternate", sizeof("xo\0alternate")));
+	assert(!fdt_setprop_u32(tree, n, "#freq-domain-cells", 2));
+	cpus = fdt_add_subnode(tree, 0, "cpus");
+	assert(cpus >= 0);
+	for (i = 0; i < 8; i++) {
+		unsigned int mpidr[] = { 0, i < 4 ? i : 0x100 + i - 4 };
+		unsigned int domain[] = { 51, i / 4, 7 };
+
+		snprintf(name, sizeof(name), "cpu@%x", mpidr[1]);
+		n = fdt_add_subnode(tree, path("/cpus"), name);
+		assert(n >= 0);
+		assert(!fdt_setprop_string(tree, n, "device_type", "cpu"));
+		cells(n, "reg", mpidr, 2);
+		cells(n, "qcom,freq-domain", domain, 3);
+	}
+	assert(topaz_input_fdt_check(tree, &wiring));
+	assert(!topaz_cpu_check(tree, &wiring, &cpu));
+	{
+		const char *properties[] = { "reg", "clocks" };
+		unsigned int p, j;
+		int length;
+
+		for (p = 0; p < 2; p++) {
+			fdt32_t *value = fdt_getprop_w(tree, cpu.controller, properties[p], &length);
+
+			assert(value && length == 16);
+			for (j = 0; j < 4; j++) {
+				value[j] ^= cpu_to_fdt32(1);
+				assert(topaz_cpu_check(tree, &wiring, &cpu));
+				value[j] ^= cpu_to_fdt32(1);
+			}
+		}
+	}
+	for (i = 0; i < 8; i++) {
+		fdt32_t *domain = fdt_getprop_w(tree, cpu.cpu[i], "qcom,freq-domain", NULL);
+
+		assert(domain);
+		domain[1] ^= cpu_to_fdt32(1);
+		assert(topaz_cpu_check(tree, &wiring, &cpu));
+		domain[1] ^= cpu_to_fdt32(1);
+	}
+	assert(!fdt_setprop_u32(tree, cpu.controller, "#freq-domain-cells", 1));
+	assert(topaz_cpu_check(tree, &wiring, &cpu));
+	puts("Topaz CPUFreq firmware topology validation passed");
+}
+
 static void power_tests(void)
 {
 	const unsigned int reg[] = { 0x4a84000, 0x4000 }, irq[] = { 0, 328, 4 };
@@ -1000,6 +1075,7 @@ int main(void)
 	storage_log_tests();
 	storage_tests();
 	scanout_usb_tests();
+	cpu_tests();
 	power_tests();
 	usb_tests();
 	key_tests();

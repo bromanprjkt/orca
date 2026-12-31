@@ -8,7 +8,7 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
 | [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 63 objek ARM64 dan satu DTB uji. |
-| [topaz-userdebug](../build/kernel/topaz-userdebug.config) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Image ext4 konsol dan Qt tervalidasi secara lokal. [Boot dari UFS](INTEGRATION.md#konsol-aktif-saat-menunggu-ufs) tertahan saat mencari `userdata`. |
+| [topaz-userdebug](../build/kernel/topaz-userdebug.config) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | [Run 52947000860](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC. Laporan USB mengonfirmasi SMMU, host UFS, PHY serta root ext4 baca-tulis. |
 | [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 59 objek ARM64 dan satu DTB uji. |
 | Boot Topaz pada profil RAM terdahulu | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai melalui slot aktif `a`. Pemulihan, periferal dan pengelolaan daya masih memerlukan bukti. |
 
@@ -71,6 +71,8 @@ Driver Android memeriksa `qcom,handoff-smrs` sebelum memprogram ulang SMMU. [Pat
 Properti `qcom,num-smr-override` dan `qcom,num-context-banks-override` mengikuti semantik opsional driver Android. Jumlah efektif merupakan nilai terkecil dari register ID, batas port dan override yang tersedia. Properti hilang memakai jumlah perangkat keras dengan batas port yang sama. Properti bernilai nol, kosong atau berisi beberapa sel ditolak. Pengurangan jumlah bank harus tetap menyisakan bank tahap pertama dan menampung bank layar yang dipertahankan. Petunjuk `qcom,handoff-smrs` boleh hilang jika endpoint SDE tetap cocok. Petunjuk yang tersedia harus tepat `0x420 0x2`. [Diagnosis fisik](INTEGRATION.md#build-diagnosis-ufs) mencatat kedua properti jumlah sebagai `absent`.
 
 Node vendor `qcom,smmu_sde_unsec_cb` dinonaktifkan dalam overlay setelah resource aslinya divalidasi. Node tersebut tidak dipakai simpledrm dan tidak boleh meminta domain Linux baru untuk stream layar yang masih dimiliki ABL. Pengaman SMMU tetap menolak alokasi ulang entri tersebut. UFS memakai stream `0x100` dan USB `0x120` dengan domainnya sendiri. [Uji overlay](../tests/kernel/topaz_storage_overlay_test.c) memeriksa status node SDE serta keutuhan ketiga referensi DMA.
+
+[Uji fisik run 52947000860](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mengonfirmasi SMMU aplikasi terikat dengan 50 grup, 48 bank dan satu translasi layar dipertahankan. Host serta PHY UFS terikat, root ext4 tersedia dalam mode baca-tulis dan OpenRC mencapai runlevel `default`. Dua laporan USB berhasil dibaca. Pengujian persistensi dan stabilitas I/O lanjutan masih terbuka.
 
 ### Baterai dan periferal
 
@@ -200,7 +202,11 @@ DTB probe tetap terpisah dari DTB firmware. Pada `userdebug`, [adaptor GPU](../d
 
 Sesi memeriksa simpledrm, `qcom/a630_sqe.fw`, `qcom/xiaomi/topaz/a610_zap.mdt` serta node render Adreno pada `0x05900000`. [Presenter Qt](../ui/shell/TopazDisplay.h) memeriksa renderer dan ukuran EGL, mengirim frame melalui DMA-BUF lalu menunggu penyelesaian page flip. Kegagalan mengembalikan sesi ke linuxfb. Gunakan `./orca-debug frames` untuk memeriksa renderer dan penyelesaian frame pertama. Dukungan rail, interconnect, SMMU dan firmware bertanda tangan harus divalidasi di unit.
 
-SQE dan ZAP belum dibundel. Path firmware pada node ZAP merupakan kontrak masukan yang masih harus dipenuhi. Tidak ada penggantian dengan firmware perangkat OEM lain atau perubahan autentikasi SCM. Objek A6xx, RPM dan SMMU yang terkompilasi belum membuktikan akselerasi GPU atau 60 Hz.
+Profil grafis menyertakan SQE dari [manifes firmware](../build/firmware/topaz.json) dengan lisensi dan checksum. Shader ZAP dibaca dari partisi modem perangkat yang dipasang baca saja. Tidak ada penggantian dengan firmware perangkat OEM lain atau perubahan autentikasi SCM. Objek A6xx, RPM dan SMMU yang terkompilasi belum membuktikan akselerasi GPU atau 60 Hz.
+
+Adaptor menerima placeholder GPU maupun tata letak KGSL Khaje yang memiliki register, IRQ, chip ID dan clock sesuai referensi. Resolusi resource memakai path serta phandle yang diperiksa sehingga tidak bergantung pada `__symbols__` ABL. Referensi suplai tingkat vendor digantikan oleh domain CX/MX upstream. Konteks KGSL lama yang cocok dinonaktifkan sebelum DRM MSM meminta stream GPU. Pemetaan layar ABL dan stream UFS serta USB tetap dipertahankan. Uji negatif menolak perubahan resource dan konteks IOMMU.
+
+CPUFreq menggunakan driver Qualcomm upstream, tabel firmware dan dua klaster yang diperiksa melalui [validator topologi](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-cpu-fdt.h). Adaptor mengganti binding domain dua sel menjadi satu sel dan menyambungkan XO serta GPLL0 ke penyedia upstream. Kebijakan menggunakan `schedutil`. Frekuensi aktual dan dampak suhu masih harus diukur pada perangkat.
 
 ## Diagnosis USB dan tombol dari layar
 

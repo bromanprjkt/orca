@@ -1,6 +1,6 @@
 # Topaz userdebug
 
-Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. Image ext4 konsol dan Qt telah [diperiksa pada host](INTEGRATION.md#topaz-userdebug-pada-ufs). Pada [uji perangkat](INTEGRATION.md#konsol-aktif-saat-menunggu-ufs), kernel masih menunggu partisi `userdata`. Mount ext4 dan persistensi belum terkonfirmasi.
+Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 52947000860](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA berhasil membaca dua laporan lengkap. Persistensi setelah reboot, akselerasi GPU, tombol daya dan radio masih memerlukan pengujian.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
 
@@ -43,15 +43,20 @@ Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan berikutnya be
 
 | Fungsi | Jalur dan batas |
 |---|---|
-| Grafis | [DRM MSM dan Mesa](TOPAZ.md#port-adreno-610v2-dan-rpm) menyediakan jalur EGLFS untuk Adreno. Tanpa firmware dan node render yang sesuai, sesi memakai linuxfb melalui DRM atau fbdev. |
+| Grafis | [DRM MSM dan Mesa](TOPAZ.md#port-adreno-610v2-dan-rpm) menyediakan jalur EGLFS untuk Adreno. Profil menyertakan SQE terkunci beserta lisensinya. Shader ZAP memakai berkas perangkat melalui mount FAT baca saja. Tanpa firmware dan node render yang sesuai, sesi memakai linuxfb melalui DRM atau fbdev. |
+| CPU | CPUFreq Qualcomm memakai tabel frekuensi firmware untuk dua klaster dan governor `schedutil`. Adaptor memeriksa register, clock serta kedelapan referensi CPU sebelum mengganti binding vendor. Tidak ada tabel overclock atau pengaturan tegangan baru. |
 | Wi-Fi | NetworkManager mengelola antarmuka melalui `wpa_supplicant -u`. Profil terbuka, WPA2 Personal dan SAE bersifat sementara. Kredensial tidak ditulis dalam argumen proses. |
 | SIM dan data | ModemManager melaporkan status SIM dan kualitas sinyal. NetworkManager menerima APN otomatis atau manual untuk jaringan asal. Perintah ini tidak membuka SIM terkunci atau mengaktifkan roaming. |
 | Bluetooth | BlueZ menangani pencarian, pemasangan dengan konfirmasi, sambung dan putus. Tidak ada agen pairing global. Perangkat yang meminta PIN Bluetooth lama belum didukung. |
 | Daya | SM5602 dan BQ2589x memasok data melalui `power_supply`. Pemantauan ini tidak mengatur arus, tegangan atau suhu. |
 | Sidik jari | `fprintd` dan `libfprint` memerlukan sensor yang kompatibel. Identitas sensor dan dukungan pengandar untuk unit Topaz belum terverifikasi. |
-| Waktu | Qt membaca basis zona waktu `tzdata` dan menyimpan pilihan tampilan per profil. Zona sistem awal adalah UTC. Pemilihan zona tidak mengubah RTC. |
+| Waktu | Qt membaca `tzdata` dan menyimpan pilihan zona per profil. Zona awal UTC. OpenRC `swclock` memakai waktu shutdown tersimpan. Image baru memiliki batas awal 31 Desember 2026 UTC yang hanya perkiraan. Klien BusyBox NTP mencoba menyelaraskan waktu ketika jaringan tersedia. Pemilihan zona dan layanan waktu tidak menulis ulang counter RTC Android. |
 
 OpenRC menjalankan eudev, D-Bus, polkit dan layanan perangkat. [Aturan polkit](../system/userdebug/10-orca.rules) memberi akun grafis izin terbatas untuk radio, profil jaringan sendiri dan sidik jari. Identitas mesin dibuat saat boot. Ketersediaan kontrol bergantung pada perangkat dan jawaban layanan.
+
+Klien NTP menggunakan akun `ntp` tanpa login dengan kapabilitas pengaturan jam dan port istimewa. NTP standar ini belum menyediakan autentikasi waktu. Tanpa jaringan pada boot pertama, jam dapat meleset. Waktu PMIC yang tercetak pada log awal kernel tetap dapat menunjukkan tahun 1970 sebelum `swclock` berjalan.
+
+SQE dan lisensinya mengikuti [ketentuan firmware](NOTICE.md#port-gpu-dan-phy-khaje). `ORCA_FIRMWARE_INPUTS` dapat menunjuk direktori cache berisi `a630_sqe.fw` dengan hash yang sama. Build tidak mengambil shader ZAP dari server. Mount firmware perangkat tidak mengubah `userdata`, tabel partisi atau isi slot lain.
 
 ## Perakitan rootfs
 

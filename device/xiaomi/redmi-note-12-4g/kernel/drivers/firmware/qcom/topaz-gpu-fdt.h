@@ -4,18 +4,46 @@
 
 #include "topaz-ufs-fdt.h"
 
-/* Only accept a symbol that still names the inspected, live resource. */
+/* ABL may remove __symbols__. A surviving symbol must still name its resource. */
 static inline int topaz_gpu_symbol(const void *fdt, const char *name, const char *path)
 {
 	int symbols = fdt_path_offset(fdt, "/__symbols__");
 	int node = fdt_path_offset(fdt, path);
 	unsigned int id;
 
-	if (symbols < 0 || node < 0 || !topaz_input_available(fdt, node) ||
-	    !topaz_ufs_names(fdt, symbols, name, path, strlen(path) + 1))
+	if (node < 0 || !topaz_input_available(fdt, node) ||
+	    (symbols >= 0 && fdt_getprop(fdt, symbols, name, NULL) &&
+	     !topaz_ufs_names(fdt, symbols, name, path, strlen(path) + 1)))
 		return -1;
 	id = fdt_get_phandle(fdt, node);
 	return id && fdt_node_offset_by_phandle(fdt, id) == node ? node : -1;
+}
+
+static inline int topaz_gpu_legacy(const void *fdt, int gpu, unsigned int cc,
+				   unsigned int gcc, unsigned int gic)
+{
+	const unsigned int reg[] = { 0x5900000, 0x90000, 0x5961000, 0x800 };
+	const unsigned int irq[] = { 0, 177, 4 };
+	const char types[] = "qcom,kgsl-3d0\0qcom,kgsl-3d";
+	const unsigned int clocks[] = { cc, 10, cc, 7, gcc, 75, cc, 0, gcc, 76, cc, 4,
+		cc, 12, topaz_ufs_provider(fdt, "qcom,rpmcc-khaje"), 24,
+		cc, 0, gcc, 76, cc, 12, gcc, 77 };
+	int len;
+	const fdt32_t *actual = fdt_getprop(fdt, gpu, "clocks", &len);
+
+	/* The QDSS clock index varies with the vendor clock table. It is removed. */
+	if (!actual || len != sizeof(clocks) || !fdt32_to_cpu(actual[14]))
+		return 0;
+	for (unsigned int i = 0; i < sizeof(clocks) / sizeof(clocks[0]); i++)
+		if (i != 15 && fdt32_to_cpu(actual[i]) != clocks[i])
+			return 0;
+	return topaz_ufs_names(fdt, gpu, "compatible", types, sizeof(types)) &&
+	       topaz_input_cells(fdt, gpu, "reg", reg, 4) &&
+	       topaz_input_cells(fdt, gpu, "interrupts", irq, 3) &&
+	       topaz_input_irq_parent(fdt, gpu) == gic &&
+	       topaz_fdt_u32(fdt, gpu, "qcom,chipid", 0x06010001) &&
+	       !fdt_getprop(fdt, gpu, "power-domains", NULL) &&
+	       !fdt_getprop(fdt, gpu, "qcom,gmu", NULL);
 }
 
 static inline int topaz_gpu_rail(const void *fdt, int cc, const char *property,
@@ -30,6 +58,33 @@ static inline int topaz_gpu_rail(const void *fdt, int cc, const char *property,
 	parent = fdt_parent_offset(fdt, fdt_node_offset_by_phandle(fdt, fdt32_to_cpu(*supply)));
 	return parent >= 0 && topaz_fdt_u32(fdt, parent, "qcom,resource-id", 0) &&
 	       topaz_ufs_names(fdt, parent, "qcom,resource-name", resource, strlen(resource) + 1);
+}
+
+static inline int topaz_gpu_legacy_iommu(const void *fdt, unsigned int mmu)
+{
+	const unsigned int reg[] = { 0x59a0000, 0x10000 };
+	const unsigned int protect[] = { 0xa0000, 0x10000 };
+	const char * const names[] = { "gfx3d_user", "gfx3d_secure" };
+	int parent = fdt_path_offset(fdt, "/soc/qcom,kgsl-iommu@59a0000"), n;
+	unsigned int i, count = 0;
+
+	if (parent == -FDT_ERR_NOTFOUND)
+		return 1;
+	if (parent < 0 || fdt_node_check_compatible(fdt, parent, "qcom,kgsl-smmu-v2") ||
+	    !topaz_input_cells(fdt, parent, "reg", reg, 2) ||
+	    !topaz_input_cells(fdt, parent, "qcom,protect", protect, 2))
+		return 0;
+	for (i = 0; i < 2; i++) {
+		unsigned int stream[] = { mmu, i ? 2 : 0, i ? 0 : 1 };
+
+		n = fdt_subnode_offset(fdt, parent, names[i]);
+		if (n < 0 || fdt_node_check_compatible(fdt, n, "qcom,smmu-kgsl-cb") ||
+		    !topaz_input_cells(fdt, n, "iommus", stream, 3))
+			return 0;
+	}
+	fdt_for_each_subnode(n, fdt, parent)
+		count++;
+	return count == 2;
 }
 
 static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_input_fdt *board)
@@ -47,8 +102,7 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	int gpu, cc, mmu, bin, zap, gic, len;
 
 	gpu = topaz_gpu_symbol(fdt, "msm_gpu", "/soc/qcom,kgsl-3d0@5900000");
-	if (gpu < 0 || fdt_getprop(fdt, gpu, "compatible", NULL) ||
-	    fdt_getprop(fdt, gpu, "reg", NULL) || fdt_first_subnode(fdt, gpu) != -FDT_ERR_NOTFOUND ||
+	if (gpu < 0 ||
 	    fdt_path_offset(fdt, "/soc/gmu@596a000") != -FDT_ERR_NOTFOUND ||
 	    fdt_path_offset(fdt, "/soc/gpu@5900000") != -FDT_ERR_NOTFOUND)
 		return "GPU node already owned or missing";
@@ -77,6 +131,14 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	if (gic < 0 || fdt_node_check_compatible(fdt, gic, "arm,gic-v3") ||
 	    !topaz_fdt_u32(fdt, gic, "#interrupt-cells", 3))
 		return "GIC";
+	if (fdt_getprop(fdt, gpu, "compatible", NULL)) {
+		if (!topaz_gpu_legacy(fdt, gpu, fdt_get_phandle(fdt, cc), gcc,
+				      fdt_get_phandle(fdt, gic)))
+			return "KGSL resource layout";
+	} else if (fdt_getprop(fdt, gpu, "reg", NULL) ||
+		   fdt_first_subnode(fdt, gpu) != -FDT_ERR_NOTFOUND) {
+		return "unidentified GPU resource layout";
+	}
 	mmu = topaz_gpu_symbol(fdt, "kgsl_smmu", "/soc/kgsl-smmu@0x59a0000");
 	mmu_clks[4] = mmu_clks[6] = fdt_get_phandle(fdt, cc);
 	if (mmu < 0 || fdt_node_check_compatible(fdt, mmu, "qcom,qsmmu-v500") ||
@@ -89,7 +151,70 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	    !topaz_input_cells(fdt, mmu, "interrupts", mmu_irq, 27) ||
 	    !topaz_input_cells(fdt, mmu, "clocks", mmu_clks, 8))
 		return "GPU SMMU";
+	if (!topaz_gpu_legacy_iommu(fdt, fdt_get_phandle(fdt, mmu)))
+		return "legacy KGSL contexts";
 	return NULL;
+}
+
+static inline int topaz_gpu_link(void *dtbo, int node, const char *name,
+				 unsigned int index, unsigned int phandle)
+{
+	int len;
+	fdt32_t *value = fdt_getprop_w(dtbo, node, name, &len);
+
+	if (!phandle || !value || len <= 0 || len % 4 || index >= (unsigned int)len / 4 ||
+	    fdt32_to_cpu(value[index]))
+		return 0;
+	value[index] = cpu_to_fdt32(phandle);
+	return 1;
+}
+
+static inline int topaz_gpu_overlay(void *dtbo, const void *fdt)
+{
+	unsigned int gcc = fdt_get_phandle(fdt, fdt_path_offset(fdt, "/soc/clock-controller@1400000"));
+	unsigned int cc = fdt_get_phandle(fdt, fdt_path_offset(fdt, "/soc/clock-controller@5990000"));
+	unsigned int mmu = fdt_get_phandle(fdt, fdt_path_offset(fdt, "/soc/kgsl-smmu@0x59a0000"));
+	unsigned int bimc = topaz_ufs_provider(fdt, "qcom,bengal-bimc");
+	int gpu = fdt_node_offset_by_compatible(dtbo, -1, "qcom,adreno-610.1");
+	int clock = fdt_node_offset_by_compatible(dtbo, -1, "qcom,khaje-gpucc");
+	int iommu = fdt_node_offset_by_compatible(dtbo, -1, "qcom,sm6225-smmu-500");
+	int gmu = fdt_node_offset_by_compatible(dtbo, -1, "qcom,adreno-gmu-wrapper");
+	int zap = fdt_subnode_offset(dtbo, gpu, "zap-shader");
+	unsigned int i;
+
+	if (gpu < 0 || clock < 0 || iommu < 0 || gmu < 0 || zap < 0 || !bimc ||
+	    !topaz_gpu_link(dtbo, clock, "clocks", 0, fdt_get_phandle(fdt,
+			fdt_path_offset(fdt, "/soc/clocks/xo_board"))) ||
+	    !topaz_gpu_link(dtbo, clock, "clocks", 1, gcc) ||
+	    !topaz_gpu_link(dtbo, clock, "clocks", 3, gcc) ||
+	    !topaz_gpu_link(dtbo, iommu, "power-domains", 0, cc) ||
+	    !topaz_gpu_link(dtbo, gmu, "power-domains", 0, cc) ||
+	    !topaz_gpu_link(dtbo, gmu, "power-domains", 2, cc) ||
+	    !topaz_gpu_link(dtbo, gpu, "iommus", 0, mmu) ||
+	    !topaz_gpu_link(dtbo, gpu, "interconnects", 0, bimc) ||
+	    !topaz_gpu_link(dtbo, gpu, "interconnects", 2, bimc) ||
+	    !topaz_gpu_link(dtbo, gpu, "interrupt-parent", 0, fdt_get_phandle(fdt,
+			fdt_path_offset(fdt, "/soc/interrupt-controller@f200000"))) ||
+	    !topaz_gpu_link(dtbo, gpu, "nvmem-cells", 0, fdt_get_phandle(fdt,
+			fdt_path_offset(fdt, "/soc/qfprom@1b40000/gpu_speed_bin@6006"))) ||
+	    !topaz_gpu_link(dtbo, zap, "memory-region", 0, fdt_get_phandle(fdt,
+			fdt_path_offset(fdt, "/reserved-memory/gpu_region@55615000"))))
+		return 0;
+	for (i = 0; i < 8; i += 2)
+		if (!topaz_gpu_link(dtbo, iommu, "clocks", i, i < 4 ? gcc : cc))
+			return 0;
+	for (i = 0; i < 12; i += 2)
+		if (!topaz_gpu_link(dtbo, gpu, "clocks", i, i == 4 || i == 6 ? gcc : cc))
+			return 0;
+	/* Retire the old context consumers before the new GPU claims stream 0/1. */
+	if (fdt_path_offset(fdt, "/soc/qcom,kgsl-iommu@59a0000") == -FDT_ERR_NOTFOUND) {
+		const char path[] = "/soc/qcom,kgsl-iommu@59a0000";
+		int fragment = fdt_node_offset_by_prop_value(dtbo, -1, "target-path", path, sizeof(path));
+
+		if (fragment < 0 || fdt_nop_node(dtbo, fragment))
+			return 0;
+	}
+	return 1;
 }
 
 #endif

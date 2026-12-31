@@ -39,7 +39,8 @@ FINGERPRINT_IRQ = [DEVICE / "drivers/misc/topaz-fingerprint-irq.c"]
 TOUCH = [DEVICE / "drivers/input/touchscreen" / name for name in ("topaz-fts.c", "topaz-fts-report.h")]
 BOOTFB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-bootfb.c", "topaz-bootfb-fdt.h")]
 TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name
-               for name in ("topaz-input.c", "topaz-input-fdt.h", "topaz-keys-fdt.h", "topaz-ufs-fdt.h", "topaz-fdt-log.h")]
+               for name in ("topaz-input.c", "topaz-input-fdt.h", "topaz-keys-fdt.h", "topaz-ufs-fdt.h",
+                            "topaz-cpu-fdt.h", "topaz-fdt-log.h")]
 TOPAZ_USB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-usb.c", "topaz-usb-fdt.h")]
 TOPAZ_GPU = [DEVICE / "drivers/firmware/qcom" / name
              for name in ("topaz-gpu.c", "topaz-gpu-fdt.h", "topaz-adreno.dtso")]

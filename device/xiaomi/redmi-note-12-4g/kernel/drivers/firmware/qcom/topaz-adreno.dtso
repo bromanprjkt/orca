@@ -9,7 +9,7 @@
 #include <dt-bindings/power/qcom,sm6225-rpmpd.h>
 
 /* The ABL tree uses one address and one size cell below /soc. The adapter
- * validates external symbols and the existing no-map reservation first.
+ * validates resource paths and the existing no-map reservation first.
  */
 &{/soc/rpm-glink/rpm-requests} {
 	topaz_rpmpd: power-controller {
@@ -27,18 +27,28 @@
 	};
 };
 
-&gpucc {
-	clocks = <&xo_board>, <&gcc GCC_GPU_GPLL0_CLK_SRC>,
-		 <&gcc GCC_GPU_GPLL0_DIV_CLK_SRC>;
+&{/soc/clock-controller@5990000} {
+	compatible = "qcom,khaje-gpucc";
+	clocks = <0>, <0 GCC_GPU_GPLL0_CLK_SRC>,
+		 <0 GCC_GPU_GPLL0_DIV_CLK_SRC>;
 	#power-domain-cells = <1>;
 	power-domains = <&topaz_rpmpd SM6225_VDDMX>;
 	required-opps = <&topaz_low_svs>;
 };
 
-&kgsl_smmu {
+&{/soc/kgsl-smmu@0x59a0000} {
 	compatible = "qcom,sm6225-smmu-500", "qcom,adreno-smmu", "qcom,smmu-500", "arm,mmu-500";
 	clock-names = "mem", "iface", "ahb", "hlos";
-	power-domains = <&gpucc GPU_CX_GDSC>;
+	clocks = <0 GCC_GPU_MEMNOC_GFX_CLK>, <0 GCC_GPU_SNOC_DVM_GFX_CLK>,
+		 <0 GPU_CC_AHB_CLK>, <0 GPU_CC_HLOS1_VOTE_GPU_SMMU_CLK>;
+	power-domains = <0 GPU_CX_GDSC>;
+};
+
+/* The adapter removes this fragment when the vendor contexts are absent. */
+&{/soc/qcom,kgsl-iommu@59a0000} {
+	status = "disabled";
+	gfx3d_user { status = "disabled"; };
+	gfx3d_secure { status = "disabled"; };
 };
 
 &{/soc} {
@@ -49,7 +59,7 @@
 		compatible = "qcom,adreno-gmu-wrapper";
 		reg = <0x596a000 0x30000>;
 		reg-names = "gmu";
-		power-domains = <&gpucc GPU_CX_GDSC>, <&gpucc GPU_GX_GDSC>;
+		power-domains = <0 GPU_CX_GDSC>, <0 GPU_GX_GDSC>;
 		power-domain-names = "cx", "gx";
 	};
 
@@ -60,24 +70,26 @@
 		      <0x599e000 0x1000>,
 		      <0x5961000 0x800>;
 		reg-names = "kgsl_3d0_reg_memory", "cx_mem", "cx_dbgc";
-		interrupt-parent = <&intc>;
+		interrupt-parent = <0>;
 		interrupts = <GIC_SPI 177 IRQ_TYPE_LEVEL_HIGH>;
-		clocks = <&gpucc GPU_CC_GX_GFX3D_CLK>,
-			 <&gpucc GPU_CC_AHB_CLK>,
-			 <&gcc GCC_BIMC_GPU_AXI_CLK>,
-			 <&gcc GCC_GPU_MEMNOC_GFX_CLK>,
-			 <&gpucc GPU_CC_CX_GMU_CLK>,
-			 <&gpucc GPU_CC_CXO_CLK>;
+		clocks = <0 GPU_CC_GX_GFX3D_CLK>,
+			 <0 GPU_CC_AHB_CLK>,
+			 <0 GCC_BIMC_GPU_AXI_CLK>,
+			 <0 GCC_GPU_MEMNOC_GFX_CLK>,
+			 <0 GPU_CC_CX_GMU_CLK>,
+			 <0 GPU_CC_CXO_CLK>;
 		clock-names = "core", "iface", "mem_iface", "alt_mem_iface", "gmu", "xo";
-		iommus = <&kgsl_smmu 0 1>;
+		iommus = <0 0 1>;
+		interconnects = <0 4 0 512>;
+		interconnect-names = "gfx-mem";
 		power-domains = <&topaz_rpmpd SM6225_VDDCX>;
 		qcom,gmu = <&topaz_gmu>;
-		nvmem-cells = <&gpu_speed_bin>;
+		nvmem-cells = <0>;
 		nvmem-cell-names = "speed_bin";
 		operating-points-v2 = <&topaz_gpu_opps>;
 
 		zap-shader {
-			memory-region = <&pil_gpu_mem>;
+			memory-region = <0>;
 			/* Device-signed firmware is required, never replace with another OEM. */
 			firmware-name = "qcom/xiaomi/topaz/a610_zap.mdt";
 		};

@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/build-kernel.yml
       - build/kernel/**
+      - build/firmware/**
+      - LICENSES/qcom-firmware-*.txt
       - system/debug/**
       - ui/shell/**
       - device/xiaomi/redmi-note-12-4g/**

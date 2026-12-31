@@ -70,9 +70,30 @@ class TopazUserdebugTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), service.read_bytes())
                 self.assertEqual(path.stat().st_mode & 0o777, 0o755)
             self.assertFalse((etc / "machine-id").exists())
+            self.assertEqual((root / "var/lib/misc/openrc-shutdowntime").stat().st_mtime, 1798675200)
+            self.assertEqual((root / "var/lib/misc/openrc-shutdowntime").stat().st_mode & 0o777, 0o600)
             self.assertNotIn('"org.freedesktop.NetworkManager.settings.modify.system"', mobile.RULE.read_text())
             with self.assertRaisesRegex(ValueError, "conflicting passwd"):
                 mobile.configure(root)
+
+    def test_mobile_configuration_reuses_the_locked_alpine_ntp_account(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            etc = root / "etc"
+            for name in ("polkit-1/rules.d", "NetworkManager/conf.d", "init.d"):
+                (etc / name).mkdir(parents=True)
+            values = {"passwd": "ntp:x:123:123:NTP:/var/empty:/sbin/nologin\n",
+                      "group": "ntp:x:123:\n", "shadow": "ntp:!::0:::::\n"}
+            for name, text in values.items():
+                (etc / name).write_text(text)
+            for level, names in session.mobile.SERVICES.items():
+                (etc / "runlevels" / level).mkdir(parents=True)
+                for name in names:
+                    (etc / "init.d" / name).touch()
+            session.mobile.configure(root)
+            for name, text in values.items():
+                entries = [entry for entry in (etc / name).read_text().splitlines() if entry.startswith("ntp:")]
+                self.assertEqual(entries, [text.strip()])
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -305,7 +326,7 @@ class TopazUserdebugTests(unittest.TestCase):
                 session.make_ext4(tree, path)
             with self.assertRaisesRegex(ValueError, "orca-release"):
                 session.check_ext4(path, dict(info, build_id="different"))
-            with self.assertRaisesRegex(ValueError, "debugfs|missing files"):
+            with self.assertRaisesRegex(ValueError, "debugfs|missing files|firmware"):
                 session.check_ext4(path, dict(info, shell=True))
             session.tool("debugfs", "-w", "-R", "sif /home/orca uid 0", path)
             with self.assertRaisesRegex(ValueError, "metadata"):
