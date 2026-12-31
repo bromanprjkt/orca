@@ -60,6 +60,22 @@ Perbaikan menerima properti yang hilang atau satu sel positif. Nilai nol, proper
 
 Perubahan diagnosis berikutnya mempertahankan enam kesalahan awal dari driver UFS, SMMU, RPM, APCS dan interconnect. Salinan dibatasi 160 byte per pesan dan dipecah menjadi baris pendek pada konsol. Log lain dan salinan diagnosis sendiri dikecualikan. Worker mengulang status setiap enam detik selama kernel masih menyiapkan root, lalu berhenti setelah userspace dimulai. Pelaporan kejadian endpoint DWC3 yang tidak dikenal memakai pembatas laju standar kernel. Penanganan kejadian USB dan konfigurasi DMA tidak berubah. Perubahan ini membantu mengidentifikasi kegagalan penyimpanan dan belum membuktikan perbaikan boot.
 
+### Build diagnosis UFS
+
+Pada 31 Desember 2026, run `52942536991` untuk revisi `4905dedf871f` meluluskan keempat job Topaz. Validasi terpisah pada run `52942536912` juga lulus. Pemeriksaan lokal mencakup 155 uji unit Python, validator libfdt dengan ASan dan UBSan serta dua objek AArch64 untuk pencatat penyimpanan dan DWC3. Log build Image tidak memuat diagnostik peringatan, kesalahan atau simbol yang belum terselesaikan.
+
+Ketiga digest arsip Actions, seluruh `SHA256SUMS`, konfigurasi tertanam, manifes dan kontainer boot v4 lulus verifikasi lokal. Image ARM64 berukuran 21.540.872 byte. Kontainer `boot.img` berukuran 21.553.152 byte dengan SHA-256 `c4eba6aaea2f3e0caa1113d9e5a54de952d54f7f484a8fd570bdc8d9dd387517`. Isi init, shell dan kontrak rootfs cocok dengan ext4 dari run `52903478235` yang terpasang. Pembaruan ini dapat diuji dengan mengganti `boot_a` saja.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Percobaan pertama terhenti saat pemeriksaan variabel Fastboot sebelum perintah flash. Setelah koneksi dipulihkan, Fastboot mengonfirmasi penulisan `boot_a` pada 31 Desember 2026 pukul 17.08.17 WIB dan reboot pada 17.08.18 WIB. Userdata dan slot `b` dipertahankan. Foto berikutnya memperlihatkan RPM, APCS, BIMC, bandwidth layar dan PHY terikat. SMMU tetap `unbound`, dengan `Failed to register iommu`, `-EBUSY` dan kode probe `-16`. Host UFS menunggu SMMU. Kedua properti jumlah SMMU tercatat `absent`. Sekitar detik ke-41 kernel kembali panic karena perangkat root tidak ditemukan. USB gagal enumerasi dengan `-71` sehingga protokol ORCA belum dapat digunakan.
+
+### Benturan konsumen SDE saat registrasi SMMU
+
+Pada sumber Linux yang dikunci, `iommu_device_register()` memprobe konsumen pada bus platform. Node vendor `/soc/qcom,smmu_sde_unsec_cb` masih aktif dan meminta stream `0x420` dengan mask `0x2`. Pengaman handoff ORCA mengembalikan `-EBUSY` untuk permintaan terhadap entri layar yang dipertahankan. Error tersebut dapat membatalkan registrasi seluruh SMMU dan menahan UFS. Jalur ini menjelaskan kode error pada foto, tetapi foto belum menyebut nama konsumen yang memicunya.
+
+Overlay kini menonaktifkan node konteks SDE vendor sebelum enumerasi platform. Register stream dan bank layar tetap dipertahankan, sedangkan referensi IOMMU UFS serta USB tidak berubah. Pengaman entri yang sudah dipakai layar tetap aktif. Kesalahan alokasi stream berikutnya mencatat ID, mask dan nama konsumen pada perangkat SMMU agar kegagalan registrasi dapat ditelusuri. Uji baru menerapkan overlay asli pada fixture dan memeriksa pemisahan kepemilikan layar serta pemeliharaan jalur DMA UFS dan USB. Perbaikan ini masih memerlukan build dan uji ulang fisik.
+
+**`COMPILED` dan `UNIT_TESTED`.** Dua objek AArch64 untuk SMMU dan DTBO lulus kompilasi. Uji overlay dengan ASan dan UBSan lulus serta menolak DTBO sebelumnya yang masih mengaktifkan konteks SDE. Penggabungan overlay UFS dan GPU pada DTB referensi lulus dengan node SDE nonaktif. Seluruh 155 uji unit Python, actionlint dan pemeriksaan diff lulus. Pengujian lokal belum membuktikan penyelesaian registrasi SMMU pada ponsel.
+
 ## Profil grafis dan layanan Topaz
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.

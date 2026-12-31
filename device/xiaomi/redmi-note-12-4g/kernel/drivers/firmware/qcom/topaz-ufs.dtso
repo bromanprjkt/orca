@@ -108,6 +108,14 @@
 	compatible = "qcom,sm6225-smmu-500", "qcom,smmu-500", "arm,mmu-500";
 };
 
+/* This downstream context-bank device must not request a new Linux
+ * domain for the display stream still owned by ABL. Its live SMR and
+ * context bank stay pinned by the SMMU driver throughout scanout.
+ */
+&{/soc/qcom,smmu_sde_unsec_cb} {
+	status = "disabled";
+};
+
 &{/soc/interconnect@1880000} {
 	compatible = "qcom,sm6225-snoc";
 };

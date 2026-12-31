@@ -40,6 +40,8 @@ Pada penolakan jumlah SMMU, cocokkan `ORCA SMMU DT` dengan jumlah efektif pada l
 
 Uji pemilihan log memeriksa pesan gagal, probe tertunda, pesan normal, endpoint USB dan salinan diagnosis sendiri. Setelah boot gagal, ringkasan probe serta kesalahan penyedia harus tetap terbaca menjelang panic. Pembatas laju DWC3 hanya mengurangi pengulangan pesan. Ia tidak menjadi bukti perbaikan enumerasi USB atau DMA.
 
+Uji overlay penyimpanan menjalankan DTBO yang dibuat dari sumber produksi pada fixture libfdt. Node konteks SDE vendor harus nonaktif setelah penerapan, sementara deskripsi stream layar tetap utuh. Host UFS, USB dan SMMU harus tetap aktif dengan referensi IOMMU semula. Jalankan juga validator handoff untuk memastikan entri layar yang dipertahankan tetap tidak dapat dialokasikan ulang. Kelulusan fixture belum membuktikan registrasi SMMU atau transfer UFS pada perangkat.
+
 Bukti boot fisik harus mencakup penemuan host UFS, tabel GPT, pemasangan ext4 pada `/`, penanda `ORCA userdebug | root=PARTLABEL=userdata | ext4 rw` dan OpenRC `default`. Untuk menerima persistensi, periksa kembali berkas uji setelah reboot pada sistem yang sama. Pengujian ini memerlukan persiapan pemulihan dan persetujuan perangkat tersendiri.
 
 ## Antarmuka dan kegagalan boot

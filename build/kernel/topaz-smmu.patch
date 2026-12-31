@@ -225,3 +225,20 @@
  	.init_context = qcom_adreno_smmu_init_context,
  	.def_domain_type = qcom_smmu_def_domain_type,
  	.reset = arm_mmu500_reset,
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu.c
+@@ -1099,8 +1099,13 @@
+ 		}
+ 
+ 		ret = arm_smmu_find_sme(smmu, sid, mask);
+-		if (ret < 0)
++		if (ret < 0) {
++			if (IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE) &&
++			    of_device_is_compatible(smmu->dev->of_node, "qcom,sm6225-smmu-500"))
++				dev_err(smmu->dev, "stream %04x/%04x for %s failed: %d\n",
++					sid, mask, dev_name(dev), ret);
+ 			goto out_err;
++		}
+ 
+ 		idx = ret;
+ 		if (smrs && smmu->s2crs[idx].count == 0) {
