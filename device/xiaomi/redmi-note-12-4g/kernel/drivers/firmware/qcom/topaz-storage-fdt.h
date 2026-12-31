@@ -140,15 +140,24 @@ static inline int topaz_storage_smmu(const void *fdt, unsigned int gic)
 	const unsigned int path[] = { topaz_ufs_provider(fdt, "qcom,bengal-bimc"), 0,
 				      topaz_ufs_provider(fdt, "qcom,bengal-system_noc"), 572 };
 	int mmu = fdt_path_offset(fdt, "/soc/apps-smmu@0xc600000"), len;
+	int sde = fdt_path_offset(fdt, "/soc/qcom,smmu_sde_unsec_cb");
+	unsigned int display[] = { 0, 0x420, 2 };
 	const fdt32_t *irq;
 	unsigned int i;
 
 	if (mmu < 0 || !gic || topaz_input_irq_parent(fdt, mmu) != gic ||
+	    !topaz_fdt_u32(fdt, mmu, "qcom,num-smr-override", 50) ||
+	    !topaz_fdt_u32(fdt, mmu, "qcom,num-context-banks-override", 48) ||
 	    !topaz_input_cells(fdt, mmu, "reg", reg, 4) ||
 	    !topaz_input_cells(fdt, mmu, "interconnects", path, 4) ||
 	    !topaz_input_cells(fdt, mmu, "qcom,handoff-smrs", handoff, 2) ||
 	    !topaz_fdt_u32(fdt, mmu, "#global-interrupts", 1) ||
 	    fdt_getprop(fdt, mmu, "interrupts-extended", NULL))
+		return 0;
+	display[0] = fdt_get_phandle(fdt, mmu);
+	if (!display[0] || sde < 0 || !topaz_input_available(fdt, sde) ||
+	    fdt_node_check_compatible(fdt, sde, "qcom,smmu_sde_unsec") ||
+	    !topaz_input_cells(fdt, sde, "iommus", display, 3))
 		return 0;
 	irq = fdt_getprop(fdt, mmu, "interrupts", &len);
 	if (!irq || len != 65 * 3 * 4)

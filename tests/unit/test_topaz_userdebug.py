@@ -176,7 +176,8 @@ class TopazUserdebugTests(unittest.TestCase):
         values = kernel.parse_config(self.options)
         for key in ("QCOM_TOPAZ_STORAGE", "INTERCONNECT_QCOM_KHAJE", "INTERCONNECT_QCOM_SMD_RPM",
                     "RPMSG_QCOM_GLINK_RPM", "QCOM_SMD_RPM", "QCOM_CLK_SMD_RPM", "QCOM_APCS_IPC",
-                    "REGULATOR_QCOM_SMD_RPM", "ARM_SMMU_QCOM", "OF_OVERLAY"):
+                    "REGULATOR_QCOM_SMD_RPM", "ARM_SMMU_QCOM", "OF_OVERLAY",
+                    "ARM_SMMU_DISABLE_BYPASS_BY_DEFAULT", "IOMMU_DEFAULT_DMA_STRICT"):
             self.assertEqual(values[key], "y")
             self.config.write_text(self.options.replace(f"CONFIG_{key}=y", f"CONFIG_{key}=m"))
             with self.assertRaisesRegex(ValueError, key):

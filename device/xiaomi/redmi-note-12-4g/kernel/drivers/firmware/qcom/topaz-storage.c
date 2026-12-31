@@ -63,13 +63,22 @@ static int __init topaz_storage_init(void)
 	int id = 0, ret = -EINVAL;
 	bool ready;
 
-	if (!topaz_input_fdt_check(initial_boot_params, &board))
+	if (!topaz_bootfb_fdt(initial_boot_params))
 		return 0;
+	/* One visible checkpoint before the first MMU-500 or UFS probe. */
+	pr_notice("ORCA Topaz | before SMMU and UFS | root on userdata\n");
+	msleep(1500);
+	if (!topaz_input_fdt_check(initial_boot_params, &board)) {
+		pr_err("ORCA Topaz UFS | input and clock tree rejected\n");
+		return -ENODEV;
+	}
 	gcc = of_find_node_by_phandle(board.gcc);
 	ready = of_property_read_bool(gcc, "xiaomi,topaz-ufs-clocks");
 	of_node_put(gcc);
-	if (!ready)
-		return 0;
+	if (!ready) {
+		pr_err("ORCA Topaz UFS | GCC storage clocks unavailable\n");
+		return -ENODEV;
+	}
 	overlay = kmemdup(__dtbo_topaz_ufs_begin, size, GFP_KERNEL);
 	if (!overlay)
 		return -ENOMEM;
@@ -127,11 +136,24 @@ static void topaz_log_probes(void)
 
 static void topaz_root_status(struct work_struct *work)
 {
-	if (READ_ONCE(system_state) == SYSTEM_SCHEDULING)
+	if (READ_ONCE(system_state) == SYSTEM_SCHEDULING) {
+		pr_notice("ORCA Topaz | still waiting for kernel init or root\n");
 		topaz_log_probes();
+	}
 }
 
 static DECLARE_DELAYED_WORK(topaz_root_diagnostic, topaz_root_status);
+
+/* Arm this before device_initcall. A probe may block the init thread long
+ * before the kernel reaches late_initcall or starts its rootwait timer.
+ */
+static int __init topaz_watch_probes(void)
+{
+	if (topaz_bootfb_fdt(initial_boot_params))
+		schedule_delayed_work(&topaz_root_diagnostic, 12 * HZ);
+	return 0;
+}
+subsys_initcall_sync(topaz_watch_probes);
 
 static int __init topaz_root_check(void)
 {
@@ -143,13 +165,8 @@ static int __init topaz_root_check(void)
 	pending = early_lookup_bdev("PARTLABEL=userdata", &root);
 	pr_notice("ORCA Topaz GPT | userdata %s | root ext4 ro requested\n",
 		  pending ? "pending" : "found");
-	/* After the deferred-probe deadline, before the 30 s rootwait. */
-	schedule_delayed_work(&topaz_root_diagnostic, 12 * HZ);
-	if (pending) {
+	if (pending)
 		topaz_log_probes();
-		/* Keep this first report visible before simpledrm takes over. */
-		msleep(1500);
-	}
 	return 0;
 }
 late_initcall_sync(topaz_root_check);

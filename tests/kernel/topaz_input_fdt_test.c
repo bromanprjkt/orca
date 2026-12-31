@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Synthetic positive/negative fixtures for the exact kernel binding validator. */
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <libfdt.h>
@@ -8,6 +9,7 @@
 #include "topaz-input-fdt.h"
 #include "topaz-ufs-fdt.h"
 #include "topaz-storage-fdt.h"
+#include "topaz-smmu.h"
 #include "topaz-usb-fdt.h"
 #include "topaz-keys-fdt.h"
 
@@ -580,6 +582,35 @@ static void scanout_usb_tests(void)
 	puts("Topaz display and USB supplier binding tests passed");
 }
 
+static void smmu_handoff_tests(void)
+{
+	struct topaz_smmu_plan plan = { .scratch = -1 };
+	unsigned int banks = TOPAZ_APPS_BANKS;
+
+	/* UFS, USB, secure SDE and an untranslated display stay with Linux. */
+	assert(!topaz_smmu_record(&plan, 0, 1, 1, 0x100, 0, 0, banks));
+	assert(!topaz_smmu_record(&plan, 1, 1, 1, 0x120, 0, 1, banks));
+	assert(!topaz_smmu_record(&plan, 2, 1, 1, 0x421, 2, 2, banks));
+	assert(!topaz_smmu_record(&plan, 3, 1, 0, 0x420, 2, 3, banks));
+	assert(!plan.streams && !plan.banks && plan.scratch == -1);
+	assert(!topaz_smmu_record(&plan, 4, 0, 1, 0x420, 2, 4, banks));
+	assert(!topaz_smmu_record(&plan, 49, 1, 1, 0x420, 2, 47, banks));
+	assert(plan.scratch == 4 && plan.streams == (1ULL << 49));
+	assert(plan.banks == (1ULL << 47));
+	assert(topaz_smmu_free_bank(&plan, 0, banks) == 46);
+	assert(topaz_smmu_free_bank(&plan, 47, banks) == -ENOSPC);
+	assert(topaz_smmu_record(&plan, 5, 1, 1, 0x420, 3, 5, banks) == -EINVAL);
+	assert(topaz_smmu_record(&plan, 6, 1, 1, 0x420, 2, banks, banks) == -EINVAL);
+	assert(topaz_smmu_record(&plan, 50, 0, 0, 0, 0, 0, banks) == -EINVAL);
+	assert(topaz_smmu_record(&plan, 7, 1, 1, 0x420, 2, 0, banks + 1) == -EINVAL);
+	assert(plan.scratch == 4 && plan.banks == (1ULL << 47));
+
+	plan = (struct topaz_smmu_plan){ .scratch = -1 };
+	assert(!topaz_smmu_record(&plan, 0, 1, 1, 0x420, 0, 0, banks));
+	assert(!topaz_smmu_record(&plan, 1, 1, 1, 0x422, 0, 1, banks));
+	assert(plan.streams == 3 && plan.banks == 3 && plan.scratch == -1);
+}
+
 static void storage_tests(void)
 {
 	static const struct {
@@ -617,10 +648,14 @@ static void storage_tests(void)
 	assert(!fdt_delprop(tree, n, "qcom,keepalive"));
 	assert(!topaz_storage_nocs(tree, &wiring));
 
+	n = provider("qcom,smmu_sde_unsec_cb", "qcom,smmu_sde_unsec", 28);
+	cells(n, "iommus", (unsigned int[]){ 24, 0x420, 2 }, 3);
 	n = provider("apps-smmu@0xc600000", "qcom,qsmmu-v500", 24);
 	cells(n, "reg", reg, 4);
 	cells(n, "interconnects", route, 4);
 	cells(n, "qcom,handoff-smrs", handoff, 2);
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS));
 	assert(!fdt_setprop_u32(tree, n, "interrupt-parent", 5));
 	assert(!fdt_setprop_u32(tree, n, "#global-interrupts", 1));
 	for (i = 0; i < 65; i++) {
@@ -630,6 +665,16 @@ static void storage_tests(void)
 	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
 	assert(topaz_storage_smmu(tree, 5));
 	assert(!topaz_storage_smmu(tree, 6));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS + 1));
+	assert(!topaz_storage_smmu(tree, 5));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS - 1));
+	assert(!topaz_storage_smmu(tree, 5));
+	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS));
+	cells(path("/soc/qcom,smmu_sde_unsec_cb"), "iommus", (unsigned int[]){ 24, 0x100, 0 }, 3);
+	assert(!topaz_storage_smmu(tree, 5));
+	cells(path("/soc/qcom,smmu_sde_unsec_cb"), "iommus", (unsigned int[]){ 24, 0x420, 2 }, 3);
+	assert(topaz_storage_smmu(tree, 5));
 	irq[193] = cpu_to_fdt32(152);
 	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
 	assert(!topaz_storage_smmu(tree, 5));
@@ -891,6 +936,7 @@ int main(void)
 	assert(wiring.alternate == -1);
 	puts("Topaz input FDT binding tests passed");
 	ufs_tests();
+	smmu_handoff_tests();
 	storage_tests();
 	scanout_usb_tests();
 	power_tests();

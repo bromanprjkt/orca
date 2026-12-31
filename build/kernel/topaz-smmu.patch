@@ -1,0 +1,201 @@
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu.h
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu.h
+@@ -316,6 +316,7 @@
+ 	u32				num_context_banks;
+ 	u32				num_s2_context_banks;
+ 	DECLARE_BITMAP(context_map, ARM_SMMU_MAX_CBS);
++	DECLARE_BITMAP(firmware_context_map, ARM_SMMU_MAX_CBS);
+ 	struct arm_smmu_cb		*cbs;
+ 	atomic_t			irptndx;
+ 
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu.c
+@@ -1054,7 +1054,7 @@
+ 		 */
+ 		if ((mask & smrs[i].mask) == mask &&
+ 		    !((id ^ smrs[i].id) & ~smrs[i].mask))
+-			return i;
++			return smrs[i].pinned ? -EBUSY : i;
+ 		/*
+ 		 * If the new entry has any other overlap with an existing one,
+ 		 * though, then there always exists at least one stream ID
+@@ -1668,11 +1668,16 @@
+ 	 * Reset stream mapping groups: Initial values mark all SMRn as
+ 	 * invalid and all S2CRn as bypass unless overridden.
+ 	 */
+-	for (i = 0; i < smmu->num_mapping_groups; ++i)
++	for (i = 0; i < smmu->num_mapping_groups; ++i) {
++		if (smmu->smrs && smmu->smrs[i].pinned)
++			continue;
+ 		arm_smmu_write_sme(smmu, i);
+-
+-	/* Make sure all context banks are disabled and clear CB_FSR  */
++	}
++
++	/* Never disable a live firmware scanout during the reset. */
+ 	for (i = 0; i < smmu->num_context_banks; ++i) {
++		if (test_bit(i, smmu->firmware_context_map))
++			continue;
+ 		arm_smmu_write_context_bank(smmu, i);
+ 		arm_smmu_cb_write(smmu, i, ARM_SMMU_CB_FSR, ARM_SMMU_CB_FSR_FAULT);
+ 	}
+@@ -2221,8 +2226,11 @@
+ 
+ 	platform_set_drvdata(pdev, smmu);
+ 
+-	/* Check for RMRs and install bypass SMRs if any */
+-	arm_smmu_rmr_install_bypass_smr(smmu);
++	/* The ACPI RMR helper sets CLIENTPD even with no RMRs. Keep the
++	 * SMMU translating throughout an active device-tree handoff.
++	 */
++	if (bitmap_empty(smmu->firmware_context_map, ARM_SMMU_MAX_CBS))
++		arm_smmu_rmr_install_bypass_smr(smmu);
+ 
+ 	arm_smmu_device_reset(smmu);
+ 	arm_smmu_test_smr_masks(smmu);
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-impl.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-impl.c
+@@ -133,6 +133,8 @@
+ 	 * prefetcher for the sake of at least 5 known errata.
+ 	 */
+ 	for (int i = 0; i < smmu->num_context_banks; ++i) {
++		if (test_bit(i, smmu->firmware_context_map))
++			continue;
+ 		reg = arm_smmu_cb_read(smmu, i, ARM_SMMU_CB_ACTLR);
+ 		reg &= ~ARM_MMU500_ACTLR_CPRE;
+ 		arm_smmu_cb_write(smmu, i, ARM_SMMU_CB_ACTLR, reg);
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+@@ -13,6 +13,7 @@
+ 
+ #include "arm-smmu.h"
+ #include "arm-smmu-qcom.h"
++#include "topaz-smmu.h"
+ 
+ #define QCOM_DUMMY_VAL	-1
+ 
+@@ -448,10 +449,65 @@
+ 	return 0;
+ }
+ 
++/* The Topaz DT adapter verifies the MMIO windows, stream IDs and limits
++ * before it advertises the MMU-500. Inspect the live entries before
++ * the Qualcomm register test can overwrite a display stream or its bank.
++ */
++static int qcom_topaz_smmu_prepare(struct arm_smmu_device *smmu,
++				   unsigned int *scratch, unsigned int *spare)
++{
++	struct topaz_smmu_plan plan = { .scratch = -1 };
++	unsigned int i, groups, banks;
++	int ret;
++
++	if (smmu->ioaddr != 0xc600000 || !smmu->smrs ||
++	    (smmu->features & ARM_SMMU_FEAT_EXIDS))
++		return -EINVAL;
++	groups = min(smmu->num_mapping_groups, TOPAZ_APPS_GROUPS);
++	banks = min(smmu->num_context_banks, TOPAZ_APPS_BANKS);
++	if (!groups || banks <= smmu->num_s2_context_banks)
++		return -EINVAL;
++	smmu->num_mapping_groups = groups;
++	smmu->num_context_banks = banks;
++	for (i = 0; i < groups; i++) {
++		u32 smr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(i));
++		u32 s2cr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_S2CR(i));
++		u32 id = FIELD_GET(ARM_SMMU_SMR_ID, smr);
++		u32 mask = FIELD_GET(ARM_SMMU_SMR_MASK, smr & ~ARM_SMMU_SMR_VALID);
++		u32 cb = FIELD_GET(ARM_SMMU_S2CR_CBNDX, s2cr);
++		bool translated = FIELD_GET(ARM_SMMU_S2CR_TYPE, s2cr) == S2CR_TYPE_TRANS;
++
++		ret = topaz_smmu_record(&plan, i, smr & ARM_SMMU_SMR_VALID,
++					translated, id, mask, cb, banks);
++		if (ret)
++			return ret;
++		if (!(plan.streams & BIT_ULL(i)))
++			continue;
++		smmu->smrs[i] = (struct arm_smmu_smr) {
++			.id = id, .mask = mask, .valid = true, .pinned = true,
++		};
++		smmu->s2crs[i].type = S2CR_TYPE_TRANS;
++		smmu->s2crs[i].privcfg = FIELD_GET(ARM_SMMU_S2CR_PRIVCFG, s2cr);
++		smmu->s2crs[i].cbndx = cb;
++		set_bit(cb, smmu->firmware_context_map);
++		set_bit(cb, smmu->context_map);
++	}
++	if (plan.scratch < 0)
++		return -ENOSPC;
++	ret = topaz_smmu_free_bank(&plan, smmu->num_s2_context_banks, banks);
++	if (ret < 0)
++		return ret;
++	*scratch = ARM_SMMU_GR0_S2CR(plan.scratch);
++	*spare = ret;
++	dev_notice(smmu->dev, "ORCA Topaz SMMU | apps groups %u banks %u display translations %u\n",
++		   groups, banks, (unsigned int)hweight64(plan.streams));
++	return 0;
++}
++
+ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
+ {
+ 	struct qcom_smmu *qsmmu = to_qcom_smmu(smmu);
+-	unsigned int last_s2cr;
++	unsigned int last_s2cr, spare_cb;
+ 	u32 reg;
+ 	u32 smr;
+ 	int i;
+@@ -481,7 +537,14 @@
+ 	 * If there are more than 128 groups, use the last reliable group to
+ 	 * detect if we need to apply the bypass quirk.
+ 	 */
+-	if (smmu->num_mapping_groups > 128)
++	spare_cb = smmu->num_context_banks - 1;
++	if (IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE) &&
++	    of_device_is_compatible(smmu->dev->of_node, "qcom,sm6225-smmu-500")) {
++		int ret = qcom_topaz_smmu_prepare(smmu, &last_s2cr, &spare_cb);
++
++		if (ret)
++			return dev_err_probe(smmu->dev, ret, "unsafe Topaz SMMU handoff\n");
++	} else if (smmu->num_mapping_groups > 128)
+ 		last_s2cr = ARM_SMMU_GR0_S2CR(127);
+ 	else
+ 		last_s2cr = ARM_SMMU_GR0_S2CR(smmu->num_mapping_groups - 1);
+@@ -499,7 +562,7 @@
+ 	reg = arm_smmu_gr0_read(smmu, last_s2cr);
+ 	if (FIELD_GET(ARM_SMMU_S2CR_TYPE, reg) != S2CR_TYPE_BYPASS) {
+ 		qsmmu->bypass_quirk = true;
+-		qsmmu->bypass_cbndx = smmu->num_context_banks - 1;
++		qsmmu->bypass_cbndx = spare_cb;
+ 
+ 		set_bit(qsmmu->bypass_cbndx, smmu->context_map);
+ 
+@@ -515,6 +578,8 @@
+ 	}
+ 
+ 	for (i = 0; i < smmu->num_mapping_groups; i++) {
++		if (smmu->smrs[i].pinned)
++			continue;
+ 		smr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(i));
+ 
+ 		if (FIELD_GET(ARM_SMMU_SMR_VALID, smr)) {
+@@ -652,7 +717,23 @@
+ 	.context_fault_needs_threaded_irq = true,
+ };
+ 
++/* Adreno has a separate implementation and no firmware display client. */
++static int qcom_adreno_smmu_500_cfg_probe(struct arm_smmu_device *smmu)
++{
++	if (!IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE) ||
++	    !of_device_is_compatible(smmu->dev->of_node, "qcom,sm6225-smmu-500"))
++		return 0;
++	if (smmu->ioaddr != 0x59a0000 || !smmu->smrs)
++		return -EINVAL;
++	smmu->num_mapping_groups = min(smmu->num_mapping_groups, TOPAZ_GPU_GROUPS);
++	smmu->num_context_banks = min(smmu->num_context_banks, TOPAZ_GPU_BANKS);
++	if (!smmu->num_mapping_groups || smmu->num_context_banks <= smmu->num_s2_context_banks)
++		return -EINVAL;
++	return 0;
++}
++
+ static const struct arm_smmu_impl qcom_adreno_smmu_500_impl = {
++	.cfg_probe = qcom_adreno_smmu_500_cfg_probe,
+ 	.init_context = qcom_adreno_smmu_init_context,
+ 	.def_domain_type = qcom_smmu_def_domain_type,
+ 	.reset = arm_mmu500_reset,

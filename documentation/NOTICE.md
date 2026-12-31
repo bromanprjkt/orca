@@ -10,6 +10,8 @@ Bagian port kernel, header, DTS dan pengujian dekoder SM5602 yang bertanda `GPL-
 
 [Driver interconnect Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/interconnect/qcom/khaje.c) mengadaptasi topologi Bengal untuk UFS dan TCU dari sumber Xiaomi berlisensi GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi, checksum `bengal.c`, `rpm-ids.h` dan `qcom,bengal.h` serta hasil penerapan patch Linux. Pemberitahuan hak cipta The Linux Foundation dan Qualcomm Innovation Center dipertahankan.
 
+[Patch SMMU Topaz](../build/kernel/topaz-smmu.patch) dan [pemilihan entri layar](../device/xiaomi/redmi-note-12-4g/kernel/drivers/iommu/arm/arm-smmu/topaz-smmu.h) memakai GPL-2.0-only. Implementasi mengacu pada `arm_smmu_handoff_cbs()` di kernel Xiaomi. Bagian `topaz_smmu` dalam manifes kernel mencatat hash referensi, sumber Linux dan hasil penerapan patch. [Perbandingan driver penyimpanan](TOPAZ.md#perbandingan-jalur-io-dengan-kernel-android) memakai kode sumber publik untuk memeriksa alur I/O tanpa menyertakan biner Android.
+
 Driver dan pengujian FTS Topaz memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi dan SHA-256 referensi protokol sentuh serta tata letak framebuffer. Berkas acuan dipakai untuk membandingkan data perangkat. Build tidak mengambil patch komunitas atau firmware sentuh.
 
 [Manifes referensi perangkat](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) mencatat bahan pembandingan. Repositori tidak menyertakan tabel perintah panel, firmware, modul biner Android atau isi partisi.

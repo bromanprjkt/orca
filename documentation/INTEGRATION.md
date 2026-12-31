@@ -20,6 +20,18 @@ Pada 31 Desember 2026, [run 52894417998](https://github.com/bromanprjkt/orca/act
 
 **`PHYSICAL_DEVICE_TESTED` · gagal.** Teks awal kernel menghilang dan layar tetap hitam. Banner OpenRC tidak terlihat. Setelah kabel disambungkan kembali, host mencatat kegagalan membaca deskriptor USB dengan kode `-71`. Tidak ada laporan dari perangkat yang mengonfirmasi tahap boot terakhir. Pengujian berikutnya memisahkan diagnosis konsol dari permintaan daya VDDIO dengan [penanda khusus](USERDEBUG.md#diagnosis-sebelum-openrc).
 
+### Uji dengan rootfs ext4 baru
+
+Pada 31 Desember 2026, [run 52903478235](https://github.com/bromanprjkt/orca/actions/runs/52903478235) untuk revisi `6a4dc8114db0` menghasilkan Image ARM64 berukuran 21.538.824 byte. SHA-256 `boot.img` v4 berukuran 21.549.056 byte adalah `a15306c417197b61064757f3b1e7156a56e80307b74d1c04328091e7c59b2411`. SHA-256 rootfs ext4 berukuran 536.870.912 byte adalah `69b897db1f23eaf2f1d60b1fa62296d340c996622131633f6894088b897a4065`.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Setelah penghapusan `userdata`, transfer pertama terputus saat pengiriman. Pada percobaan berikutnya Fastboot mengonfirmasi penulisan ext4 dan `boot_a` serta reboot. Setelah tampilan awal, layar tetap hitam. Teks kernel dan banner OpenRC tidak dapat diidentifikasi. Host mencatat kesalahan deskriptor USB `-71`. Tahap terakhir kernel dan status mount tidak diketahui.
+
+### Perbandingan dengan boot dari RAM
+
+Revisi `dfe6b3e` memakai Linux 7.3.11 dengan `rdinit=/init` pada initramfs dan `CONFIG_BLOCK=n`. Boot hingga OpenRC dan antarmuka Qt pada profil itu tidak menguji pengendali UFS. Profil `userdebug` memakai versi Linux yang sama dan bergantung pada SMMU, RPM, PHY, SCSI, GPT serta ext4 sebelum PID 1 dapat berjalan.
+
+**`COMPILED` dan `UNIT_TESTED`.** Pemeriksaan lokal untuk [perubahan SMMU](TOPAZ.md#pemetaan-layar-selama-inisialisasi-smmu) mencakup 20 objek ARM64, penerapan overlay UFS dan GPU pada DTB referensi serta pengujian C dengan ASan dan UBSan. Uji negatif mencakup mask yang terlalu luas, bank di luar batas, konflik dengan UFS dan perubahan tabel interupsi. Dampak pemetaan layar terhadap kegagalan boot masih perlu diuji di perangkat.
+
 ## Profil grafis dan layanan Topaz
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.

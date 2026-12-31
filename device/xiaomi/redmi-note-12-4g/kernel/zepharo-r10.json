@@ -5,5 +5,16 @@
   "reference_sha256": {
     "Makefile": "b22edd5837bc0ddd7aae9dcae9c4bf185439bebc106b002d918711f65194d191",
     "arch/arm64/configs/unified_defconfig": "74edde463fb72373fa1b95178ce9a414de6ad9af51ce0edd1879183a96255c3f"
+  },
+  "storage_sha256": {
+    "drivers/scsi/ufs/ufs-qcom.c": "f65893987cb49edfd24e323d5e89b6eeb5303d63d4ed8b2e27354d7569519470",
+    "drivers/scsi/ufs/ufshcd.c": "c76dd0e6011cdddf50f8544e3b2dcc0ddea1f19a6088f999dd620c2039ecfa27",
+    "drivers/scsi/ufs/ufshcd-pltfrm.c": "7e17c9549689aa2ebecc3dee936e152909048c5c3e09843d786a2f434eeb3620",
+    "drivers/phy/qualcomm/phy-qcom-ufs-qmp-v4-khaje.c": "71bc2db0f642769c7411a2a6c3a3d599665bdab4481a8fb783b8ede9566b2cff",
+    "drivers/phy/qualcomm/phy-qcom-ufs-qmp-v4-khaje.h": "89258f4e160c165f571ea6d9099a69c6b384931b41bdd7d4ec4a2bf616ae3120",
+    "drivers/clk/qcom/gcc-khaje.c": "d5a0070902a6c01af855a194646d92a3a793784670939c05955fca67dd635e3a",
+    "drivers/iommu/arm/arm-smmu/arm-smmu.c": "3dbb78de65db73e9fc8300a3240c83566fd0d8a8793e4d5b3db005c3e429b313",
+    "drivers/scsi/sd.c": "7526096fb26cfc086fedec68370a61430c2977ba1faa9a5ae57f99f8deffe385",
+    "block/partitions/efi.c": "835ac802a89c746aa052531a270dbecf09b6d41e4207c0267dd28d78782ded5f"
   }
 }

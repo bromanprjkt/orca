@@ -158,15 +158,11 @@ static int __init topaz_bootfb_register(void)
 		TOPAZ_FB_WIDTH, TOPAZ_FB_HEIGHT);
 	return 0;
 }
+/* Publish the device before the simpledrm driver and UFS host probe. */
+subsys_initcall(topaz_bootfb_register);
 
 static int __init topaz_bootfb_handoff(void)
 {
-	int ret;
-
-	/* Keep the firmware scanout through the first storage probe report. */
-	ret = topaz_bootfb_register();
-	if (ret)
-		return ret;
 	if (!framebuffer)
 		return 0;
 	if (!topaz_vt_ready()) {

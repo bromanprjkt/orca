@@ -150,6 +150,7 @@ def check_bootfb(src, out, env, log):
     subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
     test = out / "topaz-input-fdt-test"
     command[command.index(BOOTFB_TEST)] = INPUT_TEST
+    command[1:1] = ["-I", kernel.TOPAZ_SMMU[0].parent]
     command[-1] = test
     subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
     subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
@@ -220,6 +221,7 @@ def build(folder, userdata):
                 obj = kernel.objects_for("topaz")[key]
                 print("Checked", obj, kernel.check_object(out / obj, env), file=log)
             for obj in ("drivers/scsi/sd.o", "fs/ext4/super.o", "block/early-lookup.o", "block/partitions/efi.o",
+                        "drivers/ufs/core/ufshcd.o", "drivers/ufs/host/ufshcd-pltfrm.o",
                         "drivers/interconnect/qcom/khaje.o", "drivers/interconnect/qcom/icc-rpm.o",
                         "drivers/interconnect/qcom/icc-common.o", "drivers/interconnect/qcom/smd-rpm.o",
                         "drivers/firmware/qcom/topaz-storage.o", "drivers/firmware/qcom/topaz-ufs.dtbo.o",
@@ -228,6 +230,7 @@ def build(folder, userdata):
                         "drivers/clk/qcom/clk-smd-rpm.o", "drivers/regulator/qcom_smd-regulator.o",
                         "drivers/rpmsg/qcom_glink_rpm.o", "drivers/soc/qcom/smd-rpm.o",
                         "drivers/iommu/arm/arm-smmu/arm-smmu-qcom.o",
+                        "drivers/iommu/arm/arm-smmu/arm-smmu-impl.o",
                         "drivers/net/ipa/ipa_main.o", "drivers/net/ethernet/qualcomm/rmnet/rmnet_config.o",
                         "drivers/net/wwan/wwan_core.o", "drivers/net/wwan/rpmsg_wwan_ctrl.o",
                         "drivers/power/supply/topaz_bq2589x.o",

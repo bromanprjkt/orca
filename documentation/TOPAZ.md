@@ -48,6 +48,26 @@ Suplai I/O panel terhubung ke L9 PM6125 pada DTB referensi. Node L9 di overlay d
 
 Ketidakcocokan DTB menghentikan adaptasi UFS. Keberhasilan pemasangan overlay hanya mengonfirmasi perubahan device tree dalam memori. Probe penyedia, enumerasi SCSI dan mount ext4 memerlukan [uji perangkat](TESTING.md#rootfs-topaz-pada-ufs).
 
+#### Perbandingan jalur I/O dengan kernel Android
+
+Pembandingan memakai [Zepharo R10](../device/xiaomi/redmi-note-12-4g/kernel/zepharo-r10.json) dan tiga [revisi terkunci](../device/xiaomi/redmi-note-12-4g/kernel/sources.json) pada `topnotchfreaks/kernel_msm-5.15`. Kolom `storage_sha256` mencatat sembilan berkas referensi R10.
+
+| Revisi | Hasil perbandingan dengan R10 `d246c8c17548` |
+|---|---|
+| Zepharo `ed9d1d06326b` | Kesembilan berkas identik, termasuk PHY Khaje, GCC dan SMMU. |
+| CodeLinaro `96a892bd69e2` | Delapan berkas identik. Pada `ufs-qcom.c`, posisi penyertaan header trace berbeda. |
+| Google `3e3ac8d65805` | `ufshcd.c`, `ufshcd-pltfrm.c`, `sd.c` dan `efi.c` identik. Driver GCC dan PHY khusus Khaje tidak ditemukan pada jalur yang sama. |
+
+Pada DTB referensi, host UFS memakai IRQ SPI 356, reset GPIO 113 aktif rendah, dua lane hingga HS-G3 dan PHY QMP v4 di `0x04807000`. [Adaptor](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-input.c) menyesuaikan nama clock, domain daya dan batas gear dengan API Linux 7.3.11. Pengendali UFS memakai stream DMA `0x100` pada SMMU aplikasi.
+
+Untuk baca dan tulis, `sd_setup_read_write_cmnd()` membentuk perintah SCSI berdasarkan arah transfer, alamat blok dan panjang permintaan. `ufshcd_queuecommand()` menyiapkan UPIU dan pemetaan DMA. `ufshcd_send_command()` menyerahkan permintaan ke pengendali. Jalur interupsi menyelesaikan transfer dan mengembalikan status ke SCSI. Linux 5.15 menyimpan kode UFS di `drivers/scsi/ufs/`. Linux 7.3.11 memisahkan inti di `drivers/ufs/core/` dan driver Qualcomm di `drivers/ufs/host/`.
+
+Setelah SCSI mengenali disk, `block/partitions/efi.c` membaca GPT. Kernel mencari `PARTLABEL=userdata` dan memasang ext4 dalam mode baca saja. [Init](../system/userdebug/init.sh) memeriksa nomor perangkat, jalur pengendali dan label sebelum meminta mode baca tulis. Konfirmasi Fastboot hanya mencakup operasi bootloader. Verifikasi persistensi memerlukan pembacaan kembali berkas setelah reboot.
+
+#### Pemetaan layar selama inisialisasi SMMU
+
+Driver Android memeriksa `qcom,handoff-smrs` sebelum memprogram ulang SMMU. [Patch ORCA](../build/kernel/topaz-smmu.patch) memeriksa register aktif untuk layar nonaman `0x420` dengan mask `0x2` atau dua entri terpisah `0x420` dan `0x422`. Driver mempertahankan grup dan bank konteks yang sesuai selama reset MMU-500. Entri UFS, USB dan layar aman tidak termasuk. Batas DTB untuk SMMU aplikasi adalah 50 grup dan 48 bank. SMMU Adreno memiliki batas terpisah sebesar 4 grup dan 5 bank. Kedua batas mengikuti jumlah perangkat keras jika nilainya lebih kecil.
+
 ### Baterai dan periferal
 
 [SM5602](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/sm5602_battery.c) menggunakan transaksi baca SMBus pada `0x71`. Driver memeriksa ID, status inisialisasi serta dua bagian versi parameter dengan batas minimum 6 dan 2. [Dekoder](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/sm5602_data.h) menolak nilai tidak valid. Antarmuka `power_supply` menyediakan kapasitas, tegangan dalam µV dan siklus baterai. [Uji C](../tests/unit/sm5602_test.c) memeriksa nilai batas. Driver tidak menulis register, mengatur pengisian, mengganti kalibrasi atau mengendalikan suhu.

@@ -46,6 +46,7 @@ TOPAZ_GPU = [DEVICE / "drivers/firmware/qcom" / name
 TOPAZ_STORAGE = [DEVICE / "drivers/interconnect/qcom/khaje.c",
                  *(DEVICE / "drivers/firmware/qcom" / name
                    for name in ("topaz-storage.c", "topaz-storage-fdt.h", "topaz-ufs.dtso"))]
+TOPAZ_SMMU = [DEVICE / "drivers/iommu/arm/arm-smmu/topaz-smmu.h"]
 PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaje.patch"),
          "gpu_clocks": (GPU_CLOCKS, "gpucc-khaje.patch"),
          "adreno_khaje": ((), "adreno-khaje.patch"),
@@ -57,6 +58,7 @@ PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaj
          "topaz_usb": (TOPAZ_USB, "topaz-usb.patch"),
          "topaz_gpu": (TOPAZ_GPU, "topaz-gpu.patch"),
          "topaz_storage": (TOPAZ_STORAGE, "topaz-storage.patch"),
+         "topaz_smmu": (TOPAZ_SMMU, "topaz-smmu.patch"),
          "usb_phy": (USB_PHY, "usb-phy-khaje.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
