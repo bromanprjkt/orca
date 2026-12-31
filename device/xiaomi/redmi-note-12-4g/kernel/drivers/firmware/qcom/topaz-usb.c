@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Board-validated USB2 peripheral handoff for the Topaz RAM diagnostic session. */
+/* Board-validated USB2 peripheral handoff for Topaz diagnostics. */
 #include <linux/init.h>
 #include <linux/libfdt.h>
 #include <linux/of.h>
@@ -49,6 +49,52 @@ static void __init topaz_usb_remove(struct device_node *node, const char *name)
 		usb_change_error = of_changeset_remove_property(&usb_changes, node, prop);
 }
 
+static int __init topaz_usb_suppliers(const void *fdt, const struct topaz_usb_fdt *usb,
+				      struct device_node *wrapper, struct device_node *phy)
+{
+	static const struct {
+		const char *ldo, *supply;
+	} rails[] = {
+		{ "l4", "vdda-pll-supply" },
+		{ "l12", "vdda18-supply" },
+		{ "l15", "vdda33-supply" },
+	};
+	const char names[] = "usb-ddr\0apps-usb";
+	struct device_node *regs;
+	__be32 paths[8], supplies[ARRAY_SIZE(rails)];
+	const fdt32_t *vendor;
+	unsigned int i;
+
+	if (!topaz_usb_storage_check(fdt, usb))
+		return -EINVAL;
+	regs = of_find_node_by_path("/soc/rpm-glink/rpm-requests/regulators");
+	if (!regs || !of_device_is_compatible(regs, "qcom,rpm-pm6125-regulators")) {
+		of_node_put(regs);
+		return -ENODEV;
+	}
+	for (i = 0; i < ARRAY_SIZE(rails); i++) {
+		struct device_node *ldo = of_get_child_by_name(regs, rails[i].ldo);
+
+		if (!ldo || !ldo->phandle) {
+			of_node_put(ldo);
+			of_node_put(regs);
+			return -ENODEV;
+		}
+		supplies[i] = cpu_to_be32(ldo->phandle);
+		of_node_put(ldo);
+	}
+	of_node_put(regs);
+	vendor = fdt_getprop(fdt, usb->node[TOPAZ_USB_WRAPPER], "interconnects", NULL);
+	memcpy(paths, vendor, 4 * sizeof(*paths));
+	memcpy(paths + 4, vendor + 8, 4 * sizeof(*paths));
+	topaz_usb_set(wrapper, "interconnects", paths, sizeof(paths));
+	topaz_usb_set(wrapper, "interconnect-names", names, sizeof(names));
+	topaz_usb_remove(phy, "vdd-supply");
+	for (i = 0; i < ARRAY_SIZE(rails); i++)
+		topaz_usb_set(phy, rails[i].supply, &supplies[i], sizeof(*supplies));
+	return 0;
+}
+
 static int __init topaz_usb_init(void)
 {
 	const void *fdt = initial_boot_params;
@@ -77,6 +123,18 @@ static int __init topaz_usb_init(void)
 	core = nodes[TOPAZ_USB_CORE];
 	phy = nodes[TOPAZ_USB_PHY];
 	of_changeset_init(&usb_changes);
+	if (IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE)) {
+		/* Keep DWC3 stream 0x120 on the same apps SMMU as UFS. */
+		ret = topaz_usb_suppliers(fdt, &wiring, wrapper, phy);
+		if (ret) {
+			pr_err("ORCA Topaz USB supplier binding rejected (%d)\n", ret);
+			goto put_nodes;
+		}
+	} else {
+		topaz_usb_remove(wrapper, "interconnects");
+		topaz_usb_remove(wrapper, "interconnect-names");
+		topaz_usb_remove(core, "iommus");
+	}
 	topaz_usb_set(wrapper, "compatible", "qcom,dwc3", sizeof("qcom,dwc3"));
 	/* QSCRATCH lies inside the verified 1 MiB Qualcomm wrapper resource. */
 	cells[0] = cpu_to_be32(0x4ef8800);
@@ -88,13 +146,10 @@ static int __init topaz_usb_init(void)
 	topaz_usb_remove(wrapper, "reset-names");
 	topaz_usb_remove(wrapper, "USB3_GDSC-supply");
 	topaz_usb_remove(wrapper, "dpdm-supply");
-	topaz_usb_remove(wrapper, "interconnects");
-	topaz_usb_remove(wrapper, "interconnect-names");
 	/* Active-only operation does not use MPM wakeup IRQs or role switching. */
 	topaz_usb_remove(wrapper, "interrupts-extended");
 	topaz_usb_remove(wrapper, "interrupt-names");
 	topaz_usb_set(wrapper, "qcom,select-utmi-as-pipe-clk", NULL, 0);
-	topaz_usb_remove(core, "iommus");
 	topaz_usb_remove(core, "usb-phy");
 	cells[0] = cpu_to_be32(wiring.phy);
 	topaz_usb_set(core, "phys", cells, sizeof(*cells));

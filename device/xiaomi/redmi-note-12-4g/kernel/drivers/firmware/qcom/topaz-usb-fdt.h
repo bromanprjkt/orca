@@ -2,9 +2,9 @@
 #ifndef ORCA_TOPAZ_USB_FDT_H
 #define ORCA_TOPAZ_USB_FDT_H
 
-#include "topaz-input-fdt.h"
+#include "topaz-storage-fdt.h"
 
-/* Power rails remain owned by ABL. The upstream PHY controls USB2 link reset. */
+/* The upstream PHY controls USB2 link reset. */
 enum topaz_usb_node { TOPAZ_USB_WRAPPER, TOPAZ_USB_CORE, TOPAZ_USB_PHY, TOPAZ_USB_NODES };
 
 struct topaz_usb_fdt {
@@ -57,6 +57,32 @@ static inline int topaz_usb_clocks(const void *fdt, int node, unsigned int gcc)
 		seen |= 1U << j;
 	}
 	return seen == 0x1f;
+}
+
+/* Match both USB paths used by the upstream wrapper. The downstream IPA
+ * path between them is not part of the CDC peripheral.
+ */
+static inline int topaz_usb_storage_check(const void *fdt, const struct topaz_usb_fdt *usb)
+{
+	unsigned int snoc = topaz_ufs_provider(fdt, "qcom,bengal-system_noc");
+	unsigned int bimc = topaz_ufs_provider(fdt, "qcom,bengal-bimc");
+	unsigned int cnoc = topaz_ufs_provider(fdt, "qcom,bengal-config_noc");
+	int apps = fdt_path_offset(fdt, "/soc/apps-smmu@0xc600000");
+	unsigned int smmu = apps >= 0 ? fdt_get_phandle(fdt, apps) : 0;
+	const unsigned int paths[] = { snoc, 28, bimc, 512, snoc, 28, cnoc, 536,
+				       bimc, 0, cnoc, 558 };
+	const unsigned int stream[] = { smmu, 0x120, 0 };
+	const char names[] = "usb-ddr\0usb-ipa\0ddr-usb";
+	int wrapper = usb->node[TOPAZ_USB_WRAPPER], phy = usb->node[TOPAZ_USB_PHY];
+
+	return snoc && bimc && cnoc && smmu &&
+	       !fdt_node_check_compatible(fdt, apps, "qcom,qsmmu-v500") &&
+	       topaz_input_cells(fdt, usb->node[TOPAZ_USB_CORE], "iommus", stream, 3) &&
+	       topaz_input_cells(fdt, wrapper, "interconnects", paths, 12) &&
+	       topaz_ufs_names(fdt, wrapper, "interconnect-names", names, sizeof(names)) &&
+	       topaz_storage_ldo(fdt, phy, "vdd-supply", 4, 720000, 1050000, 880000) &&
+	       topaz_storage_ldo(fdt, phy, "vdda18-supply", 12, 1620000, 1980000, 1800000) &&
+	       topaz_storage_ldo(fdt, phy, "vdda33-supply", 15, 2700000, 3544000, 3080000);
 }
 
 static inline int topaz_usb_fdt_check(const void *fdt, struct topaz_usb_fdt *out)

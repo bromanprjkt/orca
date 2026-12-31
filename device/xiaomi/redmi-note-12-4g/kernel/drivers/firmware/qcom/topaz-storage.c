@@ -1,15 +1,57 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Bind the storage suppliers independently of the GPU and its firmware. */
+#include <linux/blkdev.h>
 #include <linux/init.h>
+#include <linux/interconnect.h>
+#include <linux/kernel.h>
 #include <linux/libfdt.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
+#include <linux/of_platform.h>
+#include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/string.h>
+#include <linux/workqueue.h>
 
 #include "topaz-storage-fdt.h"
 
 extern const u8 __dtbo_topaz_ufs_begin[], __dtbo_topaz_ufs_end[];
+
+/* simpledrm has no knowledge of the firmware MDP's memory traffic. Keep
+ * the validated real-time route active even when UFS becomes idle.
+ */
+static int topaz_scanout_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct icc_path *path;
+	int ret;
+
+	path = devm_of_icc_get_by_index(dev, 0);
+	if (IS_ERR_OR_NULL(path))
+		return dev_err_probe(dev, path ? PTR_ERR(path) : -ENODEV,
+				     "missing MDP to DDR path\n");
+	/* RGBA8888 at 60 Hz plus the board's SDE instantaneous vote. */
+	ret = icc_set_bw(path, Bps_to_icc(TOPAZ_FB_STRIDE * TOPAZ_FB_HEIGHT * 60),
+			 2400000);
+	if (ret)
+		return dev_err_probe(dev, ret, "could not reserve scanout bandwidth\n");
+	pr_info("ORCA Topaz ABL scanout bandwidth active\n");
+	return 0;
+}
+
+static const struct of_device_id topaz_scanout_match[] = {
+	{ .compatible = "xiaomi,topaz-abl-scanout" },
+	{}
+};
+
+static struct platform_driver topaz_scanout_driver = {
+	.probe = topaz_scanout_probe,
+	.driver = {
+		.name = "topaz-abl-scanout",
+		.of_match_table = topaz_scanout_match,
+	},
+};
+builtin_platform_driver(topaz_scanout_driver);
 
 static int __init topaz_storage_init(void)
 {
@@ -30,7 +72,9 @@ static int __init topaz_storage_init(void)
 	overlay = kmemdup(__dtbo_topaz_ufs_begin, size, GFP_KERNEL);
 	if (!overlay)
 		return -ENOMEM;
-	if (topaz_storage_overlay(overlay, size, board.xo))
+	if (topaz_storage_overlay(overlay, size, board.xo,
+				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-mmrt_virt"),
+				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-bimc")))
 		ret = of_overlay_fdt_apply(overlay, size, &id, NULL);
 	kfree(overlay);
 	if (ret) {
@@ -44,3 +88,51 @@ static int __init topaz_storage_init(void)
 }
 /* After the GCC changeset and before the optional Adreno overlay. */
 postcore_initcall(topaz_storage_init);
+
+/* A stalled probe must not block the boot diagnostics behind its device lock. */
+static const char *topaz_probe_state(const char *path)
+{
+	struct device_node *np = of_find_node_by_path(path);
+	struct platform_device *pdev = np ? of_find_device_by_node(np) : NULL;
+	const char *state = "busy";
+
+	of_node_put(np);
+	if (!pdev)
+		return "missing";
+	if (device_trylock(&pdev->dev)) {
+		state = device_is_bound(&pdev->dev) ? "bound" : "unbound";
+		device_unlock(&pdev->dev);
+	}
+	put_device(&pdev->dev);
+	return state;
+}
+
+static void topaz_root_status(struct work_struct *work)
+{
+	if (READ_ONCE(system_state) != SYSTEM_SCHEDULING)
+		return;
+	pr_notice("ORCA Topaz pre-init | RPM %s | SMMU %s | display %s\n",
+		  topaz_probe_state("/soc/rpm-glink"),
+		  topaz_probe_state("/soc/apps-smmu@0xc600000"),
+		  topaz_probe_state("/soc/boot-display-bandwidth"));
+	pr_notice("ORCA Topaz UFS | PHY %s | host %s | BIMC %s\n",
+		  topaz_probe_state("/soc/ufsphy_mem@4807000"),
+		  topaz_probe_state("/soc/ufshc@4804000"),
+		  topaz_probe_state("/soc/interconnect@4480000"));
+}
+
+static DECLARE_DELAYED_WORK(topaz_root_diagnostic, topaz_root_status);
+
+static int __init topaz_root_check(void)
+{
+	dev_t root;
+
+	if (!topaz_bootfb_fdt(initial_boot_params))
+		return 0;
+	pr_notice("ORCA Topaz GPT | userdata %s | root ext4 ro requested\n",
+		  early_lookup_bdev("PARTLABEL=userdata", &root) ? "pending" : "found");
+	/* After the deferred-probe deadline, before the 30 s rootwait. */
+	schedule_delayed_work(&topaz_root_diagnostic, 12 * HZ);
+	return 0;
+}
+late_initcall_sync(topaz_root_check);

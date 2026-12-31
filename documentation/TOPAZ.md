@@ -36,11 +36,13 @@ Sesi yang telah boot masih menggunakan Qt software dan framebuffer ABL. Perubaha
 
 [Patch UFS Khaje](../build/kernel/ufs-khaje.patch) menyesuaikan tabel QMP v4 Xiaomi untuk dua lane hingga HS-G3. Driver menerapkan urutan bit RX saat memasuki dan keluar dari analog power collapse. DTB uji mencantumkan pengendali UFS, PHY, reset GPIO, serta regulator `vcc`, `vccq2`, `vdda-phy` dan `vdda-pll` dari PM6125.
 
-[Patch RPM](../build/kernel/rpm-khaje.patch) menambahkan clock TCXO Khaje aktif dan tidur. Device tree memetakan GLINK RPM melalui mailbox APCS serta message RAM dan menyertakan rail PM6125 L4, L11, L18 dan L24. [Manifes](../build/kernel/linux.json) mencatat revisi dan hash sumber Linux serta tabel acuan Xiaomi. Pada DTB uji, RPM, GCC dan UFS tetap nonaktif.
+[Patch RPM](../build/kernel/rpm-khaje.patch) menambahkan clock TCXO Khaje aktif dan tidur serta daftar clock interconnect untuk serah terima dari firmware. Device tree memetakan GLINK RPM melalui mailbox APCS dan message RAM. [Manifes](../build/kernel/linux.json) mencatat revisi dan hash sumber Linux serta tabel acuan Xiaomi. Pada DTB uji, RPM, GCC dan UFS tetap nonaktif.
 
 Untuk boot [Topaz userdebug](USERDEBUG.md), [validator UFS](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-ufs-fdt.h) mencocokkan host `0x04804000`, PHY QMP, clock GCC, reset, SMMU dan jalur DMA pada DTB firmware. [Validasi penyedia](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-storage-fdt.h) memeriksa identitas dan rentang tegangan regulator, GDSC, GLINK RPM, mailbox APCS serta tabel interupsi SMMU sebelum penyesuaian binding.
 
 [Overlay penyimpanan](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-ufs.dtso) menghubungkan host dan PHY ke L4, L11, L18 dan L24 PM6125 melalui RPM. GCC mengelola domain `GCC_UFS_PHY_GDSC` pada `0x01445004`. SMMU memakai binding MMU-500 dengan pemetaan stream UFS dari firmware. [Driver interconnect Khaje](../device/xiaomi/redmi-note-12-4g/kernel/drivers/interconnect/qcom/khaje.c) mempertahankan ID Bengal untuk jalur `ufs-ddr`, `cpu-ufs` dan CPU ke TCU. Overlay GPU diterapkan terpisah sesudah penyimpanan.
+
+PHY UFS dan DSI berbagi L4 dan L18. Selama layar masih dikendalikan firmware, overlay mempertahankan kedua regulator pada batas bawah sesuai `qcom,init-voltage` sebesar 880.000 µV dan 1.232.000 µV. Untuk pembacaan framebuffer 1080 × 2400 piksel RGBA8888, driver meminta bandwidth rata-rata 622.080 kB/s dan puncak 2.400.000 kB/s melalui MMRT dan BIMC. Perhitungan ini memakai sasaran 60 Hz. Laju aktual pada panel belum diukur.
 
 Ketidakcocokan DTB menghentikan adaptasi UFS. Keberhasilan pemasangan overlay hanya mengonfirmasi perubahan device tree dalam memori. Probe penyedia, enumerasi SCSI dan mount ext4 memerlukan [uji perangkat](TESTING.md#rootfs-topaz-pada-ufs).
 
@@ -118,13 +120,13 @@ Shell membaca perangkat evdev tombol yang dipilih sesi. Tombol power mengunci se
 
 ## Diagnostik USB
 
-[Adaptor USB](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-usb.c) menyiapkan DWC3 untuk peripheral USB2 pada profil `userdebug`. Validator memeriksa board Topaz, reservasi splash, resource wrapper dan core, lima clock GCC, IRQ GIC serta referensi PHY HS Synopsys. QSCRATCH memakai jendela `0x04ef8800` sepanjang `0x400` di dalam resource wrapper yang tervalidasi. Adaptor menghubungkan driver PHY Femto v2 upstream, clock AHB2PHY dan reset PHY USB2. Rail eksternal tetap memakai konfigurasi firmware dengan `REGULATOR=n`. Peran host, suspend dan binding IOMMU downstream tetap nonaktif. Kestabilan koneksi dan jalur DMA masih perlu diuji.
+[Adaptor USB](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-usb.c) menyiapkan DWC3 untuk peripheral USB2 pada profil `userdebug`. Validator memeriksa board Topaz, reservasi splash, resource wrapper dan core, lima clock GCC, IRQ GIC serta referensi PHY HS Synopsys. QSCRATCH memakai jendela `0x04ef8800` sepanjang `0x400` di dalam resource wrapper yang tervalidasi. Adaptor mempertahankan stream `0x120` pada SMMU aplikasi serta menyiapkan jalur `usb-ddr` dan `apps-usb`. Peran host dan suspend tetap nonaktif.
 
 Driver upstream `g_serial` menyediakan transport CDC ACM. Layanan [ORCA USB debug](../system/debug/usb-debug.c) memakai protokol `ORCA_DEBUG/1` dengan klien [orca-debug](../orca-debug). Konsol kernel pada `ttyGS0` dinonaktifkan agar pesan boot tidak bercampur dengan balasan protokol. Log boot tetap terlihat melalui `tty0` dan disaring ke snapshot teknis. Layanan dimulai terpisah dari UI dan tidak menunggu koneksi komputer.
 
 Perintah yang diterima adalah `HELLO`, `STATUS`, `SNAPSHOT`, `KERNEL`, `FRAMES` dan `INPUT`. Payload diagnostik dibatasi 48 KiB, permintaan dibatasi 96 byte dan sepuluh balasan per detik. Tidak tersedia shell, jalur berkas bebas, reboot atau operasi partisi. Proses melepas hak root setelah membuka terminal dan menetapkan `no-new-privs`. Transport pengembangan belum memiliki autentikasi atau enkripsi. Akses fisik USB memungkinkan pembacaan diagnostik terpilih, sehingga layanan ini belum sesuai untuk image produksi.
 
-Pada profil `userdebug`, `REGULATOR=y` mempertahankan referensi suplai PHY. Ketersediaan rail USB perlu diperiksa lagi pada perangkat. Profil RAM terdahulu memakai `REGULATOR=n` dan mengandalkan konfigurasi rail firmware. Pengamatan image `52729709615` tidak menemukan CDC ACM selama 180 detik setelah flash. Pada [run 52754572086](INTEGRATION.md#diagnostik-usb-fisik-topaz), klien menerima kelima laporan melalui USBFS dengan UDC `configured`. Koneksi masih sering terputus dengan kesalahan `-71`.
+Pada profil `userdebug`, PHY Femto v2 memakai suplai `vdda-pll`, `vdda18` dan `vdda33` dari regulator PM6125 L4, L12 dan L15. Pengikatan driver serta stabilitas USB perlu diuji pada perangkat. Profil terdahulu memakai `REGULATOR=n` dan mengandalkan konfigurasi firmware. Pada [run 52754572086](INTEGRATION.md#diagnostik-usb-fisik-topaz), klien menerima kelima laporan melalui USBFS dengan UDC `configured`. Pada [uji boot UFS](INTEGRATION.md#uji-boot-ufs-topaz), host melaporkan kesalahan `-71` tanpa menerima laporan.
 
 ## Pembandingan referensi
 

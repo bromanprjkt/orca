@@ -24,30 +24,56 @@
 		regulators {
 			compatible = "qcom,rpm-pm6125-regulators";
 
+			/* Keep the firmware votes on the shared DSI rails. The
+			 * boot display has no DSI consumer to hold these for us.
+			 */
 			topaz_ufs_l4: l4 {
 				regulator-name = "pm6125_l4";
-				regulator-min-microvolt = <720000>;
+				regulator-min-microvolt = <880000>;
 				regulator-max-microvolt = <1050000>;
+				regulator-boot-on;
+				regulator-always-on;
+				regulator-system-load = <36000>;
 				regulator-allow-set-load;
 			};
 
 			topaz_ufs_l11: l11 {
 				regulator-name = "pm6125_l11";
-				regulator-min-microvolt = <1700000>;
+				regulator-min-microvolt = <1800000>;
 				regulator-max-microvolt = <1950000>;
 				regulator-allow-set-load;
 			};
 
+			/* Local handles are relocated by OF. The USB changeset
+			 * looks up each live regulator after validating the PHY.
+			 */
+			l12 {
+				phandle = <12>;
+				regulator-name = "pm6125_l12";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1980000>;
+			};
+
+			l15 {
+				phandle = <15>;
+				regulator-name = "pm6125_l15";
+				regulator-min-microvolt = <3080000>;
+				regulator-max-microvolt = <3544000>;
+			};
+
 			topaz_ufs_l18: l18 {
 				regulator-name = "pm6125_l18";
-				regulator-min-microvolt = <1100000>;
+				regulator-min-microvolt = <1232000>;
 				regulator-max-microvolt = <1300000>;
+				regulator-boot-on;
+				regulator-always-on;
+				regulator-system-load = <22000>;
 				regulator-allow-set-load;
 			};
 
 			topaz_ufs_l24: l24 {
 				regulator-name = "pm6125_l24";
-				regulator-min-microvolt = <2700000>;
+				regulator-min-microvolt = <2960000>;
 				regulator-max-microvolt = <3544000>;
 				regulator-allow-set-load;
 			};
@@ -80,4 +106,16 @@
 
 &{/soc/interconnect@4480000} {
 	compatible = "qcom,sm6225-bimc";
+};
+
+&{/soc/interconnect@1} {
+	compatible = "qcom,sm6225-mmrt-virt";
+};
+
+&{/soc} {
+	/* The firmware node keeps its clocks, DSI panel and register state. */
+	boot-display-bandwidth {
+		compatible = "xiaomi,topaz-abl-scanout";
+		interconnects = <0 14 0 512>;
+	};
 };

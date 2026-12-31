@@ -460,6 +460,77 @@ static int provider(const char *name, const char *type, int phandle)
 	return node;
 }
 
+static void scanout_usb_tests(void)
+{
+	static const struct {
+		const char *name, *supply;
+		unsigned int id, min, max, initial;
+	} rails[] = {
+		{ "ldo4", "vdd-supply", 4, 720000, 1050000, 880000 },
+		{ "ldo12", "vdda18-supply", 12, 1620000, 1980000, 1800000 },
+		{ "ldo15", "vdda33-supply", 15, 2700000, 3544000, 3080000 },
+		{ "ldo18", NULL, 18, 1100000, 1300000, 1232000 },
+	};
+	const char names[] = "usb-ddr\0usb-ipa\0ddr-usb";
+	const char *wrapper = "/soc/usb@4e00000";
+	struct topaz_usb_fdt usb;
+	unsigned int i;
+	int n;
+
+	prepare_usb();
+	assert(topaz_usb_fdt_check(tree, &usb));
+	assert(!topaz_usb_storage_check(tree, &usb));
+	provider("rpm", "qcom,rpmcc-khaje", 20);
+	provider("snoc", "qcom,bengal-system_noc", 21);
+	provider("bimc", "qcom,bengal-bimc", 22);
+	provider("cnoc", "qcom,bengal-config_noc", 23);
+	provider("apps-smmu@0xc600000", "qcom,qsmmu-v500", 24);
+	for (i = 0; i < sizeof(rails) / sizeof(*rails); i++) {
+		n = provider(rails[i].name, "qcom,rpm-smd-regulator-resource", 30 + i);
+		assert(!fdt_setprop_string(tree, n, "qcom,resource-name", "ldoa"));
+		assert(!fdt_setprop_u32(tree, n, "qcom,resource-id", rails[i].id));
+		n = fdt_add_subnode(tree, n, "regulator");
+		assert(n >= 0);
+		assert(!fdt_setprop_string(tree, n, "compatible", "qcom,rpm-smd-regulator"));
+		assert(!fdt_setprop_u32(tree, n, "phandle", 40 + i));
+		assert(!fdt_setprop_u32(tree, n, "qcom,set", 3));
+		assert(!fdt_setprop_u32(tree, n, "regulator-min-microvolt", rails[i].min));
+		assert(!fdt_setprop_u32(tree, n, "regulator-max-microvolt", rails[i].max));
+		assert(!fdt_setprop_u32(tree, n, "qcom,init-voltage", rails[i].initial));
+		if (rails[i].supply)
+			assert(!fdt_setprop_u32(tree, path("/soc/phy@1613000"), rails[i].supply, 40 + i));
+	}
+	n = provider("interconnect@1", "qcom,bengal-mmrt_virt", 25);
+	assert(!fdt_setprop_u32(tree, n, "#interconnect-cells", 1));
+	assert(!fdt_setprop_u32(tree, n, "qcom,util-factor", 139));
+	cells(n, "clocks", (unsigned int[]){ 20, 108, 20, 109 }, 4);
+	n = provider("qcom,mdss_dsi_phy0@5e94400", "qcom,dsi-phy", 26);
+	assert(!fdt_setprop_u32(tree, n, "vdda-0p9-supply", 40));
+	n = provider("qcom,mdss_dsi_ctrl0@5e94000", "qcom,dsi-ctrl", 27);
+	assert(!fdt_setprop_u32(tree, n, "vdda-1p2-supply", 43));
+	n = provider("qcom,mdss_mdp", "qcom,sde-kms", 28);
+	cells(n, "interconnects", (unsigned int[]){ 25, 14, 22, 512, 22, 0, 23, 530 }, 8);
+	assert(!topaz_scanout_check(tree));
+	cells(n, "qcom,sde-ib-bw-vote", (unsigned int[]){ 2400000, 0, 1600000 }, 3);
+	assert(topaz_scanout_check(tree));
+	n = path(wrapper);
+	cells(n, "interconnects", (unsigned int[]){ 21, 28, 22, 512, 21, 28, 23, 536,
+						    22, 0, 23, 558 }, 12);
+	assert(!fdt_setprop(tree, n, "interconnect-names", names, sizeof(names)));
+	n = path("/soc/usb@4e00000/dwc3@4e00000");
+	cells(n, "iommus", (unsigned int[]){ 24, 0x100, 0 }, 3);
+	assert(topaz_usb_fdt_check(tree, &usb));
+	assert(!topaz_usb_storage_check(tree, &usb));
+	cells(n, "iommus", (unsigned int[]){ 24, 0x120, 0 }, 3);
+	assert(topaz_usb_storage_check(tree, &usb));
+	/* The DSI and USB PHY share L4. A changed voltage invalidates both. */
+	n = path("/soc/ldo4/regulator");
+	assert(!fdt_setprop_u32(tree, n, "qcom,init-voltage", 720000));
+	assert(!topaz_scanout_check(tree));
+	assert(!topaz_usb_storage_check(tree, &usb));
+	puts("Topaz display and USB supplier binding tests passed");
+}
+
 static void storage_tests(void)
 {
 	static const struct {
@@ -528,9 +599,13 @@ static void storage_tests(void)
 	assert(!fdt_setprop_u32(tree, n, "regulator-max-microvolt", 3544000));
 	n = provider("ufs", "qcom,ufshc", 27);
 	assert(!fdt_setprop_u32(tree, n, "vcc-supply", 26));
-	assert(topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544000));
-	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 11, 2700000, 3544000));
-	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544001));
+	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544000, 2960000));
+	assert(!fdt_setprop_u32(tree, path("/soc/resource/l24"), "qcom,init-voltage", 2960000));
+	n = path("/soc/ufs");
+	assert(topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544000, 2960000));
+	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 11, 2700000, 3544000, 2960000));
+	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544001, 2960000));
+	assert(!topaz_storage_ldo(tree, n, "vcc-supply", 24, 2700000, 3544000, 2700000));
 
 	assert(!fdt_create_empty_tree(tree, sizeof(tree)));
 	assert(fdt_add_subnode(tree, 0, "__symbols__") >= 0);
@@ -538,12 +613,20 @@ static void storage_tests(void)
 	assert(n >= 0);
 	assert(!fdt_setprop_string(tree, n, "compatible", "qcom,rpmcc-sm6225"));
 	assert(!fdt_setprop_u32(tree, n, "clocks", 0));
-	assert(!topaz_storage_overlay(tree, sizeof(tree), 0));
-	assert(!topaz_storage_overlay(tree, sizeof(tree) - 1, 3));
-	assert(topaz_storage_overlay(tree, sizeof(tree), 3));
-	assert(topaz_fdt_u32(tree, n, "clocks", 3));
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 3, 50, 22));
+	n = fdt_add_subnode(tree, 0, "boot-display-bandwidth");
+	assert(n >= 0);
+	assert(!fdt_setprop_string(tree, n, "compatible", "xiaomi,topaz-abl-scanout"));
+	cells(n, "interconnects", (unsigned int[]){ 0, 14, 0, 512 }, 4);
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 0, 50, 22));
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 3, 0, 22));
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 3, 50, 0));
+	assert(!topaz_storage_overlay(tree, sizeof(tree) - 1, 3, 50, 22));
+	assert(topaz_storage_overlay(tree, sizeof(tree), 3, 50, 22));
+	assert(topaz_fdt_u32(tree, path("/clock-controller"), "clocks", 3));
+	assert(topaz_input_cells(tree, n, "interconnects", (unsigned int[]){ 50, 14, 22, 512 }, 4));
 	assert(fdt_path_offset(tree, "/__symbols__") == -FDT_ERR_NOTFOUND);
-	assert(!topaz_storage_overlay(tree, sizeof(tree), 4));
+	assert(!topaz_storage_overlay(tree, sizeof(tree), 4, 50, 22));
 	puts("Topaz UFS supplier binding tests passed");
 }
 
@@ -760,6 +843,7 @@ int main(void)
 	puts("Topaz input FDT binding tests passed");
 	ufs_tests();
 	storage_tests();
+	scanout_usb_tests();
 	power_tests();
 	usb_tests();
 	key_tests();

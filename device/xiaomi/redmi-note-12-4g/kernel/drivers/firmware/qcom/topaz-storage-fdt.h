@@ -17,7 +17,8 @@ static const struct topaz_noc topaz_nocs[] = {
 };
 
 static inline int topaz_storage_ldo(const void *fdt, int consumer, const char *name,
-				    unsigned int id, unsigned int min_uv, unsigned int max_uv)
+				    unsigned int id, unsigned int min_uv, unsigned int max_uv,
+				    unsigned int init_uv)
 {
 	int len, node, resource;
 	const fdt32_t *supply = fdt_getprop(fdt, consumer, name, &len);
@@ -28,6 +29,7 @@ static inline int topaz_storage_ldo(const void *fdt, int consumer, const char *n
 	if (node < 0 || !topaz_input_available(fdt, node) ||
 	    fdt_node_check_compatible(fdt, node, "qcom,rpm-smd-regulator") ||
 	    !topaz_fdt_u32(fdt, node, "qcom,set", 3) ||
+	    !topaz_fdt_u32(fdt, node, "qcom,init-voltage", init_uv) ||
 	    !topaz_fdt_u32(fdt, node, "regulator-min-microvolt", min_uv) ||
 	    !topaz_fdt_u32(fdt, node, "regulator-max-microvolt", max_uv))
 		return 0;
@@ -36,6 +38,33 @@ static inline int topaz_storage_ldo(const void *fdt, int consumer, const char *n
 	       !fdt_node_check_compatible(fdt, resource, "qcom,rpm-smd-regulator-resource") &&
 	       topaz_ufs_names(fdt, resource, "qcom,resource-name", "ldoa", sizeof("ldoa")) &&
 	       topaz_fdt_u32(fdt, resource, "qcom,resource-id", id);
+}
+
+/* ABL is still scanning out the splash while the storage PHY powers up. */
+static inline int topaz_scanout_check(const void *fdt)
+{
+	unsigned int rpm = topaz_ufs_provider(fdt, "qcom,rpmcc-khaje");
+	unsigned int mmrt = topaz_ufs_provider(fdt, "qcom,bengal-mmrt_virt");
+	unsigned int bimc = topaz_ufs_provider(fdt, "qcom,bengal-bimc");
+	const unsigned int clocks[] = { rpm, 108, rpm, 109 };
+	const unsigned int vote[] = { 2400000, 0, 1600000 };
+	const unsigned int path[] = { mmrt, 14, bimc, 512, bimc, 0,
+				      topaz_ufs_provider(fdt, "qcom,bengal-config_noc"), 530 };
+	int bus = fdt_path_offset(fdt, "/soc/interconnect@1");
+	int mdp = fdt_path_offset(fdt, "/soc/qcom,mdss_mdp");
+	int phy = fdt_path_offset(fdt, "/soc/qcom,mdss_dsi_phy0@5e94400");
+	int ctrl = fdt_path_offset(fdt, "/soc/qcom,mdss_dsi_ctrl0@5e94000");
+
+	return rpm && mmrt && bimc && path[6] && bus >= 0 && mdp >= 0 && phy >= 0 && ctrl >= 0 &&
+	       fdt_get_phandle(fdt, bus) == mmrt &&
+	       topaz_fdt_u32(fdt, bus, "#interconnect-cells", 1) &&
+	       topaz_input_cells(fdt, bus, "clocks", clocks, 4) &&
+	       topaz_fdt_u32(fdt, bus, "qcom,util-factor", 139) &&
+	       !fdt_node_check_compatible(fdt, mdp, "qcom,sde-kms") &&
+	       topaz_input_cells(fdt, mdp, "interconnects", path, 8) &&
+	       topaz_input_cells(fdt, mdp, "qcom,sde-ib-bw-vote", vote, 3) &&
+	       topaz_storage_ldo(fdt, phy, "vdda-0p9-supply", 4, 720000, 1050000, 880000) &&
+	       topaz_storage_ldo(fdt, ctrl, "vdda-1p2-supply", 18, 1100000, 1300000, 1232000);
 }
 
 static inline int topaz_storage_nocs(const void *fdt, const struct topaz_input_fdt *board)
@@ -105,12 +134,14 @@ static inline const char *topaz_storage_check(const void *fdt, const struct topa
 	    !fdt_getprop(fdt, ufs->host, "vdd-hba-fixed-regulator", NULL) ||
 	    !topaz_ufs_rail(fdt, ufs->host, "vdd-hba-supply", "gcc_ufs_phy_gdsc"))
 		return "UFS GDSC";
-	if (!topaz_storage_ldo(fdt, ufs->host, "vcc-supply", 24, 2700000, 3544000) ||
-	    !topaz_storage_ldo(fdt, ufs->host, "vccq2-supply", 11, 1700000, 1950000) ||
-	    !topaz_storage_ldo(fdt, ufs->host, "qcom,vddp-ref-clk-supply", 18, 1100000, 1300000) ||
-	    !topaz_storage_ldo(fdt, ufs->phy, "vdda-phy-supply", 4, 720000, 1050000) ||
-	    !topaz_storage_ldo(fdt, ufs->phy, "vdda-pll-supply", 18, 1100000, 1300000))
+	if (!topaz_storage_ldo(fdt, ufs->host, "vcc-supply", 24, 2700000, 3544000, 2960000) ||
+	    !topaz_storage_ldo(fdt, ufs->host, "vccq2-supply", 11, 1700000, 1950000, 1800000) ||
+	    !topaz_storage_ldo(fdt, ufs->host, "qcom,vddp-ref-clk-supply", 18, 1100000, 1300000, 1232000) ||
+	    !topaz_storage_ldo(fdt, ufs->phy, "vdda-phy-supply", 4, 720000, 1050000, 880000) ||
+	    !topaz_storage_ldo(fdt, ufs->phy, "vdda-pll-supply", 18, 1100000, 1300000, 1232000))
 		return "PM6125 LDO resources";
+	if (!topaz_scanout_check(fdt))
+		return "ABL display rails or bandwidth";
 	if (!topaz_storage_nocs(fdt, board))
 		return "Bengal interconnects";
 	intc = fdt_path_offset(fdt, "/soc/interrupt-controller@f200000");
@@ -139,12 +170,20 @@ static inline const char *topaz_storage_check(const void *fdt, const struct topa
 }
 
 /* Only local fixups are needed. Do not require symbols in the ABL tree. */
-static inline int topaz_storage_overlay(void *dtbo, unsigned int size, unsigned int xo)
+static inline int topaz_storage_overlay(void *dtbo, unsigned int size, unsigned int xo,
+				       unsigned int mmrt, unsigned int bimc)
 {
+	const unsigned int empty[] = { 0, 14, 0, 512 };
+	fdt32_t path[] = { cpu_to_fdt32(mmrt), cpu_to_fdt32(14),
+			  cpu_to_fdt32(bimc), cpu_to_fdt32(512) };
 	int node, symbols;
 
-	if (!xo || size < sizeof(struct fdt_header) || fdt_check_header(dtbo) ||
+	if (!xo || !mmrt || !bimc || size < sizeof(struct fdt_header) || fdt_check_header(dtbo) ||
 	    fdt_totalsize(dtbo) > size || fdt_path_offset(dtbo, "/__fixups__") != -FDT_ERR_NOTFOUND)
+		return 0;
+	node = fdt_node_offset_by_compatible(dtbo, -1, "xiaomi,topaz-abl-scanout");
+	if (node < 0 || !topaz_input_cells(dtbo, node, "interconnects", empty, 4) ||
+	    fdt_setprop_inplace(dtbo, node, "interconnects", path, sizeof(path)))
 		return 0;
 	node = fdt_node_offset_by_compatible(dtbo, -1, "qcom,rpmcc-sm6225");
 	if (node < 0 || !topaz_fdt_u32(dtbo, node, "clocks", 0) ||

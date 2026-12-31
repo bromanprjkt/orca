@@ -1,6 +1,6 @@
 # Topaz userdebug
 
-Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` dengan Alpine ARM64 di UFS internal. Image ext4 konsol dan Qt telah [diperiksa pada host](INTEGRATION.md#topaz-userdebug-pada-ufs). Boot dari UFS dan persistensi di perangkat berstatus `NOT_TESTED`.
+Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` dengan Alpine ARM64 di UFS internal. Image ext4 konsol dan Qt telah [diperiksa pada host](INTEGRATION.md#topaz-userdebug-pada-ufs). Pada [uji awal perangkat](INTEGRATION.md#uji-boot-ufs-topaz), banner OpenRC tidak terlihat. Mount ext4 dan persistensi masih perlu dikonfirmasi.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
 
@@ -11,6 +11,19 @@ Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` den
 3. [Program init](../system/userdebug/init.sh) memeriksa arsitektur, rilis kernel dan profil. Entri root dalam `/proc/self/mountinfo` menentukan nomor perangkat blok. Nomor itu harus menunjuk ke partisi `userdata` pada pengendali UFS `0x04804000` di sysfs. Setelah cocok, init memasang ulang root dengan `rw,nosuid,nodev` dan menjalankan BusyBox init. Jika pemeriksaan gagal, init mencetak tahap terakhir dan berhenti tanpa membuka shell.
 4. [OpenRC](../system/init/inittab) menjalankan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userdebug/topaz-session.sh) memeriksa Khaje ID 518, ID board Topaz dan sambungan ST21. [Diagnostik USB ORCA](TESTING.md#log-usb-topaz) tersedia setelah layanan dimulai dan pengendali USB terikat. Kegagalan sebelum mount memerlukan log konsol awal.
 5. Profil grafis menjalankan Qt Quick dengan akun khusus `orca` (UID 1000, login dinonaktifkan). Direktori `/home/orca` menyimpan berkas dan konfigurasi. Direktori `/run/orca` menampung log serta data sementara. [Layar kunci](SECURITY.md#kunci-layar) tampil sebelum Beranda. Penyimpanan belum terenkripsi.
+
+## Diagnosis sebelum OpenRC
+
+| Penanda konsol | Makna |
+|---|---|
+| `ORCA Topaz ABL scanout bandwidth active` | Driver berhasil meminta bandwidth untuk layar firmware. |
+| `ORCA Topaz GPT` | `found` berarti label `userdata` sudah ditemukan. `pending` berarti pencarian masih dapat berlanjut selama `rootwait`. |
+| `ORCA Topaz pre-init` dan `ORCA Topaz UFS` | Jika kernel masih dalam tahap `SYSTEM_SCHEDULING` sekitar 12 detik setelah pemeriksaan GPT, kedua baris melaporkan status RPM, SMMU, layar, PHY, host dan BIMC. |
+| `VFS: Mounted root` | Kernel berhasil memasang root awal. Periksa jenis sistem berkas dan mode baca saja. |
+| `Run /sbin/orca-init as init process` | Kernel mencoba menjalankan PID 1. |
+| `ORCA userdebug` dengan `ext4 rw` | Init memvalidasi partisi dan memasang ulang root dalam mode baca tulis sebelum menyerahkan kendali ke BusyBox. |
+
+Jika keluaran layar berhenti, catat baris terakhir yang terbaca. Hilangnya banner OpenRC saja belum cukup untuk memastikan kernel berhenti. Laporan USB memerlukan layanan sesi yang dimulai setelah OpenRC. Pertahankan `userdata` saat mendiagnosis kernel agar rootfs tetap tersedia.
 
 ## Layanan profil grafis
 

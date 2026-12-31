@@ -223,6 +223,8 @@ def build(folder, userdata):
                         "drivers/interconnect/qcom/khaje.o", "drivers/interconnect/qcom/icc-rpm.o",
                         "drivers/interconnect/qcom/icc-common.o", "drivers/interconnect/qcom/smd-rpm.o",
                         "drivers/firmware/qcom/topaz-storage.o", "drivers/firmware/qcom/topaz-ufs.dtbo.o",
+                        "drivers/firmware/qcom/topaz-usb.o", "drivers/usb/dwc3/dwc3-qcom-legacy.o",
+                        "drivers/phy/qualcomm/phy-qcom-snps-femto-v2.o",
                         "drivers/clk/qcom/clk-smd-rpm.o", "drivers/regulator/qcom_smd-regulator.o",
                         "drivers/rpmsg/qcom_glink_rpm.o", "drivers/soc/qcom/smd-rpm.o",
                         "drivers/iommu/arm/arm-smmu/arm-smmu-qcom.o",

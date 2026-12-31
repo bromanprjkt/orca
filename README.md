@@ -2,7 +2,7 @@
 
 ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
 
-**Status pada 30 Desember 2026.** Versi terdahulu mencapai Beranda dan menerima sentuhan dasar pada Topaz. Profil `userdebug` kini memisahkan kernel dan sistem berkas. Boot dari UFS belum diuji pada perangkat. Pratinjau QEMU ARM64 tersedia untuk pengujian antarmuka.
+**Status pada 31 Desember 2026.** Versi terdahulu mencapai Beranda dan menerima sentuhan dasar pada Topaz. Pada [uji awal boot dari UFS](documentation/INTEGRATION.md#uji-boot-ufs-topaz), layar kehilangan keluaran konsol sebelum banner OpenRC terlihat. Pratinjau QEMU ARM64 tersedia untuk pengujian antarmuka.
 
 ## Menjalankan ORCA
 

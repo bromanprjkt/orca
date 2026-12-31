@@ -209,8 +209,10 @@ static bool __init topaz_ufs_prepare(const void *fdt, const struct topaz_input_f
 		topaz_input_remove(host, "vdd-hba-supply");
 		topaz_input_remove(host, "vdd-hba-fixed-regulator");
 		/* qnoc_probe now votes on the bus clocks through SMD RPM. */
-		for (i = 0; i < ARRAY_SIZE(topaz_nocs); i++) {
-			struct device_node *noc = of_find_node_by_path(topaz_nocs[i].path);
+		for (i = 0; i <= ARRAY_SIZE(topaz_nocs); i++) {
+			const char *path = i == ARRAY_SIZE(topaz_nocs) ?
+				"/soc/interconnect@1" : topaz_nocs[i].path;
+			struct device_node *noc = of_find_node_by_path(path);
 
 			if (!noc) {
 				change_error = -ENODEV;

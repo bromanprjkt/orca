@@ -203,7 +203,7 @@
       "drivers/mailbox/qcom-apcs-ipc-mailbox.c": "0bde049220a9bdb1bc560b61a30ed4edefac2a1f9c950a12f83e2de2a112ff9d"
     },
     "patched_sha256": {
-      "drivers/clk/qcom/clk-smd-rpm.c": "892ae46b1ec6010ce41ea9d4eec12625d171cfe7442caf1202a2d80d20868bf4",
+      "drivers/clk/qcom/clk-smd-rpm.c": "8fbee69fe5ec3cca1fe74928226edc739ca24e60d933e066f5bcccb6e615e83b",
       "Documentation/devicetree/bindings/clock/qcom,rpmcc.yaml": "5cece4109f1959777bd5361df8882d7d70d459a9aef0de22a2799e733705f9e5",
       "Documentation/devicetree/bindings/mailbox/qcom,apcs-kpss-global.yaml": "e47fb75f4f4baed8b64b90a3f474cb1ffb0bef46f2bec3393c11a04673adeac8",
       "Documentation/devicetree/bindings/remoteproc/qcom,rpm-proc.yaml": "452a46acbfa5b2ba7811e615dcd4b0cafef9280597cc4e4f59135dce1a11a2b7",

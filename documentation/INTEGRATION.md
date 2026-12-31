@@ -2,6 +2,14 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Uji boot UFS Topaz
+
+Pada 31 Desember 2026, [run 52835885830](https://github.com/bromanprjkt/orca/actions/runs/52835885830) untuk revisi `429e93c4339f` menghasilkan `boot.img` dan `userdata.ext4` grafis. Verifikasi arsip dan pasangan artefak lulus. Fastboot melaporkan penulisan `userdata` dan `boot_a` berhasil tanpa perubahan slot.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Pada Topaz dengan panel IPS pengganti, log kernel menghilang sebelum banner OpenRC terlihat. Bagian bawah layar menampilkan pola putih bergerak di atas latar hitam. Host melaporkan kesalahan USB `-71` dan tidak menerima laporan ORCA. Tahap terakhir boot, hasil mount ext4 serta penyebab hilangnya tampilan belum diketahui.
+
+Perubahan kernel berikutnya mempertahankan tegangan awal L4 dan L18, meminta bandwidth MDP ke DDR dan menghubungkan DWC3 ke SMMU serta regulator PM6125. Pemeriksaan lokal mencakup 57 objek AArch64 (`COMPILED`), penerapan overlay pada DTB referensi dan uji negatif jalur USB serta layar dengan ASan dan UBSan (`UNIT_TESTED`). [Penanda boot](USERDEBUG.md#diagnosis-sebelum-openrc) membedakan penemuan partisi, mount awal dan eksekusi init.
+
 ## Profil grafis dan layanan Topaz
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.
@@ -13,7 +21,7 @@ Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM
 | Klien Qt | `EMULATOR_TESTED` | 24 hasil Qt natif dan 13 hasil Qt ARM64 dengan QEMU user, platform offscreen dan backend perangkat lunak. Cakupan mencakup layar kunci, pilihan zona, telemetri daya, navigasi dan panel jaringan. |
 | Layanan | `INTEGRATION_TESTED` | Lima hasil QtTest pada bus D-Bus privat dengan endpoint uji. Pemeriksaan meliputi profil Wi-Fi dan data, agen Bluetooth serta respons sidik jari. Layanan pada ponsel belum dijalankan. |
 | Sistem berkas | `INTEGRATION_TESTED` | Perakitan grafis 512 MiB memeriksa 103 paket ARM64, dependensi dinamis, checksum, `e2fsck -fn`, izin dan runlevel. |
-| Perangkat | `NOT_TESTED` | Boot UFS, eksekusi Adreno, kelancaran 60 Hz, radio, registrasi SIM, pengisian dan autentikasi biometrik belum dibuktikan pada profil ini. |
+| Perangkat | `NOT_TESTED` | Eksekusi Adreno, kelancaran 60 Hz, radio, registrasi SIM, pengisian dan autentikasi biometrik belum dibuktikan pada profil ini. |
 
 Uji awal menemukan penulisan zona waktu yang tertunda, peringatan baterai berulang setelah kabel dilepas dan identitas layanan yang kosong pada balasan Qt D-Bus. Perbaikan menyimpan zona sebelum sinkronisasi, mengaktifkan ulang peringatan di atas 25% dan mengambil identitas layanan dari pengelola bus sebelum akses sensor. Validasi awal juga mengharapkan satu clock FIFO dan mode `0644` untuk `zone.tab`. Pemeriksa sekarang memeriksa SE1 dan SE2 serta mode `0444` dari paket zona waktu.
 

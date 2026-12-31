@@ -180,6 +180,15 @@ class TopazUserdebugTests(unittest.TestCase):
                 session.check_config(self.config)
         self.assertTrue(set(kernel.TOPAZ_STORAGE).issubset(kernel.SOURCES))
 
+    def test_display_rails_keep_firmware_voltage_during_ufs_probe(self):
+        overlay = next(path for path in kernel.TOPAZ_STORAGE if path.name == "topaz-ufs.dtso").read_text()
+        for rail, voltage in ((4, 880000), (18, 1232000)):
+            node = re.search(rf"\bl{rail}\s*\{{([^}}]+)\}};", overlay)
+            self.assertIsNotNone(node)
+            for prop in ("regulator-boot-on;", "regulator-always-on;",
+                         f"regulator-min-microvolt = <{voltage}>;"):
+                self.assertIn(prop, node[1])
+
     def test_khaje_interconnect_routes_match_firmware_endpoints(self):
         source = kernel.TOPAZ_STORAGE[0].read_text()
         ids = {name: int(value) for name, value in re.findall(r"\b([A-Z_]+) = (\d+)", source)}
@@ -189,7 +198,8 @@ class TopazUserdebugTests(unittest.TestCase):
             self.assertNotIn(ids[node], links)
             self.assertIn(f"[{node}] = &{name},", source)
             links[ids[node]] = {ids[target] for target in targets}
-        for route in ((29, 573, 17, 569, 3, 512), (0, 513, 18, 566, 8, 574), (0, 513, 18, 572)):
+        for route in ((29, 573, 17, 569, 3, 512), (0, 513, 18, 566, 8, 574), (0, 513, 18, 572),
+                      (14, 564, 1, 512), (28, 573, 17, 569, 3, 512), (0, 513, 18, 566, 8, 558)):
             for src, dst in zip(route, route[1:]):
                 self.assertIn(dst, links[src])
             self.assertIn(route[-1], links)
