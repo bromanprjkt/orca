@@ -8,12 +8,13 @@ import subprocess
 
 from alpine_sysroot import fetch, require, sha256
 from arm64_probe import ROOT
+import firmware_tools
 
 LOCK = ROOT / "build/firmware/topaz.json"
 SERVICE = ROOT / "system/userdebug/device-firmware.sh"
 SPEC = json.loads(LOCK.read_text())
 NOTICES = [ROOT / "LICENSES" / name for name in SPEC["notices"]]
-SOURCES = [Path(__file__).resolve(), LOCK, SERVICE, *NOTICES]
+SOURCES = [Path(__file__).resolve(), LOCK, SERVICE, *NOTICES, *firmware_tools.SOURCES]
 ZAP_NAMES = ("a610_zap.mdt", *(f"a610_zap.b{i:02d}" for i in range(32)))
 
 
@@ -41,6 +42,7 @@ def install(tree):
     dest = tree / "sbin/orca-device-firmware"
     shutil.copyfile(SERVICE, dest)
     dest.chmod(0o700)
+    firmware_tools.install(tree)
 
 
 def check_ext4(image):
@@ -63,3 +65,4 @@ def check_ext4(image):
         target = '/run/orca/device-firmware/image/' + name
         require("Type: symlink" in stat and f'Fast link dest: "{target}"' in stat,
                 "wrong device-local ZAP link in ext4")
+    firmware_tools.verify_files(lambda path: read("cat " + path))

@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 31 Desember 2026. [Boot UFS Topaz](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC. Dua pembacaan USB mengonfirmasi root ext4 baca-tulis serta laporan sentuhan tanpa error. Power, volume bawah, GPU dan radio belum aktif. Interval frame gagal mencapai 60 Hz. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+Pembaruan 31 Desember 2026. [Uji fisik terbaru](INTEGRATION.md#uji-fisik-pembaruan-gpu-cpufreq-dan-pon) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. CPUFreq dua klaster, sentuhan dan tombol power berfungsi. IRQ kedua tombol volume tercatat, tetapi efek volume belum terverifikasi. GPU dan radio belum aktif. Median interval frame dalam snapshot berada pada 29–35 ms, sehingga target 60 Hz belum tercapai. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -17,7 +17,9 @@ Pembaruan 31 Desember 2026. [Boot UFS Topaz](INTEGRATION.md#boot-ufs-dan-usb-set
 | 3 | [Probe sebelum kernel](BOOT.md#probe-sebelum-kernel) | `IMPLEMENTED` | `COMPILED` | Image ARM64 mandiri dan dua kontainer 32 KiB dengan satu perbedaan field header. Uji native, dua kompilasi bersih dan pembaca AOSP lulus. Belum ada bukti fisik untuk probe. |
 | 4 | [Inventaris Linux](HARDWARE.md#inventaris-linux) | `IMPLEMENTED` | `EMULATOR_TESTED` | Enumerasi pada mesin `virt`. Fungsi periferal kedua ponsel belum diuji di ORCA. |
 | 4 | Jaringan dan memori virtual | `IMPLEMENTED` | `EMULATOR_TESTED` | UDP dua arah, DHCP dari shell, pembatasan cgroup dan swap zRAM lulus di [QEMU](QEMU.md). |
-| 5 | [Shell Qt Quick](SHELL.md) | `IN_PROGRESS` | `EMULATOR_TESTED` | Navigasi, gestur dan siklus Ethernet lulus pada kernel ORCA. |
+| 5 | [Shell Qt Quick](SHELL.md) | `IN_PROGRESS` | `EMULATOR_TESTED` | Navigasi, gestur dan siklus Ethernet lulus pada kernel ORCA pada revisi terdahulu. Verifikasi rombakan tampilan dicatat terpisah. |
+| 5 | [Rombakan tampilan shell](INTEGRATION.md#papan-ketik-gerak-antarmuka-dan-slider-perangkat) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Kartu dengan tangkapan halaman nyata, papan ketik, transisi, slider kecerahan serta volume lulus pengujian native Qt dengan 28 hasil offscreen. Kompilasi ARM64 dan pengujian revisi ini di Topaz masih diperlukan. |
+| 5 | [Material kaca](INTEGRATION.md#material-kaca-dan-perataan-pencarian) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Pembiasan wallpaper dan pantulan tepi lulus uji OpenGL native. Jalur CPU dan pengurangan transparansi diuji terpisah. GPU Topaz belum diuji untuk efek ini. |
 | 6 | [Binder](ANDROID.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Transaksi IPC pada binderfs privat di profil `virt`. |
 | 6 | Runtime Android | `BLOCKED` | `NOT_TESTED` | Belum ada sesi Waydroid atau pengujian APK. |
 | 7 | [Aplikasi native](SHELL.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Berkas, Setelan dan PIN berada di shell. Kamera membutuhkan Qt Multimedia. Firefox memerlukan sesi Wayland. Pengelola paket hanya untuk pengembangan. |
@@ -31,13 +33,13 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
 | GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
-| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Gagal aktif pada run 52947000860. Adaptor GPU menolak node, GPUCC menunggu suplai S5 dan SQE belum tersedia. Sesi memakai rasterisasi CPU. |
+| Akselerasi Qt pada GPU Topaz | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 gagal aktif pada reservasi ZAP dan shader perangkat yang belum ditemukan. Sesi tetap memakai rasterisasi CPU. |
 | Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
 | Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Modem, radio, sensor dan layanan di perangkat belum diuji. |
 | Baterai dan pengisian | `IN_PROGRESS` | `COMPILED` | SM5602 dan BQ2589x memakai I²C SE1. Verifikasi telemetri dan proteksi termal fisik masih terbuka. |
-| Pemilihan inti dan pengukuran frame | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52947000860 mencatat median interval sekitar 120 ms dan P95 hingga 194,66 ms. Target 60 Hz gagal. Dampak pemilihan inti belum diisolasi. |
-| Tombol PM6125 dan penguncian layar | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52947000860 mendeteksi satu `gpio-keys` dan IRQ volume atas. Validasi PON masih gagal, sehingga power dan volume bawah belum tersedia. Penguncian Qt diuji terpisah. |
-| PHY USB Femto v2 dan protokol ORCA | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 52947000860 menerima `HELLO` serta kelima laporan dua kali setelah penyambungan ulang kabel. UDC `configured` pada laporan kedua. Stabilitas jangka panjang belum diuji. |
+| CPUFreq dan pengukuran frame | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengaktifkan dua kebijakan qcom-cpufreq-hw dengan schedutil. Snapshot median interval 29–35 ms. Target 60 Hz belum tercapai. |
+| Tombol PM6125 dan penguncian layar | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengikat power, resin dan gpio-keys. Power berfungsi pada uji manual. Volume belum memberi efek yang diharapkan. |
+| PHY USB Femto v2 dan protokol ORCA | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Laporan lengkap run 52957689787 diterima lewat protokol ORCA. UDC configured pada laporan berikutnya. Koneksi masih memerlukan penyambungan ulang. |
 | Presentasi DRM dumb buffer | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Backend aktif pada run 52742104726. Kelancaran masih gagal. Rasterisasi tetap CPU, scanout fisik belum diukur. |
 
 ## Prioritas berikutnya

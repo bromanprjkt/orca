@@ -3,6 +3,7 @@
 #include "Connectivity.h"
 #include "CpuAffinity.h"
 #include "DeviceKeys.h"
+#include "DisplayBrightness.h"
 #include "FrameTiming.h"
 #include "SystemInfo.h"
 #include "Inventory.h"
@@ -84,6 +85,7 @@ int main(int argc, char **argv)
     app.installEventFilter(&screenLock);
     const auto platform = QGuiApplication::platformName();
     DeviceKeys deviceKeys(platform == "linuxfb" || platform == "eglfs", qEnvironmentVariable("ORCA_KEY_DEVICES"));
+    DisplayBrightness displayBrightness(platform == "linuxfb" || platform == "eglfs");
     QObject::connect(&deviceKeys, &DeviceKeys::powerPressed, &screenLock, &ScreenLock::toggleScreen);
     app.installEventFilter(&deviceKeys);
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &screenLock,
@@ -98,6 +100,7 @@ int main(int argc, char **argv)
                                  {"battery", QVariant::fromValue(&battery)},
                                  {"screenLock", QVariant::fromValue(&screenLock)},
                                  {"deviceKeys", QVariant::fromValue(&deviceKeys)},
+                                 {"displayBrightness", QVariant::fromValue(&displayBrightness)},
                                  {"appServices", QVariant::fromValue(&services)},
                                  {"connectivity", QVariant::fromValue(&connectivity)},
                                  {"memory", QVariant::fromValue(&memory)},

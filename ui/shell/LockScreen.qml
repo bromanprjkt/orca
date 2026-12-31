@@ -6,125 +6,156 @@ FocusScope {
     id: screen
     required property var host
     readonly property var lock: host.screenLock
-    property bool entering: !lock.ready
     readonly property bool compact: height < 540
+    property bool entering: !lock.ready
+    property real pinReveal: entering ? 1 : 0
+    Behavior on pinReveal {
+        enabled: !screen.host.reduced
+        NumberAnimation {
+            duration: 300
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: screen.host.motion.curve
+            onRunningChanged: screen.host.secureAnimating = running
+        }
+    }
+    Component.onDestruction: if (host) host.secureAnimating = false
     objectName: "lockScreen"
     focus: true
-    function reveal(): void {
+    function reveal(destination = ""): void {
         if (!lock.ready || lock.screenOff) return
+        host.unlockDestination = destination
         if (lock.configured) entering = true
         else lock.dismiss()
     }
-    Keys.onEscapePressed: if (lock.ready && !lock.busy) entering = false
-    Rectangle { anchors.fill: parent; color: "#092348" }
-    Image {
-        anchors.fill: parent
-        source: "art/tide.svg"
-        sourceSize: Qt.size(390, 760)
-        fillMode: Image.PreserveAspectCrop
-        visible: !screen.host.memory.low
+    function cancelPin(): void {
+        host.unlockDestination = ""
+        entering = false
     }
+    Keys.onEscapePressed: if (lock.ready && !lock.busy) cancelPin()
+    Wallpaper { anchors.fill: parent; soft: screen.entering }
     Rectangle {
         anchors.fill: parent
-        visible: !screen.entering
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#55001536" }
-            GradientStop { position: 0.51; color: "#00001536" }
-            GradientStop { position: 0.72; color: "#13001536" }
-            GradientStop { position: 1; color: "#db011531" }
+        color: screen.entering ? (screen.host.opaque ? "#263537" : "#88242b2e") : "transparent"
+        gradient: screen.entering ? null : shade
+        Gradient {
+            id: shade
+            GradientStop { position: 0; color: "#71000e16" }
+            GradientStop { position: 0.43; color: "#08000e16" }
+            GradientStop { position: 1; color: "#65000e16" }
         }
-    }
-    Rectangle {
-        anchors.fill: parent
-        color: screen.host.opaque ? "#0a2548" : "#e509203f"
-        visible: screen.entering
     }
     StatusStrip { host: screen.host; width: screen.width; secure: true }
     Item {
         anchors.fill: parent
-        visible: !screen.entering
-        Column {
-            id: header
-            y: Math.max(52, Math.round(screen.height * 0.112))
+        visible: screen.pinReveal < 1
+        enabled: !screen.entering
+        opacity: 1 - screen.pinReveal
+        transform: Translate { y: Math.round(-55 * screen.pinReveal) }
+        DragHandler {
+            target: null
+            xAxis.enabled: false
+            property bool opening: false
+            onActiveTranslationChanged: if (activeTranslation.y < -48) opening = true
+            onActiveChanged: {
+                if (active) opening = false
+                else if (opening) { opening = false; screen.reveal() }
+            }
+        }
+        ClockFace {
+            host: screen.host
             width: parent.width
-            spacing: screen.compact ? 3 : 7
-            Image {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 24; height: 24
-                source: "art/lock.svg"
+            y: screen.compact ? 52 : Math.round(screen.height * 0.09)
+            showLock: true
+            compact: screen.compact
+            timeName: "lockTime"
+        }
+        Label {
+            visible: screen.host.battery.charging && screen.host.battery.percent >= 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: screen.compact ? 213 : screen.height * 0.35
+            text: "Mengisi daya · " + screen.host.battery.percent + "%"
+            font.pixelSize: 15
+            font.weight: Font.Medium
+            color: "white"
+        }
+        component LockAction: Button {
+            id: action
+            required property string symbol
+            width: 52
+            height: 52
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: screen.compact ? 73 : 102
+            background: GlassSurface {
+                host: screen.host
+                radius: 26
+                pressed: action.down
+                highlighted: action.visualFocus
+                tintStrength: 0.3
             }
-            Label {
-                objectName: "lockDate"
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: screen.host.today
-                font.pixelSize: screen.compact ? 16 : 20
-                font.weight: Font.Medium
-                color: "#f2f8ff"
-            }
-            Label {
-                objectName: "lockTime"
-                width: parent.width - 30
-                anchors.horizontalCenter: parent.horizontalCenter
-                topPadding: -Math.round(font.pixelSize * 0.15)
-                bottomPadding: topPadding
-                text: screen.host.clock
-                font.pixelSize: Math.round(Math.min(screen.height * 0.194, screen.width * 0.315))
-                font.letterSpacing: -3
-                font.weight: Font.DemiBold
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: 36
-                maximumLineCount: 1
-                horizontalAlignment: Text.AlignHCenter
-                color: "white"
-            }
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: screen.host.battery.charging && screen.host.battery.percent >= 0
-                text: "Mengisi daya · " + screen.host.battery.percent + "%"
-                font.pixelSize: 15; font.weight: Font.DemiBold
-                color: "white"
-            }
+            contentItem: UiSymbol { name: action.symbol; anchors.centerIn: parent; width: 25; height: 25 }
+            Keys.onReturnPressed: click()
+        }
+        LockAction {
+            objectName: "lockQuiet"
+            symbol: "focus"
+            anchors.left: parent.left
+            anchors.leftMargin: screen.compact ? 24 : 35
+            Accessible.name: screen.host.quiet ? "Matikan Jangan Ganggu" : "Aktifkan Jangan Ganggu"
+            Accessible.checkable: true
+            Accessible.checked: screen.host.quiet
+            onClicked: screen.host.toggle("quiet")
+            Rectangle { visible: screen.host.quiet; anchors.right: parent.right; width: 9; height: 9; radius: 5; color: "#98e5c2" }
+        }
+        LockAction {
+            objectName: "lockCamera"
+            symbol: "camera-glyph"
+            anchors.right: parent.right
+            anchors.rightMargin: screen.compact ? 24 : 35
+            Accessible.name: "Buka kunci untuk Kamera"
+            onClicked: screen.reveal("Kamera")
         }
         Button {
             id: open
             objectName: "unlockAction"
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: screen.compact ? 10 : 23
+            anchors.bottomMargin: 25
             anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width - 24; height: 65
+            width: parent.width - 32
+            height: 48
             focus: visible
             text: screen.lock.configured ? "Usap ke atas untuk memasukkan PIN" : "Usap ke atas untuk membuka"
             Accessible.name: screen.lock.configured ? "Masukkan PIN" : "Buka layar"
-            background: Rectangle { color: "transparent"; radius: 16; border.color: open.visualFocus ? "white" : "transparent" }
+            background: Rectangle { color: "transparent"; radius: 12; border.color: open.visualFocus ? "white" : "transparent" }
             contentItem: Label {
-                text: open.text; color: "white"; font.weight: Font.Medium; font.pixelSize: 15
-                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                text: open.text
+                color: "white"
+                font.weight: Font.Medium
+                font.pixelSize: screen.compact ? 13 : 14
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap
             }
             onClicked: screen.reveal()
             Keys.onReturnPressed: click()
         }
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 10
-            width: Math.min(134, parent.width * 0.36); height: 5; radius: 3; color: "white"
-        }
-        MouseArea {
-            anchors.fill: parent
-            property point start
-            onPressed: mouse => start = Qt.point(mouse.x, mouse.y)
-            onReleased: mouse => {
-                const dy = start.y - mouse.y
-                const dx = Math.abs(start.x - mouse.x)
-                if (dy > 48 && dy > dx || (Math.hypot(dx, dy) < 9 && start.y >= open.y)) screen.reveal()
-            }
-        }
     }
     Loader {
         anchors.fill: parent
-        anchors.topMargin: 46
-        active: screen.entering
-        focus: active
-        sourceComponent: PinPage { host: screen.host; unlocking: true; onCancel: screen.entering = false }
+        anchors.topMargin: 48
+        active: screen.entering || screen.pinReveal > 0
+        enabled: screen.entering
+        focus: screen.entering
+        opacity: screen.pinReveal
+        transform: Translate { y: Math.round(70 * (1 - screen.pinReveal)) }
+        sourceComponent: UnlockPad { host: screen.host; onCancel: screen.cancelPin() }
+    }
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10
+        width: Math.min(134, parent.width * 0.36)
+        height: 5
+        radius: 3
+        color: "white"
     }
 }

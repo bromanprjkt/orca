@@ -21,6 +21,9 @@ class DeviceKeys final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString volumeMessage READ volumeMessage NOTIFY volumeMessageChanged)
+    Q_PROPERTY(int volumePercent READ volumePercent NOTIFY volumeChanged)
+    Q_PROPERTY(bool volumeHeld READ volumeHeld NOTIFY volumeHeldChanged)
+    Q_PROPERTY(bool volumeBusy READ volumeBusy NOTIFY volumeChanged)
     Q_PROPERTY(int deviceCount READ deviceCount CONSTANT)
 
 public:
@@ -48,12 +51,30 @@ public:
     }
 
     QString volumeMessage() const { return message; }
+    int volumePercent() const { return percent; }
+    bool volumeHeld() const { return heldKeys != 0; }
+    bool volumeBusy() const { return busy; }
     int deviceCount() const { return count; }
+
+    Q_INVOKABLE void refreshVolume()
+    {
+        if (native && !busy) runVolume();
+    }
+
+    Q_INVOKABLE void setVolume(int value)
+    {
+        if (!native || value < 0 || value > 100) return;
+        pendingTarget = value;
+        pending = 0;
+        if (!busy) runVolume();
+    }
 
 signals:
     void powerPressed();
     void volumeRequested(int direction);
     void volumeMessageChanged();
+    void volumeChanged();
+    void volumeHeldChanged();
 
 protected:
     bool eventFilter(QObject *, QEvent *event) override
@@ -63,6 +84,8 @@ protected:
         const bool power = key->key() == Qt::Key_PowerOff || key->key() == Qt::Key_Sleep;
         const int direction = key->key() == Qt::Key_VolumeUp ? 1 : key->key() == Qt::Key_VolumeDown ? -1 : 0;
         if (!power && !direction) return false;
+        if (direction && !key->isAutoRepeat())
+            setHeld(direction, event->type() == QEvent::KeyPress);
         if (event->type() == QEvent::KeyPress) {
             if (power && !key->isAutoRepeat()) emit powerPressed();
             else if (direction) changeVolume(direction);
@@ -71,6 +94,22 @@ protected:
     }
 
 private:
+    void setHeld(int direction, bool pressed)
+    {
+        const bool wasHeld = volumeHeld();
+        const unsigned mask = direction > 0 ? 1 : 2;
+        if (pressed) heldKeys |= mask;
+        else heldKeys &= ~mask;
+        if (wasHeld != volumeHeld()) emit volumeHeldChanged();
+    }
+
+    void releaseVolumeKeys()
+    {
+        if (!heldKeys) return;
+        heldKeys = 0;
+        emit volumeHeldChanged();
+    }
+
     template<size_t N> static bool bit(const std::array<unsigned long, N> &bits, unsigned int key)
     {
         constexpr auto width = sizeof(unsigned long) * 8;
@@ -100,24 +139,28 @@ private:
                 const auto bytes = ::read(fd, events, sizeof(events));
                 if (bytes < 0 && errno == EINTR) continue;
                 if (bytes < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
-                if (bytes <= 0 || bytes % sizeof(events[0])) { notifier->setEnabled(false); return; }
+                if (bytes <= 0 || bytes % sizeof(events[0])) { releaseVolumeKeys(); notifier->setEnabled(false); return; }
                 for (size_t i = 0; i < size_t(bytes) / sizeof(events[0]); ++i) {
                     const auto &event = events[i];
                     if (event.type == EV_SYN) {
-                        if (event.code == SYN_DROPPED) dropped = true;
+                        if (event.code == SYN_DROPPED) { dropped = true; releaseVolumeKeys(); }
                         else if (event.code == SYN_REPORT) dropped = false;
                     } else if (!dropped && event.type == EV_KEY) {
                         if (event.code == KEY_POWER && event.value == 1) emit powerPressed();
-                        else if ((event.value == 1 || event.value == 2)
-                                 && (event.code == KEY_VOLUMEUP || event.code == KEY_VOLUMEDOWN))
-                            changeVolume(event.code == KEY_VOLUMEUP ? 1 : -1);
+                        else if (event.code == KEY_VOLUMEUP || event.code == KEY_VOLUMEDOWN) {
+                            const int direction = event.code == KEY_VOLUMEUP ? 1 : -1;
+                            if (event.value == 0 || event.value == 1) setHeld(direction, event.value == 1);
+                            if (event.value == 1 || event.value == 2) changeVolume(direction);
+                        }
                     }
                 }
             }
         });
     }
 
-    static QString mixerStep(int direction)
+    struct VolumeResult { int percent = -1; QString message; };
+
+    static VolumeResult mixerStep(int direction, int target)
     {
         QLibrary alsa(QStringLiteral("asound"), 2);
         using Open = int (*)(void **, int);
@@ -143,10 +186,10 @@ private:
         const auto set = reinterpret_cast<Set>(alsa.resolve("snd_mixer_selem_set_playback_volume_all"));
         const auto unavailable = tr("Audio belum tersedia. Pengendali volume belum ditemukan.");
         if (!open || !attach || !reg || !load || !close || !first || !next || !name || !has || !range || !get || !set)
-            return unavailable;
+            return {-1, unavailable};
         void *mixer = nullptr;
-        if (open(&mixer, 0) < 0) return unavailable;
-        QString result = unavailable;
+        if (open(&mixer, 0) < 0) return {-1, unavailable};
+        VolumeResult result{-1, unavailable};
         if (attach(mixer, "hw:0") >= 0 && reg(mixer, nullptr, nullptr) >= 0 && load(mixer) >= 0) {
             for (const auto *wanted : {"Master", "Speaker", "PCM"}) {
                 int scanned = 0;
@@ -156,9 +199,13 @@ private:
                     if (range(element, &low, &high) < 0 || high <= low || low < 0 || high > 1000000
                         || get(element, 0, &current) < 0) continue;
                     const auto step = std::max(1L, (high - low + 19) / 20);
-                    const auto value = std::clamp(current + direction * step, low, high);
-                    if (set(element, value) >= 0 && get(element, 0, &actual) >= 0)
-                        result = tr("Volume %1%").arg(qRound(100.0 * (actual - low) / (high - low)));
+                    const auto base = target >= 0 ? low + qRound(double(target) * (high - low) / 100) : current;
+                    const auto value = std::clamp(base + direction * step, low, high);
+                    if (((!direction && target < 0) || set(element, value) >= 0)
+                        && get(element, 0, &actual) >= 0 && actual >= low && actual <= high) {
+                        result.percent = qRound(100.0 * (actual - low) / (high - low));
+                        result.message = tr("Volume %1%").arg(result.percent);
+                    }
                     close(mixer);
                     return result;
                 }
@@ -170,8 +217,15 @@ private:
 
     void changeVolume(int direction)
     {
+        if (direction > 0) ++volumeUpEvents;
+        else ++volumeDownEvents;
+        if (volumeUpEvents + volumeDownEvents <= 2 || !((volumeUpEvents + volumeDownEvents) % 16))
+            qInfo("ORCA device volume: up %llu down %llu", volumeUpEvents, volumeDownEvents);
+        message = tr("Tombol volume diterima. Memeriksa audio…");
+        emit volumeMessageChanged();
         if (native) {
             pending = std::clamp(pending + direction, -20, 20);
+            pendingFeedback = true;
             if (!busy) runVolume();
         } else {
             message = tr("Audio belum tersedia. Pengendali volume belum ditemukan.");
@@ -184,21 +238,29 @@ private:
     {
         busy = true;
         const int direction = pending;
+        const int target = pendingTarget;
+        const bool feedback = pendingFeedback;
         pending = 0;
-        worker.start([this, direction] {
-            const auto result = mixerStep(direction);
-            QMetaObject::invokeMethod(this, [this, result] {
-                message = result;
+        pendingTarget = -1;
+        pendingFeedback = false;
+        emit volumeChanged();
+        worker.start([this, direction, target, feedback] {
+            const auto result = mixerStep(direction, target);
+            QMetaObject::invokeMethod(this, [this, result, feedback] {
+                percent = result.percent;
                 busy = false;
-                emit volumeMessageChanged();
-                if (pending) runVolume();
+                emit volumeChanged();
+                if (feedback) { message = result.message; emit volumeMessageChanged(); }
+                if (pending || pendingTarget >= 0 || pendingFeedback) runVolume();
             }, Qt::QueuedConnection);
         });
     }
 
     const bool native;
-    int count = 0, pending = 0;
-    bool busy = false;
+    int count = 0, pending = 0, pendingTarget = -1, percent = -1;
+    unsigned heldKeys = 0;
+    unsigned long long volumeUpEvents = 0, volumeDownEvents = 0;
+    bool busy = false, pendingFeedback = false;
     QString message;
     QThreadPool worker;
 };

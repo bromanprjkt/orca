@@ -68,6 +68,8 @@ Sesi Topaz mengaktifkan `--performance-cores`. Pemilihan membaca `cpu_capacity` 
 
 `frameTiming` pada Qt Test memeriksa statistik, penerimaan sinyal frame dan penghentian pengumpulan. `previewWithoutTerminal` memeriksa ukuran sumber wallpaper dalam koordinat logis, termasuk ketika pengujian memakai skala 3. `navigationSample` menjalankan sepuluh siklus buka-tutup dan melaporkan RSS serta interval. Hasil offscreen berlaku pada target dan backend pengujian.
 
+`keyboardEditing` menguji penggantian seleksi, Shift, hapus berulang, clipboard, batas kolom dan pembuatan folder pada jendela sempit. `motionChoreography` memeriksa titik awal aplikasi, pelepasan papan ketik dan opsi pengurangan gerakan. `deviceKeys` menguji penahanan tombol serta perampingan indikator volume. `displayControls` memakai direktori backlight sementara dan objek mixer uji untuk memeriksa pembacaan kembali, penolakan nilai di luar rentang, slider vertikal dan keadaan tidak tersedia. Fixture tersebut tidak mengubah perangkat keras komputer dan tidak membuktikan driver audio atau backlight Topaz. Kasus yang sama masuk pengujian silang ARM64 pada Wayland.
+
 Penerimaan 60 Hz memerlukan pengukuran fisik yang berulang pada Topaz, termasuk animasi, scrolling, latensi sentuhan, kondisi suhu dan beban aplikasi. `frameSwapped` tidak mengukur waktu scanout, latensi sentuhan hingga piksel atau tearing. Nilai refresh yang dilaporkan Qt saja tidak cukup untuk menyatakan 60 Hz stabil.
 
 ## Log USB Topaz

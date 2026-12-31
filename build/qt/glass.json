@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "source": {
+    "path": "ui/shell/shaders/glass.frag",
+    "sha256": "97276983fd92fa5f73126e1ff42e6b4bd250787cde651719fe6f87c6ae309ff0"
+  },
+  "bundle": {
+    "path": "ui/shell/shaders/glass.frag.qsb",
+    "sha256": "29687e31d5204145cff5fa30d029317c8ca5939ce7bbf2f4ed0cac292c4744ec"
+  },
+  "baker": {
+    "tool": "qsb",
+    "version": "6.11.2",
+    "shader_library": "Qt 6.12.1",
+    "package": "qt6-shadertools-6.11.2-1-x86_64.pkg.tar.zst",
+    "package_sha256": "fb15bcab4869147dac4d84da8dbca7dbdea0dc17497c3322169ad049ae6c0c72",
+    "package_license": "LGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Qt-Commercial",
+    "qsb_compatibility": "6.4",
+    "glsl": [
+      "100 es",
+      "120",
+      "150"
+    ]
+  },
+  "scope": "Original ORCA wallpaper refraction, rounded edge lighting and five-tap filtering. No screen or PIN capture.",
+  "runtime": "Qt Quick ShaderEffect, hardware scene graph only. CPU uses translucent rectangles and gradients."
+}

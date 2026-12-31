@@ -174,6 +174,15 @@ def check_ext4(image, info):
             expected["usr/share/licenses/orca-firmware/" + source.name] = (0o100644, 0, 0)
         for name in firmware.ZAP_NAMES:
             expected["lib/firmware/qcom/xiaomi/topaz/" + name] = (0o120777, 0, 0)
+        helper = firmware.firmware_tools
+        for name, item in helper.SPEC["files"].items():
+            expected[helper.PREFIX + "/" + name] = (0o100000 | int(item["mode"], 8), 0, 0)
+        for folder in (helper.PREFIX, helper.PREFIX + "/bin", helper.PREFIX + "/lib", helper.PREFIX + "/licenses"):
+            expected[folder] = (0o40700, 0, 0)
+        expected[helper.PREFIX + "/NOTICE"] = (0o100644, 0, 0)
+        expected[helper.PREFIX + "/" + helper.TABLE.name] = (0o100600, 0, 0)
+        for name in helper.LICENSES:
+            expected[helper.PREFIX + "/licenses/" + name] = (0o100644, 0, 0)
         require(tool("debugfs", "-R", "cat /sbin/orca-device-firmware", image) == firmware.SERVICE.read_text(),
                 "wrong device firmware service")
         for name in mobile.BINARIES:

@@ -87,9 +87,54 @@ static inline int topaz_gpu_legacy_iommu(const void *fdt, unsigned int mmu)
 	return count == 2;
 }
 
+/* Follow the GPU's existing reservation. ABL can relocate reserved memory. */
+static inline int topaz_gpu_zap(const void *fdt, int gpu)
+{
+	const fdt32_t *value;
+	unsigned int id, base;
+	int shader, node, parent, symbols, len;
+	char path[160];
+
+	shader = fdt_subnode_offset(fdt, gpu, "zap-shader");
+	if (shader == -FDT_ERR_NOTFOUND &&
+	    !fdt_getprop(fdt, gpu, "compatible", NULL) &&
+	    !fdt_getprop(fdt, gpu, "reg", NULL) &&
+	    fdt_first_subnode(fdt, gpu) == -FDT_ERR_NOTFOUND) {
+		/* Preserve support for the unowned placeholder in the reference tree. */
+		node = topaz_gpu_symbol(fdt, "pil_gpu_mem",
+					"/reserved-memory/gpu_region@55615000");
+	} else {
+		value = fdt_getprop(fdt, shader, "memory-region", &len);
+		if (!value || len != sizeof(*value) || !(id = fdt32_to_cpu(*value)))
+			return -1;
+		node = fdt_node_offset_by_phandle(fdt, id);
+	}
+	parent = fdt_path_offset(fdt, "/reserved-memory");
+	if (node < 0 || parent < 0 || fdt_parent_offset(fdt, node) != parent ||
+	    !topaz_input_available(fdt, node) ||
+	    !topaz_fdt_u32(fdt, parent, "#address-cells", 2) ||
+	    !topaz_fdt_u32(fdt, parent, "#size-cells", 2) ||
+	    fdt_getprop(fdt, node, "reusable", NULL) ||
+	    !fdt_getprop(fdt, node, "no-map", &len) || len)
+		return -1;
+	value = fdt_getprop(fdt, node, "reg", &len);
+	if (!value || len != 4 * sizeof(*value) || fdt32_to_cpu(value[0]) ||
+	    fdt32_to_cpu(value[2]) || fdt32_to_cpu(value[3]) != 0x2000)
+		return -1;
+	base = fdt32_to_cpu(value[1]);
+	if (!base || (base & 0xfff) || base > 0xffffdfff ||
+	    (base < TOPAZ_FB_BASE + TOPAZ_FB_RESERVED && base + 0x2000 > TOPAZ_FB_BASE))
+		return -1;
+	symbols = fdt_path_offset(fdt, "/__symbols__");
+	if (symbols >= 0 && fdt_getprop(fdt, symbols, "pil_gpu_mem", NULL) &&
+	    (fdt_get_path(fdt, node, path, sizeof(path)) ||
+	     !topaz_ufs_names(fdt, symbols, "pil_gpu_mem", path, strlen(path) + 1)))
+		return -1;
+	return node;
+}
+
 static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_input_fdt *board)
 {
-	static const unsigned int zap_reg[] = { 0, 0x55615000, 0, 0x2000 };
 	static const unsigned int mmu_reg[] = { 0x59a0000, 0x10000, 0x59c2000, 0x20 };
 	static const unsigned int mmu_irq[] = {
 		0, 163, 4, 0, 167, 4, 0, 168, 4, 0, 169, 4, 0, 170, 4,
@@ -99,16 +144,14 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	static const char names[] = "bi_tcxo\0gpll0_out_main\0gpll0_out_main_div";
 	unsigned int gcc = board->gcc, cc_clks[] = { 0, 0, gcc, 73, gcc, 74 };
 	unsigned int mmu_clks[] = { gcc, 76, gcc, 77, 0, 0, 0, 12 };
-	int gpu, cc, mmu, bin, zap, gic, len;
+	int gpu, cc, mmu, bin, gic;
 
 	gpu = topaz_gpu_symbol(fdt, "msm_gpu", "/soc/qcom,kgsl-3d0@5900000");
 	if (gpu < 0 ||
 	    fdt_path_offset(fdt, "/soc/gmu@596a000") != -FDT_ERR_NOTFOUND ||
 	    fdt_path_offset(fdt, "/soc/gpu@5900000") != -FDT_ERR_NOTFOUND)
 		return "GPU node already owned or missing";
-	zap = topaz_gpu_symbol(fdt, "pil_gpu_mem", "/reserved-memory/gpu_region@55615000");
-	if (zap < 0 || !topaz_input_cells(fdt, zap, "reg", zap_reg, 4) ||
-	    !fdt_getprop(fdt, zap, "no-map", &len) || len || fdt_getprop(fdt, zap, "reusable", NULL))
+	if (topaz_gpu_zap(fdt, gpu) < 0)
 		return "ZAP reservation";
 	bin = topaz_gpu_symbol(fdt, "gpu_speed_bin", "/soc/qfprom@1b40000/gpu_speed_bin@6006");
 	if (bin < 0 || fdt_parent_offset(fdt, bin) != topaz_input_find(fdt, "qcom,qfprom", 0x1b40000, 0x7000) ||
@@ -198,7 +241,7 @@ static inline int topaz_gpu_overlay(void *dtbo, const void *fdt)
 	    !topaz_gpu_link(dtbo, gpu, "nvmem-cells", 0, fdt_get_phandle(fdt,
 			fdt_path_offset(fdt, "/soc/qfprom@1b40000/gpu_speed_bin@6006"))) ||
 	    !topaz_gpu_link(dtbo, zap, "memory-region", 0, fdt_get_phandle(fdt,
-			fdt_path_offset(fdt, "/reserved-memory/gpu_region@55615000"))))
+			topaz_gpu_zap(fdt, fdt_path_offset(fdt, "/soc/qcom,kgsl-3d0@5900000")))))
 		return 0;
 	for (i = 0; i < 8; i += 2)
 		if (!topaz_gpu_link(dtbo, iommu, "clocks", i, i < 4 ? gcc : cc))

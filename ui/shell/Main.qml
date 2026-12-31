@@ -10,6 +10,7 @@ ApplicationWindow {
     property bool booting: false
     property bool about: false
     property bool networkPage: false
+    property string networkSection: "all"
     property bool pinPage: false
     property bool zonePage: false
     required property var zones
@@ -17,6 +18,7 @@ ApplicationWindow {
     property var appServices: null
     property var frameTiming: null
     property var deviceKeys: null
+    property var displayBrightness: null
     readonly property bool screenOff: !!screenLock && screenLock.screenOff
     readonly property bool locked: !!screenLock && screenLock.locked
     readonly property bool settingDetail: about || networkPage || pinPage || zonePage
@@ -34,12 +36,37 @@ ApplicationWindow {
     property string shownPanel: ""
     property string exitEdge: "bottom"
     property var recents: []
+    property var previews: ({})
+    property int previewEpoch: 0
+    property int pageRevision: 0
+    property bool previewPending: false
+    property rect launchBounds: Qt.rect(width / 2 - 30, height - 100, 60, 60)
+    property rect returnBounds: launchBounds
+    property var appOrigins: ({})
+    property bool iconTransition: false
+    property bool restoringRecent: false
+    property bool keyboardAnimating: false
+    property bool secureAnimating: false
+    property string unlockDestination: ""
     property date now: new Date()
     readonly property bool foreground: visible && visibility !== Window.Minimized && !screenOff
+    readonly property bool inspectingRadios: foreground && !locked && (panel === "controls" || networkPage && !panel)
+    onInspectingRadiosChanged: connectivity.radios.inspect(inspectingRadios)
     readonly property bool dark: prefs.dark
     readonly property bool reduced: prefs.reduceMotion
     readonly property bool opaque: prefs.reduceTransparency || memory.low
-    readonly property bool animating: appMotion.running || panelMotion.running || edges.returning
+    readonly property bool spatialMotion: !reduced && !memory.low && appFrame.GraphicsInfo.api !== GraphicsInfo.Software && appFrame.GraphicsInfo.api !== GraphicsInfo.Unknown
+    readonly property QtObject motion: QtObject {
+        readonly property int appOpen: 380
+        readonly property int appClose: 300
+        readonly property int panel: 320
+        readonly property int keyboard: 260
+        readonly property int detail: 240
+        readonly property int feedback: 110
+        readonly property var curve: [0.2, 0.88, 0.22, 1, 1, 1]
+    }
+    readonly property bool animating: appMotion.running || panelMotion.running || bannerMotion.running
+        || detailMotion.running || keyboardAnimating || secureAnimating || edges.returning || volumeOverlay.animating
     readonly property bool motionActive: animating || edges.dragging
     onMotionActiveChanged: if (frameTiming) frameTiming.track(motionActive)
     onFrameTimingChanged: if (frameTiming) frameTiming.track(motionActive)
@@ -58,23 +85,24 @@ ApplicationWindow {
         zonePage = false
     }
     readonly property int gutter: width < 360 ? 16 : 22
-    readonly property color ink: dark ? "#f3f7ff" : "#0a1e3b"
-    readonly property color muted: dark ? "#b6c9e5" : "#415975"
-    readonly property color accent: dark ? "#7fe3ff" : "#0059b0"
-    readonly property color pressed: dark ? "#183856" : "#cce8ff"
-    readonly property color surface: dark ? "#12253d" : "white"
-    readonly property color base: dark ? "#081528" : "#edf3fb"
+    readonly property color ink: dark ? "#f5f5f7" : "#17171b"
+    readonly property color muted: dark ? "#aeaeb7" : "#62626c"
+    readonly property color accent: dark ? "#69b2ff" : "#0066cc"
+    readonly property color pressed: dark ? "#343438" : "#e3e3eb"
+    readonly property color surface: dark ? "#1c1c1f" : "#ffffff"
+    readonly property color base: dark ? "#000000" : "#f2f2f7"
+    readonly property color separator: dark ? "#38383d" : "#d9d9e1"
     readonly property real lift: edges.lift
     property real reveal: page && !locked ? 1 : 0
     property real cover: locked ? 0 : panel ? 1 : edges.pull
     readonly property bool fullscreen: ["linuxfb", "eglfs"].includes(Qt.platform.pluginName)
     width: fullscreen ? Screen.width : 390
-    height: fullscreen ? Screen.height : 760
+    height: fullscreen ? Screen.height : 844
     minimumWidth: 300
     minimumHeight: 380
     visible: true
     title: locked ? "ORCA" : page || "ORCA"
-    color: "#051831"
+    color: "#172627"
     font.pixelSize: (width < 360 ? 16 : 17) + (prefs.largeText ? 2 : 0)
 
     Rectangle {
@@ -105,7 +133,7 @@ ApplicationWindow {
     Settings {
         id: prefs
         category: "display"
-        property bool dark: false
+        property bool dark: true
         property bool twentyFour: true
         property string timezone: ""
         property bool reduceMotion: false
@@ -138,6 +166,7 @@ ApplicationWindow {
     property bool showingBanner: false
     property bool lowBattery: false
     ListModel { id: feed }
+    Connections { target: feed; function onCountChanged() { shell.unread = Math.min(shell.unread, feed.count) } }
     function notify(origin: string, summary: string, destination: string, preview = false): void {
         if (feed.count >= 20) feed.remove(feed.count - 1)
         feed.insert(0, { origin, summary, destination, created: Date.now() })
@@ -193,21 +222,74 @@ ApplicationWindow {
     }
     function icon(name: string): string {
         switch (name) {
-        case "Berkas": return "art/files.svg"
-        case "Paket Alpine": return "art/packages.svg"
-        case "Pengaturan": return "art/settings.svg"
-        case "Kamera": return "art/camera.svg"
-        case "Firefox": return "art/browser.svg"
+        case "Berkas": return "art/app-files.svg"
+        case "Paket Alpine": return "art/app-packages.svg"
+        case "Pengaturan": return "art/app-settings.svg"
+        case "Kamera": return "art/app-camera.svg"
+        case "Firefox": return "art/app-browser.svg"
         case "Pusat Kontrol": return "art/sliders.svg"
-        case "Terminal": return "art/terminal.svg"
+        case "Terminal": return "art/app-terminal.svg"
         default: return ""
         }
     }
     function shortName(name: string): string {
         return name === "Paket Alpine" ? "Paket" : name === "Pengaturan" ? "Setelan" : name
     }
-    function launch(name: string, quick = false): void {
+    function rememberPage(): void {
+        const name = page
+        if (!name || name === "Terminal" || pinPage || locked || !foreground || memory.low
+            || previewPending || motionActive || reveal < 1 || cover > 0) return
+        const epoch = previewEpoch
+        const revision = pageRevision
+        const ratio = appFrame.width / appFrame.height
+        const factor = Math.min(400 / appFrame.width, 860 / appFrame.height)
+        const size = Qt.size(Math.round(appFrame.width * factor), Math.round(appFrame.height * factor))
+        previewPending = true
+        const requested = appFrame.grabToImage(result => {
+            if (epoch !== previewEpoch) return
+            previewPending = false
+            if (locked || pinPage || memory.low || revision !== pageRevision || page !== name || !recents.includes(name)) return
+            const next = {}
+            const order = [name].concat(recents.filter(app => app !== name)).slice(0, 4)
+            for (const app of order) {
+                if (app === name) next[app] = { url: result.url, grab: result, ratio }
+                else if (previews[app]) next[app] = previews[app]
+            }
+            previews = next
+        }, size)
+        if (!requested) previewPending = false
+    }
+    function refreshPreview(): void {
+        pageRevision++
+        if (previewTimer) previewTimer.restart()
+    }
+    function clearPreviews(): void {
+        previewEpoch++
+        previewPending = false
+        previews = {}
+    }
+    function forgetRecent(name: string): void {
+        recents = recents.filter(app => app !== name)
+        const next = Object.assign({}, previews)
+        delete next[name]
+        previews = next
+    }
+    function launch(name: string, quick = false, origin = null, rememberOrigin = false): void {
         if (locked || apps.indexOf(name) < 0) return
+        if (origin) {
+            launchBounds = origin.mapToItem(shell.contentItem, 0, 0, origin.width, origin.height)
+            if (rememberOrigin) {
+                const next = Object.assign({}, appOrigins)
+                next[name] = launchBounds
+                appOrigins = next
+            }
+            returnBounds = appOrigins[name] || Qt.rect(width / 2 - 30, height - 100, 60, 60)
+            iconTransition = true
+            restoringRecent = panel === "recent"
+        } else {
+            iconTransition = false
+            restoringRecent = false
+        }
         closePanel()
         if (name === "Firefox") {
             if (!appServices.openBrowser()) notify("Firefox", "Browser gagal dibuka.", "")
@@ -229,8 +311,9 @@ ApplicationWindow {
         about = true
         body.forceActiveFocus()
     }
-    function showNetwork(): void {
+    function showNetwork(section = "all"): void {
         if (locked) return
+        networkSection = section
         zonePage = false
         if (page !== "Pengaturan") launch("Pengaturan")
         else closePanel()
@@ -253,6 +336,7 @@ ApplicationWindow {
         if (locked) return
         closePanel()
         exitEdge = edge
+        if (iconTransition) launchBounds = returnBounds
         page = ""
         launcher.forceActiveFocus()
     }
@@ -274,6 +358,7 @@ ApplicationWindow {
     }
     function openPanel(name: string): void {
         if (locked) return
+        if (name === "recent") rememberPage()
         if (name === "notifications") unread = 0
         shownPanel = name
         panel = name
@@ -291,8 +376,19 @@ ApplicationWindow {
         else if (foreground && !locked && page === "Paket Alpine") inventory.showPackages()
         else inventory.unload()
     }
+    onAboutChanged: refreshPreview()
+    onWidthChanged: refreshPreview()
+    onHeightChanged: refreshPreview()
+    onNetworkPageChanged: refreshPreview()
+    onNetworkSectionChanged: refreshPreview()
+    onPinPageChanged: refreshPreview()
+    onZonePageChanged: refreshPreview()
+    onCoverChanged: if (cover === 0) {
+        restoringRecent = false
+        if (page) previewTimer.restart()
+    }
     onPanelChanged: { showingBanner = false; now = new Date() }
-    onPageChanged: { about = false; networkPage = false; pinPage = false; zonePage = false; showingBanner = false; if (page) syncInventory() }
+    onPageChanged: { refreshPreview(); about = false; networkPage = false; pinPage = false; zonePage = false; showingBanner = false; if (page) syncInventory() }
     onLockedChanged: {
         if (locked) {
             page = ""
@@ -300,17 +396,40 @@ ApplicationWindow {
             panel = ""
             shownPanel = ""
             recents = []
+            appOrigins = {}
+            iconTransition = false
+            restoringRecent = false
+            clearPreviews()
+            unlockDestination = ""
             showingBanner = false
             if (terminal && terminal.busy) terminal.cancel()
             if (appServices) appServices.cancelPending()
             syncInventory()
         } else {
             launcher.forceActiveFocus()
+            const destination = unlockDestination
+            unlockDestination = ""
+            if (destination) Qt.callLater(() => shell.launch(destination))
+        }
+    }
+    Connections {
+        target: shell.memory
+        function onChanged() {
+            if (shell.memory.low) {
+                shell.clearPreviews()
+            }
+        }
+    }
+    Connections {
+        target: shell.inventory
+        function onChanged() {
+            if (!shell.inventory.loading && ["Berkas", "Paket Alpine"].includes(shell.page)) shell.refreshPreview()
         }
     }
     onForegroundChanged: {
         if (!foreground) {
             showingBanner = false
+            clearPreviews()
             if (screenLock) screenLock.lock()
         }
         if (foreground && memory) {
@@ -320,18 +439,25 @@ ApplicationWindow {
         syncInventory()
     }
     onRevealChanged: {
+        if (reveal === 1 && page) previewTimer.restart()
         if (reveal === 0 && !page) {
             shownPage = ""
             inventory.unload()
         }
     }
+    Timer { id: previewTimer; interval: 120; onTriggered: shell.rememberPage() }
     Behavior on reveal {
         enabled: !shell.reduced && !shell.locked
-        NumberAnimation { id: appMotion; duration: 250; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            id: appMotion
+            duration: shell.page ? shell.motion.appOpen : shell.motion.appClose
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: shell.motion.curve
+        }
     }
     Behavior on cover {
         enabled: !shell.reduced && !shell.locked && !edges.pulling
-        NumberAnimation { id: panelMotion; duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { id: panelMotion; duration: shell.motion.panel; easing.type: Easing.BezierSpline; easing.bezierCurve: shell.motion.curve }
     }
     Timer {
         interval: 60000 - (shell.now.getSeconds() * 1000 + shell.now.getMilliseconds()) + 30
@@ -367,43 +493,52 @@ ApplicationWindow {
         visible: !shell.locked
         enabled: !shell.locked
         Keys.onEscapePressed: shell.back()
-        Image {
+        Wallpaper {
             id: wallpaper
             objectName: "wallpaper"
             anchors.fill: parent
-            visible: !shell.page || shell.reveal < 1 || shell.lift > 0 || edges.slide !== 0 || shell.cover > 0
-            source: shell.foreground && (visible || !shell.memory.low) ? "art/tide.svg" : ""
-            sourceSize.width: Math.ceil(width)
-            sourceSize.height: Math.ceil(height)
-            cache: false
-            Rectangle { anchors.fill: parent; color: "#49041638"; visible: shell.dark }
+            visible: !shell.opaque || !shell.page || shell.reveal < 1 || shell.lift > 0 || edges.slide !== 0 || shell.cover > 0
+            active: shell.foreground && (visible || !shell.memory.low)
         }
         Launcher {
             id: launcher
             anchors.fill: parent
             host: shell
-            visible: wallpaper.visible && shell.cover < 1
+            visible: (!shell.page || shell.reveal < 1 || shell.lift > 0 || edges.slide !== 0) && shell.cover < 1
             opacity: 1 - shell.cover
             enabled: !shell.page && !shell.panel
+            scale: shell.spatialMotion ? 1 - 0.035 * shell.reveal : 1
             focus: true
         }
-        Rectangle {
+        GlassSurface {
             id: appFrame
             objectName: "appSurface"
-            color: shell.base
+            host: shell
+            light: !shell.dark
+            edgeLighting: false
+            tintStrength: shell.dark ? 0.87 : 0.88
             width: parent.width
             height: parent.height
             visible: shell.reveal > 0 && shell.cover < 1
-            opacity: 1 - shell.cover
+            readonly property real progress: shell.restoringRecent ? 1 - shell.cover : shell.reveal
+            readonly property bool fromIcon: shell.spatialMotion && shell.iconTransition
+            readonly property real scaleX: fromIcon ? shell.launchBounds.width / width + (1 - shell.launchBounds.width / width) * progress
+                                                  : shell.spatialMotion ? 0.9 + 0.1 * progress : 1
+            readonly property real scaleY: fromIcon ? shell.launchBounds.height / height + (1 - shell.launchBounds.height / height) * progress : scaleX
+            opacity: (1 - shell.cover) * Math.min(1, shell.reveal * 5)
             enabled: shell.page !== "" && !shell.panel
             readonly property real exitX: shell.exitEdge === "right" ? width : 0
             readonly property real exitY: exitX ? 0 : shell.exitEdge === "top" ? -height : height
-            x: Math.round(exitX * (1 - shell.reveal) + edges.slide)
-            y: Math.round(exitY * (1 - shell.reveal) - shell.lift * 0.52)
+            x: Math.round((fromIcon ? shell.launchBounds.x + shell.launchBounds.width / 2 - width / 2 : exitX) * (1 - progress) + edges.slide)
+            y: Math.round((fromIcon ? shell.launchBounds.y + shell.launchBounds.height / 2 - height / 2 : exitY) * (1 - progress) - shell.lift * 0.52)
             // On the software backend, slide by whole pixels instead of resampling text each frame.
-            scale: shell.reduced || GraphicsInfo.api === GraphicsInfo.Software
-                   ? 1 : 0.86 + 0.14 * shell.reveal - shell.lift / height * 0.39
-            radius: shell.reveal < 1 || edges.slide || shell.lift ? 32 : 0
+            transform: Scale {
+                origin.x: appFrame.width / 2
+                origin.y: appFrame.height / 2
+                xScale: appFrame.scaleX - (shell.spatialMotion ? shell.lift / appFrame.height * 0.39 : 0)
+                yScale: appFrame.scaleY - (shell.spatialMotion ? shell.lift / appFrame.height * 0.39 : 0)
+            }
+            radius: progress < 1 || edges.slide || shell.lift ? 32 : 0
             ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: shell.gutter
@@ -413,7 +548,8 @@ ApplicationWindow {
                 spacing: 10
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 12
+                    spacing: 4
+                    Layout.preferredHeight: 44
                     Button {
                         id: homeButton
                         objectName: "home"
@@ -422,35 +558,47 @@ ApplicationWindow {
                         Layout.preferredHeight: 44
                         Keys.onReturnPressed: click()
                         onClicked: shell.settingDetail ? shell.back() : shell.goHome()
-                        background: Rectangle {
-                            radius: 22
-                            color: homeButton.down ? shell.pressed : shell.surface
-                            border.color: homeButton.visualFocus ? shell.accent : "transparent"
-                        }
-                        contentItem: Label {
-                            text: "‹"
-                            color: shell.accent
-                            font.pixelSize: 33
-                            bottomPadding: 5
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        background: GlassSurface { host: shell; light: !shell.dark; radius: 22; tintStrength: 0.65; pressed: homeButton.down; highlighted: homeButton.visualFocus }
+                        contentItem: Item {
+                            UiSymbol { name: "chevron-left"; color: shell.accent; width: 20; height: 24; anchors.centerIn: parent }
                         }
                     }
                     Copy {
-                        text: shell.about ? "Tentang ponsel" : shell.networkPage ? "Jaringan" : shell.pinPage ? "Kunci layar" : shell.zonePage ? "Zona waktu" : shell.shownPage
-                        font.weight: Font.Bold
-                        font.pixelSize: shell.font.pixelSize + 3
+                        text: shell.about ? "Tentang ponsel" : shell.networkPage
+                              ? ({wifi: "Wi-Fi", bt: "Bluetooth", cell: "Seluler"}[shell.networkSection] || "Jaringan")
+                              : shell.pinPage ? "Kunci layar" : shell.zonePage ? "Zona waktu"
+                              : shell.shownPage === "Pengaturan" ? "" : shell.shownPage
+                        font.weight: Font.DemiBold
+                        font.pixelSize: shell.font.pixelSize
                         Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
                         maximumLineCount: 1
                         fontSizeMode: Text.HorizontalFit
                         minimumPixelSize: 13
                     }
+                    Item { Layout.preferredWidth: homeButton.width; Layout.preferredHeight: 1 }
                 }
                 Loader {
                     id: body
+                    property real appearance: 1
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     focus: true
+                    opacity: appearance
+                    transform: Translate { x: Math.round((1 - body.appearance) * 28) }
+                    onLoaded: {
+                        if (shell.reveal === 1 && !shell.reduced && !shell.restoringRecent) detailMotion.restart()
+                    }
+                    NumberAnimation {
+                        id: detailMotion
+                        target: body
+                        property: "appearance"
+                        from: 0
+                        to: 1
+                        duration: shell.motion.detail
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: shell.motion.curve
+                    }
                     sourceComponent: {
                         switch (shell.shownPage) {
                         case "Pengaturan": return shell.about ? aboutPage : shell.networkPage ? networkDetail : shell.pinPage ? pinDetail : shell.zonePage ? zoneDetail : settings
@@ -474,41 +622,66 @@ ApplicationWindow {
         Button {
             id: banner
             objectName: "noticeBanner"
-            visible: shell.showingBanner && feed.count > 0
+            property real entrance: shell.showingBanner ? 0 : 1
+            readonly property var latest: feed.count > 0 ? feed.get(0) : null
+            visible: feed.count > 0 && (shell.showingBanner || entrance < 1)
+            enabled: shell.showingBanner
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(430, parent.width - 28)
-            // Keep the back button and status bar usable while a banner is present.
-            y: shell.page ? 98 : 51
-            padding: 15
-            rightPadding: 55
-            readonly property var latest: visible ? feed.get(0) : null
+            width: Math.min(430, parent.width - 24)
+            y: Math.round((shell.page ? 98 : 51) - entrance * (height + 110))
+            opacity: 1 - entrance
+            implicitHeight: Math.max(82, contentItem.implicitHeight + 26)
+            padding: 13
             Accessible.name: latest ? latest.origin + ", " + latest.summary : ""
+            Accessible.description: "Usap ke atas untuk menyembunyikan notifikasi."
             onClicked: shell.openNotice(0)
             Keys.onReturnPressed: click()
-            background: Rectangle {
-                color: banner.down ? shell.pressed : shell.surface
-                radius: 20
-                border.color: banner.visualFocus ? shell.accent : shell.pressed
+            Keys.onDeletePressed: shell.showingBanner = false
+            scale: shell.spatialMotion ? 1 - entrance * 0.035 : 1
+            Behavior on entrance { enabled: !shell.reduced; NumberAnimation { id: bannerMotion; duration: 280; easing.type: Easing.BezierSpline; easing.bezierCurve: shell.motion.curve } }
+            background: GlassSurface {
+                host: shell
+                light: !shell.dark
+                radius: 26
+                pressed: banner.down
+                highlighted: banner.visualFocus
+                tintStrength: 0.76
+                motionOffset: banner.entrance
             }
-            Button {
-                id: hide
-                anchors.right: parent.right; anchors.rightMargin: 3
-                anchors.verticalCenter: parent.verticalCenter
-                objectName: "dismissBanner"
-                width: 46; height: 46
-                Accessible.name: "Sembunyikan banner"
-                onClicked: shell.showingBanner = false
-                Keys.onReturnPressed: click()
-                background: Rectangle { radius: 23; color: hide.down || hide.visualFocus ? shell.pressed : "transparent" }
-                contentItem: Label {
-                    text: "×"; color: shell.muted; font.pixelSize: 24
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            contentItem: RowLayout {
+                spacing: 11
+                Image {
+                    objectName: "bannerAppIcon"
+                    source: shell.icon(banner.latest?.destination ?? "") || "art/app-settings.svg"
+                    sourceSize: Qt.size(44, 44)
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                    Layout.alignment: Qt.AlignTop
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { Layout.fillWidth: true; text: banner.latest?.origin ?? ""; color: shell.ink; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Label { text: "sekarang"; color: shell.muted; font.pixelSize: 11 }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: banner.latest?.summary ?? ""
+                        color: shell.ink
+                        font.pixelSize: 15
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
                 }
             }
-            contentItem: Column {
-                spacing: 3
-                Copy { text: banner.latest?.origin ?? ""; color: shell.accent; font.weight: Font.DemiBold }
-                Copy { width: parent.width; text: banner.latest?.summary ?? ""; font.pixelSize: 15 }
+            DragHandler {
+                target: null
+                xAxis.enabled: false
+                onActiveTranslationChanged: if (activeTranslation.y < -32) shell.showingBanner = false
             }
         }
         Edges {
@@ -543,32 +716,10 @@ ApplicationWindow {
         z: 2000
         MouseArea { anchors.fill: parent }
     }
-    Rectangle {
-        id: volumeNotice
-        objectName: "volumeNotice"
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 52
-        width: Math.min(parent.width - 36, 320)
-        height: volumeText.implicitHeight + 24
-        color: shell.surface
-        radius: 16
-        visible: volumeTimer.running && !shell.screenOff
+    VolumeOverlay {
+        id: volumeOverlay
+        host: shell
         z: 500
-        Label {
-            id: volumeText
-            anchors.fill: parent
-            anchors.margins: 12
-            text: shell.deviceKeys?.volumeMessage ?? ""
-            color: shell.ink
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-        }
-    }
-    Timer { id: volumeTimer; interval: 1600 }
-    Connections {
-        target: shell.deviceKeys
-        function onVolumeRequested() { volumeTimer.restart() }
     }
     component Copy: Label {
         color: shell.ink
@@ -585,11 +736,13 @@ ApplicationWindow {
         focusPolicy: Qt.StrongFocus
         Accessible.name: text + (note ? ", " + note : "")
         Keys.onReturnPressed: click()
-        background: Rectangle {
+        background: GlassSurface {
+            host: shell
+            light: !shell.dark
             radius: 16
-            color: control.down ? shell.pressed : shell.surface
-            border.width: control.visualFocus ? 2 : 0
-            border.color: shell.accent
+            pressed: control.down
+            highlighted: control.visualFocus
+            tintStrength: 0.7
         }
         contentItem: Column {
             spacing: 4
@@ -752,15 +905,18 @@ ApplicationWindow {
             property bool adding: false
             property bool confirming: false
             property string folderError: ""
+            readonly property bool compact: height < 360
             readonly property var selection: browser.currentIndex >= 0 ? shell.inventory.entries[browser.currentIndex] : null
             readonly property bool selectedApk: !!selection && !selection.directory && selection.name.toLowerCase().endsWith(".apk")
-            spacing: 6
+            spacing: compact && keyboard.active ? 0 : 6
             function formatSize(bytes: real): string {
                 if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MiB"
                 if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KiB"
                 return bytes + " byte"
             }
             function closeKeyboard(): void {
+                filter.stop()
+                if (!adding) shell.inventory.setSearch(search.text)
                 keyboard.active = false
                 search.focus = false
             }
@@ -781,7 +937,9 @@ ApplicationWindow {
             }
             onSelectedApkChanged: confirming = false
             RowLayout {
+                id: fileToolbar
                 Layout.fillWidth: true
+                visible: !filePage.compact || !keyboard.active
                 spacing: 6
                 Choice {
                     text: "↑"
@@ -812,6 +970,8 @@ ApplicationWindow {
                     Layout.preferredWidth: filePage.adding ? 80 : shell.font.pixelSize * 6
                     objectName: "newFolder"
                     onClicked: {
+                        filter.stop()
+                        if (!filePage.adding) shell.inventory.setSearch(search.text)
                         filePage.adding = !filePage.adding
                         filePage.folderError = ""
                         search.text = filePage.adding ? "" : shell.inventory.search
@@ -838,10 +998,12 @@ ApplicationWindow {
                     maximumLength: filePage.adding ? 128 : 96
                     font.pixelSize: shell.font.pixelSize
                     leftPadding: 12
-                    background: Rectangle {
-                        radius: 14; color: shell.surface
-                        border.width: search.activeFocus ? 2 : 0
-                        border.color: shell.accent
+                    background: GlassSurface {
+                        host: shell
+                        light: !shell.dark
+                        tintStrength: 0.78
+                        radius: 14
+                        highlighted: search.activeFocus
                     }
                     TapHandler { onTapped: { search.forceActiveFocus(); keyboard.active = true } }
                     onTextChanged: {
@@ -853,17 +1015,23 @@ ApplicationWindow {
                         else filePage.closeKeyboard()
                     }
                     onActiveFocusChanged: if (!activeFocus) keyboard.active = false
+                    Keys.onEscapePressed: event => {
+                        event.accepted = keyboard.active
+                        if (keyboard.active) filePage.closeKeyboard()
+                    }
                 }
                 Choice {
                     text: filePage.adding ? "Buat" : "×"
+                    focusPolicy: Qt.NoFocus
                     Accessible.name: filePage.adding ? "Buat folder" : "Hapus pencarian"
                     objectName: filePage.adding ? "createFolder" : "clearFilesSearch"
+                    Layout.preferredHeight: 46
                     visible: filePage.adding || search.text.length > 0
                     enabled: search.text.trim().length > 0
                     Layout.preferredWidth: filePage.adding ? 62 : 46
                     onClicked: {
                         if (filePage.adding) filePage.saveFolder()
-                        else search.text = ""
+                        else { search.clear(); search.forceActiveFocus() }
                     }
                 }
             }
@@ -873,18 +1041,14 @@ ApplicationWindow {
                 onTriggered: if (!filePage.adding) shell.inventory.setSearch(search.text)
             }
             Copy {
+                objectName: "folderError"
                 Layout.fillWidth: true
                 text: filePage.folderError
                 visible: text.length > 0
                 color: shell.muted
-            }
-            Loader {
-                id: keyboard
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                active: false
-                visible: active
-                sourceComponent: SearchKeys { host: shell; field: search; onDone: filePage.closeKeyboard() }
+                font.pixelSize: filePage.compact && keyboard.active ? 12 : shell.font.pixelSize
+                maximumLineCount: filePage.compact && keyboard.active ? 1 : 3
+                elide: Text.ElideRight
             }
             ListView {
                 id: browser
@@ -894,7 +1058,7 @@ ApplicationWindow {
                 reuseItems: true
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !keyboard.active && !filePage.adding && !filePage.confirming
+                visible: !filePage.adding && !filePage.confirming && !(keyboard.active && filePage.compact)
                 clip: true
                 spacing: 4
                 model: shell.inventory.entries
@@ -921,7 +1085,7 @@ ApplicationWindow {
                           || (shell.inventory.search ? "Tidak ada hasil di folder ini." : "Folder ini kosong.")
                 }
             }
-            Item { Layout.fillHeight: true; visible: filePage.adding && !keyboard.active || filePage.confirming }
+            Item { Layout.fillHeight: true; visible: !browser.visible }
             Copy {
                 Layout.fillWidth: true
                 visible: !keyboard.active && filePage.selectedApk && text.length > 0
@@ -955,7 +1119,24 @@ ApplicationWindow {
                     }
                 }
             }
-            Pager { visible: browser.visible && (shell.inventory.hasNext || shell.inventory.pageIndex > 0) }
+            Pager { visible: browser.visible && !keyboard.active && (shell.inventory.hasNext || shell.inventory.pageIndex > 0) }
+            KeyboardPanel {
+                id: keyboard
+                host: shell
+                field: search
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                Layout.minimumHeight: implicitHeight
+                Layout.maximumHeight: implicitHeight
+                panelHeight: filePage.compact ? 176 : 244
+                active: false
+                actionText: filePage.adding ? "Buat" : "Cari"
+                onDone: {
+                    if (filePage.adding) filePage.saveFolder()
+                    else filePage.closeKeyboard()
+                }
+                onDismissed: filePage.closeKeyboard()
+            }
         }
     }
     Component {

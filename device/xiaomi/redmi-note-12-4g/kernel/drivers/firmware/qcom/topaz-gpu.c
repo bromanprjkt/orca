@@ -2,8 +2,10 @@
 /* ABL retains ownership of the panel. Only adapt the verified GPU resources. */
 #include <linux/init.h>
 #include <linux/libfdt.h>
+#include <linux/memblock.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
+#include <linux/of_reserved_mem.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 
@@ -11,6 +13,62 @@
 #include "topaz-fdt-log.h"
 
 extern const u8 __dtbo_topaz_adreno_begin[], __dtbo_topaz_adreno_end[];
+
+static void __init topaz_gpu_log_zap(const void *fdt)
+{
+	const fdt32_t *value;
+	int gpu, shader, node, len, no_map;
+
+	gpu = fdt_path_offset(fdt, "/soc/qcom,kgsl-3d0@5900000");
+	shader = fdt_subnode_offset(fdt, gpu, "zap-shader");
+	value = fdt_getprop(fdt, shader, "memory-region", &len);
+	if (!value || len != sizeof(*value)) {
+		pr_info("ORCA Topaz DT ZAP reference unavailable (%d)\n", len);
+		return;
+	}
+	node = fdt_node_offset_by_phandle(fdt, fdt32_to_cpu(*value));
+	value = fdt_getprop(fdt, node, "reg", &len);
+	if (!value || len != 4 * sizeof(*value)) {
+		pr_info("ORCA Topaz DT ZAP reg unavailable (%d)\n", len);
+		return;
+	}
+	no_map = !!fdt_getprop(fdt, node, "no-map", NULL);
+	pr_info("ORCA Topaz DT ZAP %.64s reg %x %x %x %x no-map %d reusable %d\n",
+		fdt_get_name(fdt, node, NULL), fdt32_to_cpu(value[0]),
+		fdt32_to_cpu(value[1]), fdt32_to_cpu(value[2]), fdt32_to_cpu(value[3]),
+		no_map, !!fdt_getprop(fdt, node, "reusable", NULL));
+}
+
+static bool __init topaz_gpu_zap_reserved(const void *fdt)
+{
+	int gpu = fdt_path_offset(fdt, "/soc/qcom,kgsl-3d0@5900000");
+	int zap = topaz_gpu_zap(fdt, gpu);
+	const fdt32_t *reg;
+	struct device_node *node;
+	struct reserved_mem *memory;
+	struct memblock_region *region;
+	bool reserved = false;
+
+	if (zap < 0)
+		return false;
+	node = of_find_node_by_phandle(fdt_get_phandle(fdt, zap));
+	if (!node)
+		return false;
+	memory = of_reserved_mem_lookup(node);
+	reg = fdt_getprop(fdt, zap, "reg", NULL);
+	if (memory && memory->base == fdt32_to_cpu(reg[1]) && memory->size == 0x2000) {
+		/* Static no-map reservations live in memblock.memory with NOMAP. */
+		for_each_mem_region(region) {
+			if (memblock_is_nomap(region) && memory->base >= region->base &&
+			    memory->base + memory->size <= region->base + region->size) {
+				reserved = true;
+				break;
+			}
+		}
+	}
+	of_node_put(node);
+	return reserved;
+}
 
 static int __init topaz_gpu_remove_supplies(struct of_changeset *changes)
 {
@@ -60,11 +118,14 @@ static int __init topaz_gpu_init(void)
 		reason = "RPM transport unavailable";
 	else
 		reason = topaz_gpu_check(fdt, &board);
+	if (!reason && !topaz_gpu_zap_reserved(fdt))
+		reason = "ZAP memory is not reserved by Linux";
 	of_node_put(rpm);
 	of_node_put(gcc);
 	if (reason) {
 		pr_warn("ORCA Topaz GPU binding rejected (%s)\n", reason);
 		topaz_fdt_log_node(fdt, "GPU", "qcom,kgsl-3d0");
+		topaz_gpu_log_zap(fdt);
 		return 0;
 	}
 	overlay = kmemdup(__dtbo_topaz_adreno_begin, size, GFP_KERNEL);

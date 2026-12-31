@@ -40,31 +40,28 @@ Flickable {
         id: content
         width: about.width
         spacing: 12
-        Rectangle {
-            width: parent.width; height: identity.height + 32; radius: 24
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "#082749" }
-                GradientStop { position: 1; color: "#195cb4" }
-            }
+        GlassSurface {
+            host: about.host; light: !about.host.dark; tintStrength: 0.72; motionOffset: about.contentY
+            width: parent.width; height: identity.height + 32; radius: 14
             Column {
                 id: identity
                 x: 18; y: 16; width: parent.width - 36; spacing: 6
                 Row {
                     spacing: 10
-                    Image { width: 40; height: 32; sourceSize: Qt.size(40, 32); source: "art/fin.svg" }
-                    Label { text: "ORCA"; color: "white"; font.pixelSize: 25; font.letterSpacing: 2; font.bold: true }
+                    UiSymbol { name: "fin"; color: about.host.accent; width: 40; height: 32 }
+                    Label { text: "ORCA"; color: about.host.ink; font.pixelSize: 27; font.bold: true }
                 }
                 Label {
                     objectName: "info-version"
                     text: about.info.version ? "Versi ORCA\n" + about.info.version : "Pratinjau shell"
                     textFormat: Text.PlainText; wrapMode: Text.Wrap; width: parent.width
-                    color: "#d9f9ff"; font.pixelSize: about.width < 300 ? 12 : 13
+                    color: about.host.muted; font.pixelSize: about.width < 300 ? 12 : 13
                 }
             }
         }
-        Rectangle {
-            width: parent.width; height: fields.height + 5; radius: 19; color: about.host.surface
+        GlassSurface {
+            host: about.host; light: !about.host.dark; tintStrength: 0.72; motionOffset: about.contentY
+            width: parent.width; height: fields.height + 5; radius: 14
             Column {
                 id: fields
                 width: parent.width
@@ -103,7 +100,7 @@ Flickable {
                      ? "\nCPU proses saat gerakan · " + about.timing.processCpuPercent.toFixed(0) + "%" : "")
             textFormat: Text.PlainText; wrapMode: Text.Wrap
             color: about.host.ink; font.pixelSize: 14
-            background: Rectangle { radius: 16; color: about.host.surface }
+            background: GlassSurface { host: about.host; light: !about.host.dark; tintStrength: 0.72; radius: 16;  }
         }
         Label {
             visible: !!about.info.bootLog
@@ -116,14 +113,14 @@ Flickable {
             text: about.info.debugStatus || ""
             color: about.host.ink; font.pixelSize: 14
             textFormat: Text.PlainText; wrapMode: Text.Wrap
-            background: Rectangle { radius: 16; color: about.host.surface }
+            background: GlassSurface { host: about.host; light: !about.host.dark; tintStrength: 0.72; radius: 16;  }
         }
         Label {
             objectName: "bootHistory"; visible: !!text
             width: parent.width; padding: 14
             text: about.info.bootLog; color: about.host.ink; font.pixelSize: 14
             textFormat: Text.PlainText; wrapMode: Text.Wrap
-            background: Rectangle { radius: 16; color: about.host.surface }
+            background: GlassSurface { host: about.host; light: !about.host.dark; tintStrength: 0.72; radius: 16;  }
         }
     }
 }

@@ -30,6 +30,12 @@ class TopazFirmwareTests(unittest.TestCase):
         item.update(bytes=len(self.payload), sha256=firmware.sha256(self.payload))
         self.input = self.cache / "a630_sqe.fw"
         self.input.write_bytes(self.payload)
+        self.tool_install = patch.object(firmware.firmware_tools, "install")
+        self.tool_install.start()
+        self.addCleanup(self.tool_install.stop)
+        self.tool_check = patch.object(firmware.firmware_tools, "verify_files")
+        self.tool_check.start()
+        self.addCleanup(self.tool_check.stop)
 
     def install(self):
         with patch.object(firmware, "SPEC", self.spec), patch.dict(os.environ, ORCA_FIRMWARE_INPUTS=str(self.cache)):
@@ -76,7 +82,7 @@ class TopazFirmwareTests(unittest.TestCase):
     def test_partition_discovery_rejects_other_storage_and_duplicates(self):
         text = firmware.SERVICE.read_text()
         subprocess.run(["sh", "-n", firmware.SERVICE], check=True)
-        start = text.index("find_firmware_partition() {")
+        start = text.index("find_ufs_partition() {")
         end = text.index('\n[ "$(id -u)"', start)
         script = text[start:end]
         sysfs = self.work / "sys"
@@ -106,5 +112,7 @@ class TopazFirmwareTests(unittest.TestCase):
         link.symlink_to(other)
         self.assertNotEqual(discover().returncode, 0)
         self.assertIn("ro,nosuid,nodev,noexec", text)
+        self.assertIn("ro,noload,nosuid,nodev,noexec", text)
+        self.assertIn("--readonly --table", text)
         self.assertNotIn("dd ", text)
         self.assertNotIn("remount", text)

@@ -15,8 +15,9 @@ Item {
         maximumLength: 80
         onTextChanged: list.positionViewAtBeginning()
         onAccepted: keys.active = false
+        Keys.onEscapePressed: event => { event.accepted = keys.active; keys.active = false }
         TapHandler { onTapped: { filter.forceActiveFocus(); keys.active = true } }
-        background: Rectangle { color: page.host.surface; radius: 14; border.color: filter.activeFocus ? page.host.accent : "transparent" }
+        background: GlassSurface { host: page.host; light: !page.host.dark; tintStrength: 0.72; radius: 14; border.color: filter.activeFocus ? page.host.accent : "transparent" }
     }
     ListView {
         id: list
@@ -67,11 +68,15 @@ Item {
             color: page.host.muted
         }
     }
-    Loader {
+    KeyboardPanel {
         id: keys
-        width: page.width; height: active ? Math.min(page.height - 112, 180) : 0
+        host: page.host
+        field: filter
+        width: page.width
+        panelHeight: Math.min(244, Math.max(176, page.height - 58))
         anchors.bottom: parent.bottom
         active: false
-        sourceComponent: SearchKeys { host: page.host; field: filter; onDone: keys.active = false }
+        onDone: active = false
+        onDismissed: active = false
     }
 }

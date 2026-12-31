@@ -6,151 +6,250 @@ FocusScope {
     id: home
     required property var host
     readonly property bool compact: height < 540
-    readonly property int dockWidth: Math.min(width - 28, host.apps.length * 92 + 20)
-    readonly property int iconSize: Math.min(compact ? 51 : 64, (dockWidth - 24) / host.apps.length - 11)
-
-    Column {
-        width: parent.width
-        y: home.compact ? 58 : Math.round(parent.height * 0.136)
-        spacing: home.compact ? -3 : -8
-        Label {
-            width: parent.width
-            text: home.host.today
-            color: "#e4faff"
-            horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: home.compact ? 17 : 20
-            font.weight: Font.Medium
-        }
-        Label {
-            width: parent.width - 24
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: home.host.clock
-            color: "white"
-            horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: Math.min(home.height * 0.158, home.width * 0.276)
-            font.letterSpacing: home.compact ? -2 : -4
-            font.weight: Font.DemiBold
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 36
-            maximumLineCount: 1
-        }
+    readonly property int columns: width < 340 ? 3 : 4
+    readonly property int iconSize: Math.min(compact ? 54 : 68, Math.floor((width - 32) / columns) - 15)
+    readonly property var pinned: ["Berkas", "Firefox", "Pengaturan", "Kamera"].filter(name => host.apps.includes(name))
+    property bool searching: false
+    readonly property string query: search.text.trim().toLowerCase()
+    readonly property var results: host.apps.filter(name => (name + " " + host.shortName(name)).toLowerCase().includes(query))
+    onVisibleChanged: if (!visible) { searching = false; search.clear() }
+    Keys.onEscapePressed: event => {
+        if (searching) { searching = false; search.clear(); event.accepted = true }
+        else event.accepted = false
     }
-    Button {
-        id: recent
-        objectName: "recentApps"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: dock.top
-        anchors.bottomMargin: home.compact ? 1 : 13
-        height: 46
-        width: 112
-        text: "Terbaru"
-        Accessible.name: "Aplikasi terbaru"
+    component App: Button {
+        id: app
+        required property string name
+        property bool docked: false
+        objectName: docked ? "dock-" + name : name
+        text: home.host.shortName(name)
+        Accessible.name: name
+        padding: 0
+        focusPolicy: Qt.StrongFocus
+        width: docked ? dock.width / home.pinned.length : grid.width / home.columns
+        height: docked ? dock.height : home.iconSize + (home.compact ? 25 : 33)
+        onClicked: home.host.launch(name, false, artwork, true)
+        Keys.onReturnPressed: click()
         background: Rectangle {
             anchors.centerIn: parent
-            width: parent.width
-            height: 34
-            radius: 17
-            border.color: recent.visualFocus ? "white" : "#54ffffff"
-            color: home.host.opaque ? "#0b2852" : recent.down ? "#ef093459" : "#a70a284c"
+            width: home.iconSize + 8
+            height: app.docked ? width : parent.height
+            radius: 18
+            color: "transparent"
+            border.width: app.visualFocus ? 2 : 0
+            border.color: "white"
         }
-        contentItem: Row {
-            spacing: 7
-            leftPadding: 9
-            Item {
-                width: 18
-                height: 16
-                anchors.verticalCenter: parent.verticalCenter
-                Rectangle {
-                    width: 12
-                    height: 12
-                    radius: 3
-                    border.width: 1.5
-                    border.color: "#dcf7ff"
-                    color: "transparent"
-                }
-                Rectangle {
-                    x: 5
-                    y: 4
-                    width: 12
-                    height: 12
-                    radius: 3
-                    border.width: 1.5
-                    border.color: "white"
-                    color: "#284468"
+        contentItem: Item {
+            Image {
+                id: artwork
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: app.docked ? (parent.height - height) / 2 : 2
+                width: home.iconSize
+                height: width
+                sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+                source: home.host.icon(app.name)
+                scale: app.down && !home.host.reduced ? 0.91 : 1
+                opacity: app.down ? 0.8 : 1
+                Behavior on scale {
+                    enabled: !home.host.reduced
+                    NumberAnimation { duration: app.down ? 100 : 260; easing.type: Easing.OutBack; easing.overshoot: 0.45 }
                 }
             }
             Label {
-                text: recent.text
-                color: "white"
-                font.pixelSize: 14
+                visible: !app.docked
+                anchors.top: artwork.bottom
+                anchors.topMargin: 5
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: app.text
+                width: parent.width - 5
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                font.pixelSize: home.host.largeText ? 14 : 12
                 font.weight: Font.Medium
-                anchors.verticalCenter: parent.verticalCenter
+                color: "white"
+                style: Text.Outline
+                styleColor: "#66202b30"
             }
         }
-        Keys.onReturnPressed: click()
-        onClicked: home.host.openPanel("recent")
     }
-    Rectangle {
-        id: dock
-        width: home.dockWidth
-        height: home.iconSize + (home.compact ? 45 : 55)
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: home.compact ? 35 : 46
-        radius: home.compact ? 27 : 36
-        border.color: "#76e5fdff"
-        gradient: Gradient {
-            GradientStop { position: 0; color: home.host.opaque ? "#264976" : "#5568b9e9" }
-            GradientStop { position: 1; color: home.host.opaque ? "#152945" : "#49334e7d" }
+    TextField {
+        id: search
+        objectName: "appSearch"
+        visible: home.searching
+        x: 20
+        y: home.compact ? 54 : 62
+        width: home.width - 40
+        height: 46
+        leftPadding: 42
+        rightPadding: 44
+        color: "white"
+        font.pixelSize: 17
+        placeholderText: "Cari aplikasi"
+        placeholderTextColor: "#d0d3d4"
+        Accessible.name: placeholderText
+        maximumLength: 64
+        onAccepted: { home.searching = false; search.clear() }
+        background: GlassSurface {
+            host: home.host
+            radius: 13
+            highlighted: search.activeFocus
+            tintStrength: 0.7
+            UiSymbol { name: "search"; x: 13; y: 13; width: 20; height: 20 }
         }
-        Row {
-            anchors.centerIn: parent
+        Button {
+            id: closeSearch
+            objectName: "closeAppSearch"
+            anchors.right: parent.right
+            width: 44
+            height: 46
+            text: "×"
+            font.pixelSize: 24
+            palette.buttonText: "white"
+            Accessible.name: "Tutup pencarian aplikasi"
+            background: Rectangle { radius: 12; color: closeSearch.down ? "#5b6367" : "transparent"; border.color: closeSearch.visualFocus ? "white" : "transparent" }
+            onClicked: { home.searching = false; search.clear() }
+            Keys.onReturnPressed: click()
+        }
+    }
+    Flickable {
+        visible: !home.searching
+        x: 12
+        y: home.searching ? 126 : home.compact ? 66 : 78
+        width: home.width - 24
+        height: Math.max(0, (home.searching ? keyboard.y - 10 : searchAction.y - 16) - y)
+        contentWidth: width
+        contentHeight: grid.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Grid {
+            id: grid
+            columns: home.columns
+            width: parent.width
+            rowSpacing: home.compact ? 7 : 14
             Repeater {
-                model: home.host.apps
-                Button {
-                    id: app
+                model: home.results
+                App {
                     required property string modelData
                     required property int index
-                    width: (dock.width - 18) / home.host.apps.length
-                    height: dock.height - 12
-                    padding: 0
-                    objectName: modelData
-                    text: home.host.shortName(modelData)
-                    Accessible.name: modelData
+                    name: modelData
                     focus: index === 0
-                    focusPolicy: Qt.StrongFocus
-                    Keys.onReturnPressed: click()
-                    onClicked: home.host.launch(modelData)
-                    background: Rectangle {
-                        color: "transparent"
-                        radius: 18
-                        border.width: app.visualFocus ? 2 : 0
-                        border.color: "white"
-                    }
-                    contentItem: Item {
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: home.compact ? 4 : 7
-                            Image {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: home.iconSize
-                                height: width
-                                source: home.host.icon(app.modelData)
-                                scale: app.down && !home.host.reduced ? 0.9 : 1
-                                opacity: app.down ? 0.82 : 1
-                                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-                            }
-                            Label {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: app.text
-                                font.pixelSize: home.compact || home.width < 340 ? 12 : 13
-                                font.weight: Font.Medium
-                                color: "white"
-                            }
-                        }
-                    }
                 }
             }
         }
+        Label {
+            objectName: "emptyAppSearch"
+            visible: !home.results.length
+            width: parent.width - 20
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 28
+            text: "Aplikasi tidak ditemukan. Coba nama lain."
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            color: "white"
+            font.pixelSize: 17
+        }
+    }
+    ListView {
+        id: searchResults
+        objectName: "appResults"
+        visible: home.searching
+        x: 20; y: home.compact ? 108 : 120
+        width: home.width - 40
+        height: Math.max(44, keyboard.y - y - 8)
+        clip: true
+        spacing: 5
+        model: home.results
+        boundsBehavior: Flickable.StopAtBounds
+        delegate: Button {
+            id: result
+            required property string modelData
+            objectName: "search-" + modelData
+            width: searchResults.width
+            height: home.compact ? 48 : 58
+            padding: 7
+            Accessible.name: modelData
+            background: Rectangle { radius: 13; color: result.down ? "#e0475053" : "#d72a3438"; border.color: result.visualFocus ? "white" : "transparent"; border.width: 2 }
+            contentItem: Row {
+                spacing: 12
+                Image { width: result.height - 14; height: width; source: home.host.icon(result.modelData) }
+                Label { text: result.modelData; color: "white"; font.pixelSize: 17; height: parent.height; verticalAlignment: Text.AlignVCenter }
+            }
+            onClicked: home.host.launch(modelData)
+            Keys.onReturnPressed: click()
+        }
+        Label {
+            objectName: "emptyAppSearch"
+            visible: !home.results.length
+            width: parent.width - 12
+            x: 6; y: 5
+            text: "Aplikasi tidak ditemukan. Coba nama lain."
+            color: "white"
+            font.pixelSize: 15
+            wrapMode: Text.WordWrap
+        }
+    }
+    Button {
+        id: searchAction
+        objectName: "homeSearch"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: dock.top
+        anchors.bottomMargin: home.compact ? 2 : 13
+        width: 96
+        height: 44
+        visible: !home.searching
+        Accessible.name: "Cari aplikasi"
+        background: GlassSurface {
+            host: home.host
+            anchors.centerIn: parent
+            width: parent.width
+            height: 31
+            radius: 16
+            pressed: searchAction.down
+            highlighted: searchAction.visualFocus
+            tintStrength: 0.3
+        }
+        contentItem: Item {
+            Row {
+                objectName: "homeSearchContent"
+                anchors.centerIn: parent
+                spacing: 6
+                UiSymbol { name: "search"; width: 15; height: 15; anchors.verticalCenter: parent.verticalCenter }
+                Label { text: "Cari"; color: "white"; font.pixelSize: 14 }
+            }
+        }
+        onClicked: { home.searching = true; search.forceActiveFocus() }
+        Keys.onReturnPressed: click()
+    }
+    GlassSurface {
+        id: dock
+        objectName: "dockGlass"
+        host: home.host
+        x: 12
+        width: parent.width - 24
+        height: home.compact ? 78 : 96
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 29
+        radius: home.compact ? 27 : 32
+        tintStrength: 0.25
+        visible: !home.searching
+        Row {
+            anchors.centerIn: parent
+            Repeater {
+                model: home.pinned
+                App { required property string modelData; name: modelData; docked: true }
+            }
+        }
+    }
+    KeyboardPanel {
+        id: keyboard
+        host: home.host
+        field: search
+        active: home.searching
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 34
+        width: parent.width
+        panelHeight: Math.min(244, home.height - (home.compact ? 108 : 120) - 86)
+        onDone: { home.searching = false; search.clear() }
+        onDismissed: { home.searching = false; search.clear() }
     }
 }

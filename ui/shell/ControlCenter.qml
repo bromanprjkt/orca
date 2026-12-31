@@ -5,119 +5,230 @@ import QtQuick.Layouts
 
 Flickable {
     id: center
-    onMovingChanged: if (center.host.frameTiming) center.host.frameTiming.scrolling(center, moving)
     required property var host
-    readonly property bool compact: height < 510 || width < 310
-    readonly property int pad: compact ? 12 : 16
-    readonly property color panel: host.opaque ? "#163454" : "#cc183758"
-    readonly property color mint: "#69f4dc"
+    readonly property var radios: host.connectivity.radios
+    readonly property var report: radios.state
+    readonly property bool compact: height < 500
+    readonly property real unitWidth: (width - 36) / 4
     objectName: "controlCenter"
-    clip: true
     contentWidth: width
-    contentHeight: content.implicitHeight + 4
+    contentHeight: content.implicitHeight + 20
+    clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
-
-    component Action: Button {
-        id: action
-        required property string key
-        required property string symbol
-        property bool selected: false
-        property bool shortcut: false
-        property bool compactRow: shortcut && key !== "network"
-        objectName: key + "Toggle"
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        Layout.preferredHeight: compactRow ? 56 : center.compact ? 92 : 102
-        padding: 0
-        focusPolicy: Qt.StrongFocus
-        Accessible.name: text
-        Accessible.checkable: !shortcut
-        Accessible.checked: selected
-        Keys.onReturnPressed: click()
-        onClicked: {
-            if (key === "settings") {
-                center.host.about = false
-                center.host.pinPage = false
-                center.host.networkPage = false
-                center.host.zonePage = false
-                center.host.launch("Pengaturan")
-            }
-            else if (key === "network") center.host.showNetwork()
-            else if (key === "lock") center.host.screenLock.lock()
-            else center.host.toggle(key)
-        }
-        onActiveFocusChanged: if (activeFocus) center.showControl(this)
-        background: Rectangle {
-            radius: action.compactRow ? 16 : 23
-            color: action.down ? "#335679" : action.selected ? "#e8fbff" : center.panel
-            border.color: action.visualFocus ? center.mint : "#3bd2f5ff"
-            border.width: action.visualFocus ? 3 : 1
-        }
-        contentItem: Item {
-            readonly property color foreground: action.selected && !action.down ? "#092741" : "white"
-            Rectangle {
-                id: disc
-                x: center.pad
-                y: action.compactRow ? (parent.height - height) / 2 : center.compact ? 10 : 14
-                width: action.compactRow ? 26 : center.compact ? 32 : 39
-                height: width; radius: width / 2
-                color: action.compactRow ? "transparent" : action.selected ? "#006b70" : "#365675"
-                Image {
-                    anchors.centerIn: parent
-                    width: action.compactRow ? 24 : disc.width * 0.62
-                    height: width
-                    source: "art/" + action.symbol + ".svg"
-                }
-            }
-            Label {
-                visible: !action.compactRow
-                anchors.right: parent.right
-                anchors.rightMargin: center.pad
-                anchors.verticalCenter: disc.verticalCenter
-                color: parent.foreground
-                text: action.shortcut ? "›" : action.selected ? "Aktif" : "Mati"
-                font.pixelSize: 13
-                font.weight: Font.Medium
-            }
-            Label {
-                x: action.compactRow ? disc.x + disc.width + 7 : center.pad
-                width: parent.width - x - (action.compactRow ? 6 : center.pad)
-                y: action.compactRow ? (parent.height - height) / 2 : disc.y + disc.height + 2
-                height: action.compactRow ? 40 : parent.height - y - 5
-                text: action.text
-                color: parent.foreground
-                verticalAlignment: Text.AlignVCenter
-                font.weight: Font.DemiBold
-                font.pixelSize: action.shortcut || center.compact ? 14 : 16
-                minimumPixelSize: 12
-                fontSizeMode: Text.Fit
-                wrapMode: Text.WordWrap
-                maximumLineCount: 2
-            }
-        }
+    onMovingChanged: if (host.frameTiming) host.frameTiming.scrolling(center, moving)
+    function refreshLevels(): void {
+        host.deviceKeys?.refreshVolume()
+        host.displayBrightness?.refresh()
+    }
+    Component.onCompleted: refreshLevels()
+    Timer {
+        interval: 2000
+        repeat: true
+        running: center.visible && center.host.foreground && center.host.panel === "controls"
+        onTriggered: center.refreshLevels()
     }
     function showControl(control: Item): void {
         const top = control.mapToItem(content, 0, 0).y
         if (top < contentY) contentY = top
         else if (top + control.height > contentY + height) contentY = top + control.height - height
     }
+    component RadioTile: Button {
+        id: tile
+        required property string radio
+        required property string symbol
+        required property string title
+        required property string section
+        property bool wide: false
+        readonly property bool available: !!center.report[radio + "Available"]
+        readonly property bool powered: !!center.report[radio + "On"]
+        readonly property string detail: !available ? "Belum tersedia" : powered ? "Aktif" : "Mati"
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: (wide ? 72 : 108) + (center.host.largeText ? 14 : 0)
+        padding: 0
+        Accessible.name: title + ", " + detail + ". Buka pengaturan"
+        onClicked: center.host.showNetwork(section)
+        onActiveFocusChanged: if (activeFocus) center.showControl(this)
+        Keys.onReturnPressed: click()
+        background: GlassSurface {
+            host: center.host
+            radius: tile.wide ? 29 : 30
+            pressed: tile.down
+            highlighted: tile.visualFocus
+            motionOffset: center.contentY
+        }
+        contentItem: Item {
+            Button {
+                id: power
+                objectName: tile.radio + "QuickPower"
+                width: 48
+                height: 48
+                x: 12
+                y: tile.wide ? (parent.height - height) / 2 : 9
+                enabled: tile.available && !center.radios.busy
+                Accessible.name: (tile.powered ? "Matikan " : "Aktifkan ") + tile.title
+                background: GlassSurface {
+                    host: center.host
+                    radius: 24
+                    pressed: power.down
+                    selected: tile.powered
+                    highlighted: power.visualFocus
+                    motionOffset: center.contentY
+                }
+                contentItem: UiSymbol {
+                    name: tile.symbol
+                    color: tile.powered ? "#102f45" : "white"
+                    anchors.centerIn: parent
+                    width: 26
+                    height: 26
+                }
+                onClicked: center.radios.power(tile.radio, !tile.powered)
+                Keys.onReturnPressed: click()
+            }
+            Column {
+                x: tile.wide ? 73 : 17
+                y: tile.wide ? (parent.height - height) / 2 : parent.height - height - 13
+                width: parent.width - x - 11
+                spacing: 2
+                Label { text: tile.title; color: "white"; font.pixelSize: center.host.largeText ? 17 : 15; font.weight: Font.DemiBold }
+                Label { text: tile.detail; color: "#d0d8db"; font.pixelSize: center.host.largeText ? 14 : 12; width: parent.width; wrapMode: Text.WordWrap }
+            }
+        }
+    }
+    component Action: Button {
+        id: action
+        required property string key
+        required property string symbol
+        property bool selected: false
+        property bool wide: false
+        property string note: ""
+        objectName: key + "Toggle"
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: (wide ? 134 : 72) + (center.host.largeText ? 24 : 0)
+        padding: 0
+        Accessible.name: text + (note ? ", " + note : "")
+        onActiveFocusChanged: if (activeFocus) center.showControl(this)
+        Keys.onReturnPressed: click()
+        onClicked: {
+            if (key === "settings") center.host.launch("Pengaturan")
+            else if (key === "lock") center.host.screenLock.lock()
+            else center.host.toggle(key)
+        }
+        background: GlassSurface {
+            host: center.host
+            radius: action.wide ? 30 : 27
+            pressed: action.down
+            selected: action.selected
+            highlighted: action.visualFocus
+            motionOffset: center.contentY
+        }
+        contentItem: Item {
+            id: actionBody
+            readonly property color ink: action.selected ? "#1a292d" : "white"
+            UiSymbol {
+                x: action.wide ? 18 : 0
+                y: action.wide ? 19 : (parent.height - height) / 2
+                anchors.horizontalCenter: action.wide ? undefined : parent.horizontalCenter
+                name: action.symbol
+                color: parent.ink
+                width: action.wide ? 31 : 26
+                height: width
+            }
+            Column {
+                visible: action.wide
+                x: 18
+                width: parent.width - 32
+                y: parent.height - height - 18
+                spacing: 4
+                Label { text: action.text; color: actionBody.ink; width: parent.width; font.pixelSize: 18; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
+                Label { text: action.note; color: actionBody.ink; font.pixelSize: 13; visible: !!text }
+            }
+        }
+    }
     ColumnLayout {
         id: content
         width: center.width
-        spacing: center.compact ? 9 : 13
+        spacing: 12
         RowLayout {
-            spacing: content.spacing
-            Action { key: "network"; symbol: "wifi"; text: "Jaringan"; shortcut: true }
-            Action { key: "quiet"; text: "Jangan Ganggu"; symbol: "focus"; selected: center.host.quiet }
+            Layout.fillWidth: true
+            spacing: 12
+            RadioTile { objectName: "networkToggle"; radio: "wifi"; symbol: "wifi"; title: "Wi-Fi"; section: "wifi"; wide: true }
+            RadioTile { objectName: "cellularToggle"; radio: "cell"; symbol: "cellular"; title: "Seluler"; section: "cell"; wide: true }
         }
         RowLayout {
-            spacing: content.spacing
-            Action { key: "settings"; symbol: "settings"; text: "Pengaturan"; shortcut: true }
-            Action {
-                key: "lock"; symbol: "lock"; text: "Kunci layar"; shortcut: true
-                visible: !!center.host.screenLock?.ready
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            spacing: 12
+            ColumnLayout {
+                spacing: 12
+                Layout.preferredWidth: center.unitWidth * 2 + 12
+                Layout.fillHeight: true
+                RadioTile { objectName: "bluetoothToggle"; radio: "bt"; symbol: "bluetooth"; title: "Bluetooth"; section: "bt"; wide: true }
+                Action {
+                    key: "quiet"; symbol: "focus"; text: "Jangan Ganggu"; wide: true
+                    selected: center.host.quiet; note: selected ? "Aktif" : "Mati"
+                    Accessible.checkable: true; Accessible.checked: selected
+                    Layout.fillHeight: true
+                }
             }
+            VerticalControl {
+                objectName: "brightnessControl"
+                host: center.host
+                title: "Kecerahan"
+                symbol: "sun"
+                percent: center.host.displayBrightness?.percent ?? -1
+                Layout.preferredWidth: center.unitWidth
+                Layout.preferredHeight: 218 + (center.host.largeText ? 38 : 0)
+                Layout.alignment: Qt.AlignTop
+                onAdjusted: percent => center.host.displayBrightness?.setPercent(percent)
+            }
+            VerticalControl {
+                objectName: "volumeControl"
+                host: center.host
+                title: "Volume"
+                symbol: "speaker"
+                percent: center.host.deviceKeys?.volumePercent ?? -1
+                Layout.preferredWidth: center.unitWidth
+                Layout.preferredHeight: 218 + (center.host.largeText ? 38 : 0)
+                Layout.alignment: Qt.AlignTop
+                onAdjusted: percent => center.host.deviceKeys?.setVolume(percent)
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Action { key: "theme"; symbol: "contrast"; text: center.host.dark ? "Gunakan tema terang" : "Gunakan tema gelap" }
+            Action { key: "lock"; symbol: "lock"; text: "Kunci layar"; visible: !!center.host.screenLock?.ready }
+        }
+        Button {
+            id: settings
+            objectName: "settingsToggle"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 56
+            text: "Buka Pengaturan"
+            leftPadding: 18
+            onClicked: { center.host.about = false; center.host.networkPage = false; center.host.pinPage = false; center.host.zonePage = false; center.host.launch("Pengaturan") }
+            onActiveFocusChanged: if (activeFocus) center.showControl(this)
+            Keys.onReturnPressed: click()
+            background: GlassSurface { host: center.host; radius: 23; pressed: settings.down; highlighted: settings.visualFocus; motionOffset: center.contentY }
+            contentItem: Row {
+                spacing: 12
+                UiSymbol { name: "gear"; width: 23; height: parent.height }
+                Label { text: settings.text; color: "white"; font.pixelSize: 16; height: parent.height; verticalAlignment: Text.AlignVCenter }
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            Layout.topMargin: 4
+            text: center.radios.busy ? "Memproses perubahan radio…" : center.radios.message || "Ketuk ikon radio untuk mengaktifkan. Ketuk namanya untuk membuka rincian."
+            textFormat: Text.PlainText
+            color: "#e0e7e8"
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
         }
     }
 }

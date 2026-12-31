@@ -8,6 +8,7 @@ on:
       - build/kernel/**
       - build/firmware/**
       - LICENSES/qcom-firmware-*.txt
+      - LICENSES/firmware-tools/**
       - system/debug/**
       - ui/shell/**
       - device/xiaomi/redmi-note-12-4g/**

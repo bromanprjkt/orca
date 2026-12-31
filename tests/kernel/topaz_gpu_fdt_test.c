@@ -46,6 +46,65 @@ static void prepare(void)
 	assert(board.gcc && !reason);
 }
 
+static void check_zap(const char *dtbo)
+{
+	const char *path = "/reserved-memory/gpu_region@55615000";
+	fdt32_t *value;
+	int zap, len;
+	unsigned int i;
+
+	prepare();
+	zap = node(path);
+	value = fdt_getprop_w(tree, zap, "reg", &len);
+	assert(value && len == 16);
+	for (i = 0; i < 4; i++) {
+		value[i] ^= cpu_to_fdt32(1);
+		assert(topaz_gpu_check(tree, &board));
+		value[i] ^= cpu_to_fdt32(1);
+	}
+	value[1] = cpu_to_fdt32(TOPAZ_FB_BASE);
+	assert(topaz_gpu_check(tree, &board));
+	value[1] = cpu_to_fdt32(0xfffff000);
+	assert(topaz_gpu_check(tree, &board));
+	value[1] = cpu_to_fdt32(0x55617000);
+	assert(!topaz_gpu_check(tree, &board));
+	/* Reserved-memory node names and symbols are not an address contract. */
+	assert(!fdt_set_name(tree, zap, "gpu_region@55617000"));
+	assert(topaz_gpu_check(tree, &board));
+	assert(!fdt_setprop_string(tree, node("/__symbols__"), "pil_gpu_mem",
+			"/reserved-memory/gpu_region@55617000"));
+	assert(!topaz_gpu_check(tree, &board));
+	assert(!fdt_nop_node(tree, node("/__symbols__")));
+	assert(!topaz_gpu_check(tree, &board));
+	zap = node("/reserved-memory/gpu_region@55617000");
+	assert(!fdt_setprop(tree, zap, "reusable", NULL, 0));
+	assert(topaz_gpu_check(tree, &board));
+	assert(!fdt_delprop(tree, zap, "reusable"));
+	assert(!fdt_delprop(tree, zap, "no-map"));
+	assert(topaz_gpu_check(tree, &board));
+	prepare();
+	zap = node("/soc/qcom,kgsl-3d0@5900000/zap-shader");
+	assert(!fdt_setprop_u32(tree, zap, "memory-region", 0));
+	assert(topaz_gpu_check(tree, &board));
+	prepare();
+	assert(!fdt_delprop(tree, node("/soc/qcom,kgsl-3d0@5900000"), "compatible"));
+	assert(!fdt_delprop(tree, node("/soc/qcom,kgsl-3d0@5900000"), "reg"));
+	assert(!fdt_nop_node(tree, node("/soc/qcom,kgsl-3d0@5900000/zap-shader")));
+	assert(!topaz_gpu_check(tree, &board));
+	prepare();
+	zap = node(path);
+	value = fdt_getprop_w(tree, zap, "reg", &len);
+	value[1] = cpu_to_fdt32(0x55617000);
+	assert(!fdt_set_name(tree, zap, "gpu_region@55617000"));
+	assert(!fdt_nop_node(tree, node("/__symbols__")));
+	load(dtbo, overlay);
+	assert(topaz_gpu_overlay(overlay, tree));
+	assert(!fdt_overlay_apply(tree, overlay));
+	zap = node("/reserved-memory/gpu_region@55617000");
+	assert(topaz_fdt_u32(tree, node("/soc/qcom,kgsl-3d0@5900000/zap-shader"),
+			     "memory-region", fdt_get_phandle(tree, zap)));
+}
+
 int main(int argc, char **argv)
 {
 	const char *gpu_path = "/soc/qcom,kgsl-3d0@5900000";
@@ -61,6 +120,7 @@ int main(int argc, char **argv)
 
 	assert(argc == 3);
 	load(argv[1], original);
+	check_zap(argv[2]);
 	prepare();
 	for (i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
 		int n = node(targets[i]);

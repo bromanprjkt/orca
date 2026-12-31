@@ -20,7 +20,7 @@
       "sha256": "fa43e1b9a13b341a07adca9dbe73d0f9072d7966fdfe811c01f0dd2872d7309a"
     }
   },
-  "zap_source": "Device-local modem FAT partition mounted read-only. No device ZAP binary is distributed.",
+  "zap_source": "Device-local modem FAT or Android vendor logical partition, mapped and mounted read-only. No device ZAP binary is distributed.",
   "device_mount_reference": {
     "repository": "https://github.com/shelby-stuffs/android_device_xiaomi_topaz-dev",
     "revision": "dcf44a2dcf7f1fc2fcff2eca896efbea2b543f03",

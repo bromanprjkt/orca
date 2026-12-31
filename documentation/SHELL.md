@@ -2,6 +2,50 @@
 
 [Shell Qt Quick](../ui/shell/Main.qml) menyediakan Beranda, Berkas, Setelan dan Kamera. Firefox tersedia pada profil aplikasi dengan Wayland. [Pratinjau QEMU](QEMU.md) menjalankan klien ARM64 melalui linuxfb. Uji native menggunakan Qt offscreen atau Wayland dengan Weston.
 
+## Tampilan
+
+Beranda memakai grid empat kolom, atau tiga kolom pada jendela sempit, serta dock untuk aplikasi yang tersedia. Pencarian hanya menampilkan aplikasi yang terdaftar. Terminal dan pengelola paket memerlukan opsi pengembangan. Tidak ada ikon untuk aplikasi yang belum diimplementasikan.
+
+Tema baru memakai permukaan arang dan pengelompokan baris di Setelan. Tema terang tetap tersedia. Preferensi yang telah tersimpan dipertahankan. Warna aksen menandai navigasi, kendali aktif dan fokus papan ketik. Enam ikon aplikasi memakai konstruksi SVG yang seragam, dengan bidang membulat, gradien dan pantulan pada simbol. Latar pesisir juga merupakan aset SVG ORCA. Font mengikuti paket sistem agar pratinjau dan rootfs memakai sumber yang dapat diverifikasi.
+
+Layar kunci dan Notifikasi berbagi komponen jam dengan format 12 atau 24 jam. Layar PIN memakai tombol angka melingkar dan indikator digit. PIN tetap sepanjang 6–12 digit. Pintasan Kamera pada layar kunci meminta pembukaan kunci sebelum membuka aplikasi. Tidak ada panggilan darurat atau senter yang ditampilkan tanpa backend.
+
+Panel kontrol dan keypad memakai salinan latar beresolusi rendah. Shell tidak menambahkan blur layar langsung. Animasi jendela mempertahankan perpindahan piksel utuh pada renderer perangkat lunak. Penskalaan jendela hanya digunakan pada backend grafis yang mendukungnya. Perubahan tampilan belum membuktikan akselerasi GPU atau kestabilan 60 Hz pada Topaz.
+
+### Material kaca
+
+[Material kaca](../ui/shell/GlassSurface.qml) diterapkan pada dock, pencarian Beranda, Pusat Kontrol, notifikasi, tombol layar kunci, latar aplikasi serta kelompok Setelan dan halaman rinciannya. Warna material mengikuti tema terang atau gelap. Latar aplikasi memakai tint lebih pekat tanpa kilau tepi agar teks tetap terbaca. Susunan serta area sentuh dipertahankan. Ikon dan teks Cari dipusatkan sebagai satu kelompok di dalam kapsul.
+
+Pada scene graph perangkat keras, [shader ORCA](../ui/shell/shaders/glass.frag) membiaskan latar pesisir, menyaring lima sampel tekstur dan menghitung pantulan pada tepi membulat. Tekstur mengikuti posisi kendali pada jendela. Efek hanya mengambil latar SVG yang diketahui dan tidak merekam halaman aplikasi, PIN atau isi jendela lain. Tidak ada animasi material yang terus berjalan saat antarmuka diam.
+
+Renderer perangkat lunak memakai permukaan transparan, gradien dan garis pantulan. Opsi **Kurangi transparansi** dan tekanan memori menggantinya dengan permukaan pekat serta melepas shader. Efek perangkat keras baru aktif bila renderer dapat memakainya. Status GPU fisik mengikuti [hasil integrasi](INTEGRATION.md#material-kaca-dan-perataan-pencarian).
+
+[Manifes shader](../build/qt/glass.json) mencatat sumber, bundel QSB, versi pembuat dan checksum paket alat. Bundel berada dalam resource Qt dan tidak memerlukan compiler shader tambahan saat boot. Pembuatan ulang memakai `qsb` sesuai versi manifes.
+
+```sh
+qsb --glsl '100 es,120,150' --qsbversion 64 -o ui/shell/shaders/glass.frag.qsb ui/shell/shaders/glass.frag
+python3 -B scripts/build/glass_shader.py
+```
+
+Jika sumber berubah, perbarui bundel dan kedua checksum dalam manifes. Perakit klien memeriksa pasangan sumber serta bundel sebelum kompilasi. Tiga uji unit memeriksa integritas, berkas yang hilang dan penolakan jalur di luar direktori shader.
+
+### Gerak antarmuka
+
+Profil gerak pada [shell](../ui/shell/Main.qml) mengatur durasi dan kurva perlambatan untuk perpindahan utama. Pada renderer perangkat keras, aplikasi berkembang dari bidang ikon yang diketuk dan kembali ke posisi ikon saat ditutup. Membuka kartu terbaru memakai bidang pratinjau sebagai titik awal. Navigasi rincian Setelan memakai perpindahan pendek dan perubahan opasitas.
+
+| Interaksi | Durasi acuan | Perilaku |
+|---|---|---|
+| Buka dan tutup aplikasi | 380 dan 300 ms | Ekspansi dari ikon pada renderer perangkat keras. |
+| Panel sistem | 320 ms | Perpindahan, perlambatan dan perubahan skala ringan. |
+| Papan ketik | 260 ms | Masuk dari bawah dan dilepas setelah transisi keluar selesai. |
+| Rincian halaman | 240 ms | Pergeseran pendek dan perubahan opasitas. |
+| Banner masuk | 280 ms | Masuk dari atas dan ditutup ke arah yang sama. |
+| Indikator volume | 220 ms masuk, 180 ms keluar | Kapsul vertikal berubah menjadi ramping dalam 300 ms saat tombol ditahan. |
+
+Kartu terbaru dan notifikasi menggeser tetangganya setelah penghapusan. Gestur yang dibatalkan kembali ke posisi semula. Respons tekanan pada ikon, tombol kaca, tombol papan ketik, indikator PIN dan sakelar memakai perubahan kecil yang berhenti sesudah interaksi. Peralihan jam layar kunci ke papan PIN memakai perpindahan dan perubahan opasitas.
+
+Opsi **Kurangi gerakan** menonaktifkan transisi utama dan respons skala. Tekanan memori serta backend perangkat lunak menonaktifkan transformasi spasial. Jalur CPU memakai posisi piksel utuh untuk perpindahan aplikasi. Durasi animasi tidak membuktikan kecepatan presentasi panel. Pengujian Topaz tetap diperlukan untuk menilai interval frame, sentuhan dan daya.
+
 ## Navigasi
 
 Gunakan sentuhan atau seret dengan tombol kiri tetikus. [Pengenal gestur](../ui/shell/Edges.qml) bekerja di dalam jendela shell.
@@ -15,7 +59,12 @@ Gunakan sentuhan atau seret dengan tombol kiri tetikus. [Pengenal gestur](../ui/
 | Tarik dari kiri atas | Buka [Notifikasi](../ui/shell/Notifications.qml). | `Alt+N` |
 | Tarik dari kanan atas | Buka [Pusat Kontrol](../ui/shell/ControlCenter.qml). | `Alt+Down` |
 
-Ketuk kartu untuk kembali ke halaman. Usap kartu ke atas untuk menghapusnya dari riwayat. Riwayat menyimpan nama halaman tanpa gambar layar atau isi Terminal. Menutup kartu tidak menghentikan proses Terminal yang masih berjalan.
+Ketuk kartu untuk kembali ke halaman. Usap kartu ke atas, atau tekan Delete saat kartu mendapat fokus, untuk menghapusnya dari riwayat. Kartu besar disusun bertumpuk mendatar dengan ikon dan nama aplikasi di atasnya. Geseran ke samping berhenti pada posisi kartu. Pengurangan gerakan menonaktifkan perubahan skala kartu. Menutup kartu tidak menghentikan proses Terminal yang masih berjalan.
+
+Beranda tidak menyediakan tombol khusus aplikasi terbaru. Gunakan gestur bawah atau pintasan `Alt+Up`.
+Tombol kembali pada bilah aplikasi hanya menampilkan chevron. Nama tindakannya tetap tersedia untuk pembaca layar.
+
+[Pratinjau aplikasi terbaru](../ui/shell/RecentApps.qml) menyimpan paling banyak empat tangkapan halaman berukuran maksimal 400 × 860 piksel di memori. Rasio halaman dipertahankan dan Canvas memotong sudut gambar mengikuti kartu. Tidak ada berkas gambar yang ditulis. Isi Terminal dan halaman pengaturan PIN tidak direkam. Penguncian layar atau tekanan memori menghapus semua pratinjau. Jika tangkapan belum tersedia, kartu menampilkan ikon aplikasi dan tindakan membuka kembali.
 
 ## Status dan pengaturan
 
@@ -25,9 +74,17 @@ Ketuk kartu untuk kembali ke halaman. Usap kartu ke atas untuk menghapusnya dari
 
 [Telemetri baterai](../ui/shell/Battery.h) membaca `power_supply` di luar thread tampilan setiap sepuluh detik. Tanda tanya berarti kapasitas tidak tersedia atau sumbernya ambigu. Indikator pengisian memerlukan status `Charging`. Ketuk **Baterai dan pengisian** untuk tegangan dan jumlah siklus bila tersedia.
 
-Shell menyimpan 20 notifikasi terbaru di memori. Notifikasi baterai muncul pada 20% atau kurang di luar pengisian. Peringatan aktif kembali setelah daya melewati 25%. Usap ke kiri untuk menghapus satu notifikasi. **Jangan Ganggu** menyembunyikan banner dan mempertahankan daftar.
+Shell menyimpan 20 notifikasi terbaru di memori. Banner masuk menampilkan ikon aplikasi, asal dan ringkasan pada kartu kaca. Ketuk untuk membuka tujuan atau usap ke atas untuk menyembunyikannya. Notifikasi baterai muncul pada 20% atau kurang di luar pengisian. Peringatan aktif kembali setelah daya melewati 25%. Usap ke kiri untuk menghapus satu notifikasi, atau pilih **Bersihkan** untuk mengosongkan daftar. **Jangan Ganggu** menyembunyikan banner dan mempertahankan daftar. Tombol pengiriman notifikasi uji hanya tersedia di Setelan.
 
-Pusat Kontrol memuat Jaringan, Jangan Ganggu dan pintasan Pengaturan. Tombol untuk mengunci muncul setelah [PIN layar](SECURITY.md#kunci-layar) diaktifkan. [Setelan](../ui/shell/Preferences.qml) menyediakan pencarian, pengaturan keamanan, tema, format jam, ukuran teks, pengurangan gerakan dan transparansi serta panduan gestur.
+Pusat Kontrol dan Notifikasi ditutup melalui gestur bawah, ketukan pada latar atau `Esc`. Keduanya tidak memakai tombol X.
+
+Pusat Kontrol menempatkan Wi-Fi dan seluler pada baris atas. Dua slider vertikal untuk kecerahan dan volume berada berdampingan di kanan Bluetooth serta Jangan Ganggu. Tema, penguncian dan Pengaturan berada di bawahnya. Ketuk nama radio untuk membuka rincian. Ikon radio dapat mengirim perubahan hanya saat backend tersedia. Statusnya tetap berasal dari laporan layanan. Tombol untuk mengunci muncul saat layanan [kunci layar](SECURITY.md#kunci-layar) siap, termasuk sebelum PIN diaktifkan.
+
+[Kecerahan](../ui/shell/DisplayBrightness.h) memakai `brightness` dan `max_brightness` pada `/sys/class/backlight`. Pembacaan ulang memeriksa hasil penulisan. [Volume](../ui/shell/DeviceKeys.h) memakai kontrol playback ALSA `Master`, `Speaker` atau `PCM` pada kartu `hw:0` melalui pekerja latar. Nilai yang ditampilkan berasal dari pembacaan pengendali. Kedua slider dinonaktifkan dan diberi keterangan bila pengendali tidak tersedia. Pratinjau desktop tidak mengubah kecerahan atau mixer komputer. Pemutar media belum disediakan.
+
+[Indikator volume](../ui/shell/VolumeOverlay.qml) muncul di sisi kiri sesudah tombol volume diterima. Material kaca memuat level yang sudah dibaca. Menahan tombol selama 520 ms atau menekan tiga kali dalam rangkaian cepat merampingkan kapsul. Indikator menghilang setelah 1,6 detik tanpa penekanan dan tidak menutupi Pusat Kontrol. Saat ALSA belum tersedia, indikator menampilkan keterangan tanpa level buatan. Opsi pengurangan gerakan tetap berlaku.
+
+[Setelan](../ui/shell/Preferences.qml) menyediakan pencarian, pengaturan keamanan, tema, format jam, ukuran teks, pengurangan gerakan dan transparansi, Jangan Ganggu serta panduan gestur. Wi-Fi, Bluetooth dan seluler mempunyai halaman rincian masing-masing. Informasi perangkat membuka model, board dan versi yang dibaca sistem.
 
 ### Jaringan
 
@@ -46,6 +103,18 @@ Perakit menulis identitas pratinjau ke `/etc/orca-release`. [Animasi boot](../ui
 ## Berkas dan Kamera
 
 [Berkas](../ui/shell/Inventory.h) membuka direktori unduhan atau direktori `--files`. Gunakan pencarian untuk menyaring nama dalam folder saat ini. Filter diterapkan sebelum pembagian halaman berisi maksimal 64 entri. Halaman menempatkan folder lebih dahulu. Ketuk **+ Folder** untuk membuat direktori privat. Berkas biasa menampilkan ukuran dan waktu perubahan. Symlink dilewati. Untuk berkas `.apk`, lihat [alur pemasangan Android](ANDROID.md#pemasangan-dari-berkas).
+
+### Papan ketik sentuh
+
+[Papan ketik](../ui/shell/SearchKeys.qml) dipakai bersama oleh Berkas, pencarian aplikasi, Setelan, zona waktu dan formulir jaringan. Susunan QWERTY menyediakan huruf, Shift satu karakter, angka, simbol, spasi dan hapus berulang saat ditahan. Tombol tidak mengambil fokus dari kolom masukan. Penggantian teks terpilih mempertahankan posisi kursor dan batas panjang kolom. Penghapusan tidak memisahkan pasangan surrogate UTF-16.
+
+[Wadah papan ketik](../ui/shell/KeyboardPanel.qml) mengatur kemunculan dari bawah, ruang halaman dan pelepasan komponen setelah transisi selesai. Pengumpulan interval frame tetap aktif selama perpindahan.
+
+Tinggi normal 244 piksel memuat baris **Pilih semua**, **Tempel** dan tombol sembunyikan. Pada ruang terbatas, baris tersebut disembunyikan dan empat baris tombol tetap mempunyai tinggi sentuh minimal 44 piksel. Tombol karakter menyesuaikan lebar layar. Kontrol Tempel mengikuti ketersediaan clipboard sesi. Papan ketik dilepas saat ditutup dan tidak menjalankan animasi berulang saat diam. Prediksi kata serta kamus belum tersedia.
+
+Di Berkas, daftar hasil tetap terlihat di atas papan ketik bila ruang mencukupi. Pada jendela pendek, bilah folder dan daftar disembunyikan sementara agar kolom masukan tetap terlihat. **Cari** menerapkan filter segera dan menutup papan ketik. **Buat** menjalankan pembuatan folder dan tetap terbuka jika operasi gagal. Tombol sembunyikan dan `Esc` menutup papan ketik tanpa membuat folder. Membatalkan pembuatan folder mengembalikan filter pencarian sebelumnya.
+
+### Kamera
 
 [Kamera](../ui/shell/CameraPage.qml) memuat [Qt Multimedia](../ui/shell/CameraCapture.qml) saat halaman dibuka. Akses kamera memerlukan tindakan **Buka kamera**. Hasil foto disimpan di folder awal Berkas memakai nama unik. Pindah halaman, membuka panel atau mengunci layar melepaskan sesi kamera. Jika modul atau perangkat video tidak tersedia, aplikasi memberi keterangan. Sensor, ISP dan pengambilan foto pada ponsel belum teruji.
 

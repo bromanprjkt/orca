@@ -8,8 +8,9 @@ import tarfile
 import time
 
 CASES = ("rejectInvalidInputs", "workingSet", "memoryPressure", "batteryTelemetry", "previewWithoutTerminal",
-         "fileActions", "screenPin", "gestures", "networkSettings", "deviceDetails", "systemPanels",
-         "backgroundAndPaging", "navigationSample")
+         "fileActions", "keyboardEditing", "screenPin", "deviceKeys", "displayControls", "animationsUnderPressure",
+         "motionChoreography", "gestures", "networkSettings", "frameTiming", "deviceDetails", "systemPanels",
+         "backgroundAndPaging", "redesignedShell", "navigationSample")
 
 
 def check_log(text, version):

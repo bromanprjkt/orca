@@ -5,200 +5,157 @@ import QtQuick.Layouts
 
 Flickable {
     id: pinPage
-    onMovingChanged: if (pinPage.host.frameTiming) pinPage.host.frameTiming.scrolling(pinPage, moving)
     required property var host
-    property bool unlocking: false
-    signal cancel()
     readonly property var lock: host.screenLock
-    readonly property color ink: unlocking ? "white" : host.ink
-    readonly property color secondary: unlocking ? "#d4e7fa" : host.muted
-    readonly property color surface: unlocking ? "#e51a3a5d" : host.surface
     readonly property bool submitting: lock.ready && !lock.busy && lock.remaining === 0
-    objectName: unlocking ? "lockPad" : "pinSettings"
+    property bool removing: false
+    property TextField entry: pin
+    objectName: "pinSettings"
     contentWidth: width
-    contentHeight: form.y + form.implicitHeight + 20
+    contentHeight: form.implicitHeight + 22
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
-    Component.onCompleted: {
-        if (unlocking && lock.ready) pin.forceActiveFocus()
-        if (!unlocking) lock.checkSensor()
-    }
-    Component.onDestruction: if (lock && (!unlocking || lock.locked)) lock.cancelFinger()
-    property bool removing: false
+    onMovingChanged: if (host.frameTiming) host.frameTiming.scrolling(pinPage, moving)
+    Component.onCompleted: lock.checkSensor()
+    Component.onDestruction: if (lock) lock.cancelFinger()
     function submit(): void {
         if (!submitting || pin.text.length < 6) return
-        if (unlocking) lock.unlock(pin.text)
-        else lock.setup(pin.text, confirmation.text)
+        lock.setup(pin.text, confirmation.text)
         pin.clear()
         confirmation.clear()
-    }
-    component Secret: TextField {
-        Layout.fillWidth: true
-        Layout.minimumHeight: 46
-        echoMode: TextInput.Password
-        inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-        validator: RegularExpressionValidator { regularExpression: /[0-9]{0,12}/ }
-        maximumLength: 12
-        color: pinPage.ink
-        placeholderTextColor: pinPage.secondary
-        horizontalAlignment: pinPage.unlocking ? TextInput.AlignHCenter : TextInput.AlignLeft
-        passwordMaskDelay: 0
-        Accessible.name: placeholderText
-        background: Rectangle { color: pinPage.surface; radius: 14; border.color: pinPage.unlocking ? "#81dccd" : pinPage.host.accent }
     }
     component Copy: Label {
         Layout.fillWidth: true
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
-        color: pinPage.ink
+        color: pinPage.host.ink
+        font.pixelSize: pinPage.host.font.pixelSize - 1
+    }
+    component Secret: TextField {
+        id: secret
+        Layout.fillWidth: true
+        Layout.preferredHeight: 50
+        enabled: pinPage.submitting
+        echoMode: TextInput.Password
+        passwordMaskDelay: 0
+        maximumLength: 12
+        validator: RegularExpressionValidator { regularExpression: /[0-9]{0,12}/ }
+        inputMethodHints: Qt.ImhDigitsOnly | Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+        color: pinPage.host.ink
+        placeholderTextColor: pinPage.host.muted
+        Accessible.name: placeholderText
+        leftPadding: 15
+        onActiveFocusChanged: if (activeFocus) pinPage.entry = secret
+        background: GlassSurface { host: pinPage.host; light: !pinPage.host.dark; tintStrength: 0.72; radius: 12; border.color: secret.activeFocus ? pinPage.host.accent : "transparent"; border.width: 2 }
+    }
+    component Action: Button {
+        id: action
+        Layout.fillWidth: true
+        Layout.minimumHeight: 46
+        background: GlassSurface { host: pinPage.host; light: !pinPage.host.dark; tintStrength: 0.72; pressed: action.down; radius: 13; border.color: action.visualFocus ? pinPage.host.accent : "transparent"; border.width: 2 }
+        contentItem: Label { text: action.text; color: pinPage.host.accent; font.pixelSize: pinPage.host.font.pixelSize - 1; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap }
+        Keys.onReturnPressed: click()
     }
     ColumnLayout {
         id: form
-        x: pinPage.unlocking ? Math.max(pinPage.host.gutter, (pinPage.width - 340) / 2) : 0
-        y: pinPage.unlocking ? Math.max(12, (pinPage.height - implicitHeight) * 0.44) : 0
-        width: pinPage.width - x * 2
-        spacing: pinPage.unlocking ? 12 : 8
-        Copy {
-            text: pinPage.unlocking ? "Masukkan PIN" : pinPage.lock.configured ? "PIN aktif" : "Buat PIN layar"
-            font.pixelSize: pinPage.host.font.pixelSize + 2
-            font.weight: Font.DemiBold
-            horizontalAlignment: pinPage.unlocking ? Text.AlignHCenter : Text.AlignLeft
-        }
-        Copy {
-            visible: !pinPage.unlocking
-            text: "Gunakan 6–12 digit. PIN melindungi layar ORCA dan akan diminta setelah tiga menit tanpa aktivitas atau saat ORCA dibuka kembali."
-            color: pinPage.host.muted
+        width: pinPage.width
+        spacing: 10
+        GlassSurface {
+            host: pinPage.host; light: !pinPage.host.dark; tintStrength: 0.72
+            Layout.fillWidth: true
+            implicitHeight: identity.implicitHeight + 36
+            radius: 14
+            ColumnLayout {
+                id: identity
+                x: 18; y: 18; width: parent.width - 36
+                spacing: 12
+                UiSymbol { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 36; Layout.preferredHeight: 40; name: "lock"; color: pinPage.host.accent }
+                Copy { text: pinPage.lock.configured ? "PIN layar aktif" : "Lindungi layar ORCA"; font.pixelSize: 22; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter }
+                Copy { text: "Gunakan 6–12 digit. PIN diminta setelah boot, penguncian layar dan tiga menit tanpa aktivitas."; color: pinPage.host.muted; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter }
+            }
         }
         Secret {
             id: pin
             objectName: "pinInput"
-            visible: pinPage.lock.ready && (pinPage.unlocking ? pinPage.lock.configured : !pinPage.lock.configured)
-            enabled: pinPage.submitting
-            placeholderText: pinPage.unlocking ? "Masukkan PIN" : "PIN baru"
-            onAccepted: pinPage.unlocking ? pinPage.submit() : confirmation.forceActiveFocus()
+            visible: pinPage.lock.ready && !pinPage.lock.configured
+            placeholderText: "PIN baru"
+            onAccepted: confirmation.forceActiveFocus()
         }
         Secret {
             id: confirmation
             objectName: "pinConfirm"
-            visible: pin.visible && !pinPage.unlocking
-            enabled: pin.enabled
+            visible: pin.visible
             placeholderText: "Ulangi PIN baru"
             onAccepted: pinPage.submit()
         }
         GridLayout {
-            columns: 3
-            rowSpacing: pinPage.unlocking ? 8 : 5
-            columnSpacing: rowSpacing
             Layout.fillWidth: true
             visible: pin.visible
             enabled: pinPage.submitting
+            columns: 3
+            rowSpacing: 6
+            columnSpacing: 6
             Repeater {
                 model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Hapus", "0", "Lanjut"]
                 Button {
-                    id: digit
-                    objectName: "pin-" + modelData
+                    id: key
                     required property string modelData
+                    objectName: "pin-" + modelData
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: pinPage.unlocking && pinPage.height >= 600 ? 53 : 44
-                    focusPolicy: Qt.NoFocus
+                    Layout.preferredHeight: 47
                     text: modelData
-                    font.pixelSize: pinPage.unlocking && modelData.length === 1 ? 23 : pinPage.host.font.pixelSize
-                    palette.buttonText: pinPage.ink
-                    background: Rectangle {
-                        anchors.centerIn: parent
-                        width: pinPage.unlocking && digit.modelData.length === 1 ? height : parent.width
-                        height: parent.height
-                        radius: pinPage.unlocking ? height / 2 : 12
-                        color: digit.down ? (pinPage.unlocking ? "#7288a4" : pinPage.host.pressed)
-                               : pinPage.unlocking ? (digit.modelData.length === 1 ? "#34ffffff" : "transparent") : pinPage.surface
-                    }
+                    font.pixelSize: modelData.length === 1 ? 23 : 15
+                    palette.buttonText: pinPage.host.ink
+                    background: GlassSurface { host: pinPage.host; light: !pinPage.host.dark; tintStrength: 0.72; pressed: key.down; radius: 12; border.color: key.visualFocus ? pinPage.host.accent : "transparent"; border.width: 2 }
+                    Keys.onReturnPressed: click()
                     onClicked: {
-                        const target = confirmation.visible && confirmation.activeFocus ? confirmation : pin
+                        const target = pinPage.entry
                         if (modelData === "Lanjut") {
-                            if (confirmation.visible && target === pin && pin.text.length >= 6)
-                                confirmation.forceActiveFocus()
+                            if (target === pin && pin.text.length >= 6) confirmation.forceActiveFocus()
                             else pinPage.submit()
                         } else if (modelData === "Hapus") {
                             if (target.selectedText.length) target.remove(target.selectionStart, target.selectionEnd)
-                            else if (target.cursorPosition > 0) target.remove(target.cursorPosition - 1, target.cursorPosition)
-                        } else {
-                            if (target.text.length < 12) target.insert(target.cursorPosition, modelData)
-                            target.forceActiveFocus()
-                        }
+                            else if (target.cursorPosition) target.remove(target.cursorPosition - 1, target.cursorPosition)
+                        } else if (target.text.length < 12) target.insert(target.cursorPosition, modelData)
                     }
                 }
             }
         }
-        Button {
-            id: submit
+        Action {
             objectName: "pinSubmit"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 46
-            visible: pin.visible || pinPage.lock.ready
-            enabled: visible && (!pinPage.lock.configured && pinPage.unlocking
-                     || pinPage.lock.configured && !pinPage.unlocking
-                     || pinPage.submitting && pin.text.length >= 6
-                        && (pinPage.unlocking || confirmation.text.length >= 6))
-            text: pinPage.unlocking ? (pinPage.lock.configured ? "Buka" : "Buka layar")
-                  : pinPage.lock.configured ? "Kunci sekarang" : "Aktifkan PIN"
-            palette.buttonText: enabled ? (pinPage.unlocking ? "#082540" : "white") : pinPage.secondary
-            background: Rectangle {
-                radius: 12
-                color: !submit.enabled ? pinPage.surface : pinPage.unlocking ? (submit.down ? "#56c4b7" : "#80f2df")
-                     : submit.down ? "#08507e" : "#086297"
-                border.width: submit.visualFocus ? 2 : 0
-                border.color: pinPage.host.accent
-            }
-            onClicked: {
-                if (pinPage.unlocking && !pinPage.lock.configured) pinPage.lock.dismiss()
-                else if (pinPage.lock.configured && !pinPage.unlocking) pinPage.lock.lock()
-                else pinPage.submit()
-            }
-            Keys.onReturnPressed: click()
+            enabled: pinPage.lock.ready && (pinPage.lock.configured || pinPage.submitting && pin.text.length >= 6 && confirmation.text.length >= 6)
+            opacity: enabled ? 1 : 0.5
+            text: pinPage.lock.configured ? "Kunci sekarang" : "Aktifkan PIN"
+            onClicked: pinPage.lock.configured ? pinPage.lock.lock() : pinPage.submit()
         }
         Copy {
             objectName: "pinMessage"
-            visible: text.length > 0
+            visible: !!text
             text: pinPage.lock.busy ? "Memeriksa PIN…" : pinPage.lock.remaining > 0
                   ? (pinPage.lock.message ? pinPage.lock.message + " " : "") + "Coba lagi dalam " + pinPage.lock.remaining + " dtk."
                   : pinPage.lock.message
-            color: pinPage.secondary
-            horizontalAlignment: pinPage.unlocking ? Text.AlignHCenter : Text.AlignLeft
-        }
-        Button {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.minimumHeight: 44
-            visible: pinPage.unlocking && pinPage.lock.ready
-            enabled: !pinPage.lock.busy
-            onClicked: pinPage.cancel()
-            flat: true
-            text: "Batal"
-            contentItem: Label {
-                text: "Batal"; color: "white"
-                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-            }
-        }
-        Button {
-            Layout.fillWidth: true; Layout.minimumHeight: 46
-            visible: pinPage.unlocking && pinPage.lock.biometricUnlock
-            text: pinPage.lock.sensorBusy ? "Batalkan pemindaian" : "Gunakan sidik jari"
-            onClicked: pinPage.lock.sensorBusy ? pinPage.lock.cancelFinger() : pinPage.lock.scanFinger()
-        }
-        Copy {
-            visible: !pinPage.unlocking || !!pinPage.lock.biometricMessage && pinPage.lock.enrolled
-            text: pinPage.lock.biometricMessage || (pinPage.lock.sensorBusy ? "Memeriksa sensor…" : "Sensor sidik jari belum tersedia.")
-            color: pinPage.secondary
-        }
-        Copy {
-            visible: !pinPage.unlocking && pinPage.lock.sensor && !pinPage.lock.canManage
-            text: pinPage.lock.configured ? "Kunci dan buka kembali dengan PIN untuk mengelola sidik jari." : "Buat PIN sebelum mendaftarkan sidik jari."
             color: pinPage.host.muted
         }
-        Button {
-            Layout.fillWidth: true; Layout.minimumHeight: 46
-            visible: !pinPage.unlocking && pinPage.lock.sensor && (pinPage.lock.canManage || pinPage.lock.sensorBusy)
+        Copy {
+            Layout.topMargin: 12
+            text: "Sidik jari"
+            font.weight: Font.DemiBold
+        }
+        Copy {
+            text: pinPage.lock.biometricMessage || (pinPage.lock.sensorBusy ? "Memeriksa sensor…" : "Sensor sidik jari belum tersedia.")
+            color: pinPage.host.muted
+            font.pixelSize: 14
+        }
+        Copy {
+            visible: pinPage.lock.sensor && !pinPage.lock.canManage
+            text: pinPage.lock.configured ? "Kunci dan buka kembali dengan PIN untuk mengelola sidik jari." : "Buat PIN sebelum mendaftarkan sidik jari."
+            color: pinPage.host.muted
+            font.pixelSize: 14
+        }
+        Action {
+            visible: pinPage.lock.sensor && (pinPage.lock.canManage || pinPage.lock.sensorBusy)
             text: pinPage.lock.sensorBusy ? "Batal" : !pinPage.lock.enrolled ? "Daftarkan telunjuk kanan"
                   : pinPage.removing ? "Konfirmasi hapus semua sidik jari" : "Hapus sidik jari"
             onClicked: {

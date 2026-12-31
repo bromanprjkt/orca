@@ -2,6 +2,52 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Rombakan tampilan shell, 31 Desember 2026
+
+**`INTEGRATION_TESTED` pada x86_64.** Shell Qt 6.12.1 menjalankan Beranda, Setelan, Pusat Kontrol, Notifikasi, kartu aplikasi terbaru, layar kunci dan papan PIN dengan susunan baru. Pengujian offscreen dan Wayland pada Weston 16.0.93, keduanya dengan renderer perangkat lunak, masing-masing meluluskan seluruh 25 kasus Qt Test. Pengujian offscreen tambahan setelah penonaktifan cache gambar kartu juga meluluskan skenario desain baru beserta inisialisasi dan pembersihan. Seluruh 169 uji unit Python dan lint QML lulus. Lint tidak mencakup `CameraCapture.qml` karena SDK Qt Multimedia opsional belum tersedia pada lingkungan native.
+
+Percobaan Wayland awal mencatat peringatan GDK saat pembersihan pada compositor headless tanpa seat. Pengujian ulang memakai `QT_QPA_PLATFORMTHEME=generic` meluluskan seluruh 25 kasus, berakhir dengan kode 0 dan tidak memuat peringatan tersebut. Pemilihan tema platform ini hanya berlaku pada proses pengujian. Integrasi papan ketik fisik pada sesi Wayland produksi masih memerlukan pengujian.
+
+[Skenario desain](../tests/ui/shell_test.cpp) memeriksa grid dan dock berdasarkan aplikasi yang tersedia, pencarian aplikasi, tema gelap dan terang, pemisahan halaman Wi-Fi serta Bluetooth, penghentian inspeksi radio, batas empat pratinjau dan penghapusannya saat terkunci atau memori rendah. Pintasan Kamera tetap meminta pembukaan kunci. Papan PIN diuji pada ukuran 300 × 380, 360 × 800, 390 × 844 dan 430 × 932 piksel.
+
+Tangkapan layar berasal dari klien native dengan direktori pengujian terisolasi. Informasi perangkat mengikuti komputer pengujian. Ikon aplikasi dan latar pesisir merupakan aset SVG ORCA. [Panduan shell](SHELL.md#tampilan) mencatat perilaku navigasi dan batas fitur.
+
+**`NOT_TESTED` pada Topaz untuk revisi tampilan ini.** Kompilasi silang klien yang diperbarui, pemasangan di UFS dan evaluasi sentuhan serta frame fisik masih diperlukan. Hasil native tidak menetapkan status GPU, radio, kamera, biometrik atau target 60 Hz pada ponsel.
+
+### Material kaca dan perataan pencarian
+
+**`INTEGRATION_TESTED` pada x86_64.** Penambahan material kaca mempertahankan geometri halaman. Kelompok ikon serta teks Cari diuji terhadap titik tengah tombol dengan toleransi satu piksel. Seluruh 25 kasus Qt Test lulus pada offscreen dengan renderer perangkat lunak dan kode keluar 0. Seluruh 172 uji unit Python lulus.
+
+Dua skenario `redesignedShell` dan `systemPanels` juga lulus melalui Wayland, Weston dengan renderer GL dan Qt RHI OpenGL pada GPU desktop. Qt Test melaporkan empat hasil lulus termasuk inisialisasi serta pembersihan dan berakhir dengan kode 0. Pemeriksaan memastikan shader telah dikompilasi tanpa log kesalahan, serta dilepas ketika pengurangan transparansi diaktifkan. Tangkapan layar mencakup dock, Pusat Kontrol, notifikasi, layar kunci dan PIN.
+
+Shader merefraksi wallpaper SVG ORCA dengan penyaringan lima sampel dan pantulan tepi. Jalur CPU menggunakan gradien serta transparansi tanpa shader. Manifes sumber dan bundel QSB diperiksa sebelum perakitan. Ketiga uji integritas shader juga mencakup mutasi dan berkas yang hilang. Efek ini belum diuji pada GPU Adreno Topaz dan belum mengubah status akselerasi ponsel.
+
+### Kartu aplikasi terbaru, ikon dan notifikasi
+
+**`INTEGRATION_TESTED` pada x86_64.** Kartu aplikasi terbaru kini bertumpuk dengan pratinjau halaman maksimal 400 × 860 piksel, pemotongan sudut melalui Canvas serta ikon dan nama aplikasi di atas kartu. Uji memastikan Canvas memuat tangkapan Berkas yang sebenarnya. Batas empat gambar, penghapusan saat penguncian dan tekanan memori tetap diperiksa. Terminal serta halaman pengaturan PIN tetap dikecualikan.
+
+Material kaca diperluas ke latar aplikasi, kelompok Setelan dan halaman rincian dengan warna yang mengikuti tema. Enam ikon aplikasi memakai SVG ORCA dengan konstruksi yang seragam. Banner masuk memakai ikon, asal dan ringkasan, serta dapat disembunyikan dengan usapan ke atas. Pusat Kontrol dan Notifikasi memakai gestur atau tombol Escape untuk menutup panel. Tombol X dan pengiriman notifikasi uji pada halaman Notifikasi dihapus. Tindakan uji tetap tersedia di Setelan.
+
+Pengujian awal menemukan elemen Beranda terlihat melalui latar Setelan yang transparan serta masukan yang dapat diterima banner saat transisi keluar. Perbaikan menyembunyikan Beranda ketika aplikasi terbuka penuh, menonaktifkan masukan banner yang sedang ditutup dan memasukkan transisi banner ke status animasi. Bukti uji awal yang gagal dipertahankan pada keluaran lokal.
+
+Setelah perbaikan, seluruh 25 kasus Qt Test offscreen lulus dengan kode keluar 0. Tiga skenario desain, panel dan gestur juga diuji terpisah dengan lima hasil lulus termasuk inisialisasi serta pembersihan. Dua skenario desain dan panel pada Wayland dengan OpenGL desktop melaporkan empat hasil lulus, shader tanpa kesalahan dan kode keluar 0. Seluruh 172 uji unit Python serta lint QML lulus. SDK Qt Multimedia opsional belum tersedia sehingga `CameraCapture.qml` tetap dikecualikan dari lint native.
+
+Peninjauan gambar mencakup Beranda, tema terang dan gelap, kartu terbaru, banner masuk, Notifikasi serta Pusat Kontrol. Hasil ini memverifikasi klien desktop dan belum mencakup kompilasi ARM64, GPU Adreno atau kelancaran fisik pada Topaz.
+
+### Papan ketik, gerak antarmuka dan slider perangkat
+
+**`INTEGRATION_TESTED` pada x86_64.** Papan ketik bersama menangani seleksi, Shift, angka, clipboard dan hapus berulang. Alur Berkas membedakan pencarian, pembuatan folder, pembatalan serta penyembunyian papan ketik. Pengujian mencakup pasangan surrogate, batas panjang dan jendela 300 × 380 piksel. Tombol khusus aplikasi terbaru di Beranda dihapus. Gestur bawah dan pintasan tetap tersedia.
+
+Aplikasi memakai transisi dari bidang ikon atau kartu terbaru pada backend grafis perangkat keras. Animasi meliputi rincian halaman, panel, papan ketik, notifikasi, kartu dan peralihan layar kunci ke PIN. Renderer perangkat lunak mempertahankan posisi piksel utuh. Pengurangan gerakan diuji secara eksplisit. Tombol kembali memakai chevron dengan nama aksesibilitas.
+
+Pusat Kontrol memuat dua slider vertikal kecerahan dan volume. Backend membaca serta memeriksa kembali nilai backlight Linux dan ALSA. Tanpa pengendali, slider dinonaktifkan. Pengujian memakai backlight sementara serta objek mixer uji, sehingga tidak mengubah perangkat keras komputer. Indikator volume memakai kapsul kaca yang meramping saat tombol ditahan atau ditekan berulang. Pemeriksaan bentuk mencakup level penuh serta level yang tidak tersedia.
+
+Seluruh 28 hasil Qt Test offscreen lulus dengan renderer perangkat lunak, tanpa kegagalan atau kasus yang dilewati. Uji awal slider menemukan nilai kembali ke nol saat penekanan tombol. Binding diperbaiki agar pelepasannya mempertahankan nilai terakhir. Log kegagalan awal tetap disimpan pada keluaran pengujian lokal. Seluruh 172 uji unit Python, lint QML dan actionlint lulus. `CameraCapture.qml` tetap memerlukan SDK Qt Multimedia opsional untuk lint native.
+
+Empat skenario `displayControls`, `motionChoreography`, `redesignedShell` dan `systemPanels` juga lulus berurutan melalui Wayland serta OpenGL desktop. Qt Test melaporkan enam hasil lulus termasuk inisialisasi dan pembersihan, dengan kode keluar 0. Pengujian awal pada urutan tersebut menemukan instance shader berstatus `Uncompiled` saat metadata QSB telah diambil dari cache Qt. Penentuan jalur material kini menerima instance aktif tanpa kesalahan, sementara pemeriksaan integritas QSB tetap dilakukan sebelum kompilasi. Permukaan pengganti tidak lagi menumpuk pada shader yang sudah dimuat melalui cache. Log kegagalan awal dan pengujian ulang dipertahankan.
+
+Hasil ini belum membuktikan fungsi mixer, pengendali backlight, gerak antarmuka atau material kaca pada Topaz. Build silang dan verifikasi fisik revisi ini dicatat terpisah sesudah tersedia. Target 60 Hz tetap terbuka.
+
 ## Dependensi kompilasi silang Topaz
 
 Pada 31 Desember 2026, [run 52887377403](https://github.com/bromanprjkt/orca/actions/runs/52887377403) berhenti saat pengunduhan APK grafis dengan HTTP 404 sebelum kompilasi kernel. Pemeriksaan ulang indeks Alpine v3.25 `main/aarch64` menemukan revisi `1.2.6-r9` untuk `musl` dan `musl-dev`. Permintaan tanpa cache terhadap kedua arsip `1.2.6-r7` menghasilkan HTTP 404. Manifes rootfs, Qt dan toolchain kini merujuk ke satu revisi yang sama. Verifikasi tanda tangan APK, SHA-256 dan identitas resep tetap berlaku.
@@ -107,7 +153,7 @@ Perakitan ext4 512 MiB dengan klien ARM64 yang sudah tersedia lulus pemeriksaan 
 
 Waktu awal memakai `swclock`, timestamp shutdown tersimpan dan klien NTP tanpa autentikasi. Timestamp image baru adalah batas perkiraan 31 Desember 2026 UTC. Kebijakan tidak menulis ulang RTC PMIC. Radio yang belum terikat membuat sinkronisasi jaringan belum dapat dibuktikan. Klien host sekarang menjalankan laporan lengkap tanpa argumen dan mengulang sambungan awal untuk seluruh perintah diagnosis.
 
-Status lokal adalah `COMPILED`, `UNIT_TESTED` dan `INTEGRATION_TESTED` sesuai lingkup di atas. Build CI baru dan uji fisik perbaikan ini belum tercatat. GPU aktif, tombol fisik, waktu tersinkronisasi dan 60 Hz belum dapat dinyatakan berhasil.
+Pemeriksaan lokal awal mencakup kompilasi, uji unit dan integrasi sesuai lingkup di atas. Hasil CI dan perangkat setelah tahap ini dicatat pada [uji fisik pembaruan GPU, CPUFreq dan PON](#uji-fisik-pembaruan-gpu-cpufreq-dan-pon). GPU aktif, waktu tersinkronisasi dan 60 Hz belum dapat dinyatakan berhasil.
 
 Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM64, Qt `6.12.1` dan paket Alpine terkunci. Profil ini memisahkan image ext4 pada UFS dari kontainer boot.
 
@@ -121,6 +167,26 @@ Pada 31 Desember 2026, pengujian lokal menggunakan Linux `7.3.11-orca` untuk ARM
 | Perangkat | `NOT_TESTED` | Eksekusi Adreno, kelancaran 60 Hz, radio, registrasi SIM, pengisian dan autentikasi biometrik belum dibuktikan pada profil ini. |
 
 Uji awal menemukan penulisan zona waktu yang tertunda, peringatan baterai berulang setelah kabel dilepas dan identitas layanan yang kosong pada balasan Qt D-Bus. Perbaikan menyimpan zona sebelum sinkronisasi, mengaktifkan ulang peringatan di atas 25% dan mengambil identitas layanan dari pengelola bus sebelum akses sensor. Validasi awal juga mengharapkan satu clock FIFO dan mode `0644` untuk `zone.tab`. Pemeriksa sekarang memeriksa SE1 dan SE2 serta mode `0444` dari paket zona waktu.
+
+## Uji fisik pembaruan GPU, CPUFreq dan PON
+
+Pada 31 Desember 2026, run 52957689787 pada revisi c2ceb5684409 meluluskan rootfs, Qt ARM64, kernel dan perakitan boot. Validasi terpisah pada run 52957689770 lulus. Digest arsip, pasangan manifes, konfigurasi kernel, firmware SQE, dependensi Qt dan kontainer v4 lulus pemeriksaan lokal. Kontainer boot berukuran 21.684.224 byte dengan SHA-256 710625b97e92aa2c4894e40b5f4084755bef88c50cac257de69afc0637587198. Rootfs ext4 berukuran 536.870.912 byte dengan SHA-256 556702a4b6c57dc7dce47e14d3413712e4909bd7608b96085c72e1285823cad8.
+
+Transfer awal gagal dengan USB Protocol error sebelum penulisan. Setelah Fastboot dimasuki kembali, transkrip terminal mengonfirmasi seluruh 44 bagian sparse rootfs berukuran maksimal 8 MiB, penulisan boot_a dan reboot berhasil. Perintah tersebut tidak menulis slot b. Tidak dilakukan pembacaan balik seluruh partisi setelah flash.
+
+**PHYSICAL_DEVICE_TESTED · boot berhasil, GPU gagal aktif.** Antarmuka tampil. Klien menerima satu laporan lengkap langsung melalui protokol USB ORCA pada uptime sekitar 116 detik. Laporan berikutnya dari terminal mencatat UDC configured pada kecepatan high-speed. Sambungan sempat hilang dan memerlukan penyambungan ulang. SHA-256 laporan langsung adalah d7e09f4cc0e6d882a23f26af38b82fe8ae1507b7e239774de0230f3b2386ca3c. Berkas diagnosis dipertahankan dengan izin 0600 di keluaran lokal.
+
+| Subsistem | Bukti pada perangkat | Batas hasil |
+|---|---|---|
+| UFS dan init | Root ext4 rw, host dan PHY UFS terikat, SMMU aplikasi aktif dan OpenRC default. | Persistensi setelah reboot berikutnya belum diperiksa. |
+| CPUFreq | Dua kebijakan qcom-cpufreq-hw untuk CPU 0–3 dan 4–7 memakai schedutil. Kebijakan pertama berubah antara 300.000 dan 940.800 kHz dalam snapshot. | Suhu, konsumsi daya dan ketahanan beban belum diukur. |
+| Sentuhan | FTS 5452 mengirim 2.512 laporan tanpa error I²C atau dekoder. | Latensi dan koordinat tepi belum diuji khusus. |
+| Tombol | Driver power, resin dan gpio-keys terikat. Ketiga IRQ bertambah. Pengujian manual mengonfirmasi power berfungsi. | Volume belum memberi efek yang diharapkan pada antarmuka. Pengaturan audio belum terverifikasi. |
+| Grafis | Qt memakai linuxfb dan DRM dumb buffer. Snapshot interval frame mencatat median 29,06–35,03 ms, P95 49,04–62,58 ms dan median render 12,24–14,10 ms. | Beban tidak dikendalikan sebagai benchmark. Target 60 Hz belum tercapai. |
+| GPU | Validator menolak ZAP reservation. Shader a610_zap.mdt tidak tersedia melalui layanan firmware. | Overlay GPU belum diterapkan. GPUCC masih menunggu suplai tingkat vendor. |
+| Waktu dan radio | Jam sistem memakai batas perkiraan 31 Desember 2026 dari swclock. Perangkat Wi-Fi, Bluetooth, WWAN dan remoteproc berjumlah nol. | Tidak ada bukti sinkronisasi NTP atau jaringan radio. |
+
+Pemeriksaan referensi perangkat menemukan shader A610 dalam vendor/firmware. Layanan awal hanya mencari image pada partisi modem, sehingga cakupannya belum cukup. Perbaikan berikutnya membaca metadata super melalui liblp, membuat pemetaan dm-linear baca saja untuk vendor dan memasang EROFS atau ext4 tanpa pemulihan jurnal. Berkas firmware tetap berada pada perangkat dan tidak diekspor atau didistribusikan. Penyesuaian reservasi GPU mengikuti referensi memory-region yang sudah ada dan memeriksa reservasi no-map Linux. Kegagalan tetap mempertahankan sesi perangkat lunak.
 
 ## Integrasi penyedia UFS
 

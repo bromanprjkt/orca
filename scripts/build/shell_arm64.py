@@ -17,6 +17,7 @@ from alpine_sysroot import require, sha256
 from arm64_probe import LOCK, ROOT, digest_files, tools
 import rootfs
 import shell_host
+import glass_shader
 
 SPEC = ROOT / "build/qt/alpine.json"
 PHONE = SPEC.with_name("phone.json")
@@ -89,6 +90,7 @@ def acquire(work, base_inputs, packages, extra=()):
 
 
 def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=False):
+    glass_shader.verify()
     spec = json.loads(SPEC.read_text())
     tc = json.loads(LOCK.read_text())
     clang, linker, versions = tools(tc["profiles"][profile_name], work)
@@ -115,7 +117,7 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
 
     headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h",
                "ScreenLock.h", "AppServices.h", "FrameTiming.h", "DeviceKeys.h", "ZoneClock.h", "MobileRadio.h",
-               "Fingerprint.h")
+               "Fingerprint.h", "DisplayBrightness.h")
     code = b"".join(generate("moc", "-i", qt / name) for name in headers)
     code += generate("rcc", "-name", "shell", shell_host.RESOURCES)
     (work / "shell_test.moc").write_bytes(generate("moc", "-i", shell_host.TEST))

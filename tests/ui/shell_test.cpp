@@ -3,6 +3,7 @@
 #include "../../ui/shell/Connectivity.h"
 #include "../../ui/shell/CpuAffinity.h"
 #include "../../ui/shell/DeviceKeys.h"
+#include "../../ui/shell/DisplayBrightness.h"
 #include "../../ui/shell/FrameTiming.h"
 #include "../../ui/shell/Inventory.h"
 #include "../../ui/shell/Memory.h"
@@ -12,8 +13,10 @@
 #include "../../ui/shell/ZoneClock.h"
 #include "../../ui/shell/Terminal.h"
 #include <QElapsedTimer>
+#include <QClipboard>
 #include <QEventLoop>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QMutex>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -21,9 +24,30 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QSGRendererInterface>
 #include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
+
+class VolumeFixture : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int volumePercent MEMBER value NOTIFY volumeChanged)
+    Q_PROPERTY(bool volumeHeld MEMBER held NOTIFY volumeHeldChanged)
+    Q_PROPERTY(bool volumeBusy MEMBER busy NOTIFY volumeChanged)
+    Q_PROPERTY(QString volumeMessage MEMBER message NOTIFY volumeMessageChanged)
+public:
+    int value = 45, refreshes = 0;
+    bool held = false, busy = false;
+    QString message;
+    Q_INVOKABLE void refreshVolume() { ++refreshes; }
+    Q_INVOKABLE void setVolume(int level) { value = level; emit volumeChanged(); }
+signals:
+    void volumeChanged();
+    void volumeHeldChanged();
+    void volumeMessageChanged();
+    void volumeRequested(int direction);
+};
 
 class ShellTest : public QObject
 {
@@ -37,7 +61,7 @@ class ShellTest : public QObject
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
                PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr,
-               DeviceKeys *keys = nullptr, bool boot = false)
+               QObject *keys = nullptr, bool boot = false, DisplayBrightness *brightness = nullptr)
     {
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                      {"booting", boot},
@@ -50,6 +74,7 @@ class ShellTest : public QObject
                                      {"terminal", QVariant::fromValue(terminal)},
                                      {"screenLock", QVariant::fromValue(lock)},
                                      {"deviceKeys", QVariant::fromValue(keys)},
+                                     {"displayBrightness", QVariant::fromValue(brightness)},
                                      {"appServices", QVariant::fromValue(apps)}});
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().size() != 1)
@@ -83,6 +108,18 @@ class ShellTest : public QObject
         settle();
         QTRY_VERIFY2(item(name) && item(name)->width() >= 44 && item(name)->height() >= 44, qPrintable(name));
         const auto *button = item(name);
+        // Scroll the target into its viewport before sending a pointer click.
+        for (auto *view = button->parentItem(); view; view = view->parentItem()) {
+            if (!view->property("contentY").isValid()) continue;
+            const auto top = button->mapToItem(view, QPointF{}).y();
+            const auto offset = top < 0 ? top : std::max(qreal(0), top + button->height() - view->height());
+            const auto limit = std::max(qreal(0), view->property("contentHeight").toReal() - view->height());
+            view->setProperty("contentY", qBound(qreal(0), view->property("contentY").toReal() + offset, limit));
+            const auto left = button->mapToItem(view, QPointF{}).x();
+            const auto horizontal = left < 0 ? left : std::max(qreal(0), left + button->width() - view->width());
+            const auto maximum = std::max(qreal(0), view->property("contentWidth").toReal() - view->width());
+            view->setProperty("contentX", qBound(qreal(0), view->property("contentX").toReal() + horizontal, maximum));
+        }
         const auto point = button->mapToScene(button->boundingRect().center()).toPoint();
         QVERIFY2(window->contentItem()->boundingRect().contains(point), qPrintable(name));
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
@@ -90,14 +127,19 @@ class ShellTest : public QObject
             QTest::qWait(50);
     }
 
+    void tapKeyboardKey(const QString &name)
+    {
+        settle();
+        const auto *key = item(QStringLiteral("key-") + name);
+        QVERIFY2(key && key->width() >= 24 && key->height() >= 44, qPrintable(name));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          key->mapToScene(key->boundingRect().center()).toPoint());
+    }
+
     void typeLetters(const QString &text)
     {
-        for (const auto letter : text) {
-            const auto *key = item(QStringLiteral("key-") + letter);
-            QVERIFY(key && key->width() >= 26 && key->height() >= 44);
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                              key->mapToScene(key->boundingRect().center()).toPoint());
-        }
+        for (const auto letter : text)
+            tapKeyboardKey(letter);
     }
 
     void capture(const QString &name)
@@ -122,6 +164,28 @@ class ShellTest : public QObject
             QTest::qWait(hold);
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to);
         settle();
+    }
+
+    void dismissSystemPanel()
+    {
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(window->property("panel").toString(), QString{});
+        settle();
+    }
+
+    void openRecentApps()
+    {
+        const QPoint bottom(window->width() / 2, window->height() - 12);
+        swipe(bottom, bottom - QPoint(0, 155), 355);
+        QTRY_COMPARE(window->property("panel").toString(), QStringLiteral("recent"));
+    }
+
+    void swipeNotificationAway()
+    {
+        auto *notice = item("notice-0");
+        QVERIFY(notice);
+        const int y = notice->mapToScene(notice->boundingRect().center()).toPoint().y();
+        swipe({window->width() - 86, y}, {22, y});
     }
 
 private slots:
@@ -282,7 +346,7 @@ private slots:
         capture("battery-notification");
         click("notice-0");
         QCOMPARE(window->property("panel").toString(), "controls");
-        click("dismissPanel");
+        dismissSystemPanel();
         for (const auto value : {"-1", "101", "12%", "", "+9"}) {
             write("cell/capacity", value);
             refresh();
@@ -478,7 +542,6 @@ private slots:
         click("newFolder");
         typeLetters("abc");
         click("key-Selesai");
-        click("createFolder");
         QTRY_VERIFY(QFileInfo(dir.filePath("abc")).isDir());
         QVERIFY(!inventory.createFolder("abc"));
         for (int i = 0; i < 68; ++i) {
@@ -508,6 +571,151 @@ private slots:
         capture("apk-unavailable");
         click("clearFilesSearch");
         QTRY_VERIFY(inventory.hasNext());
+    }
+
+    void keyboardEditing()
+    {
+        QTemporaryDir dir;
+        for (const auto *name : {"catatan.txt", "foto.png"}) {
+            QFile file(dir.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        Inventory inventory(dir.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        window->resize(390, 844);
+        click("Berkas");
+        QTRY_COMPARE(inventory.entries().size(), 2);
+        click("fileSearch");
+        QTRY_VERIFY(item("searchKeys"));
+        QVERIFY(item("searchKeys")->height() <= 260);
+        QVERIFY(item("browser") && item("browser")->height() >= 64);
+        auto *field = item("fileSearch");
+        typeLetters("cat");
+        QCOMPARE(field->property("text").toString(), "cat");
+        QTRY_COMPARE(inventory.entries().size(), 1);
+        QVERIFY(item("searchKeys") && field->hasActiveFocus());
+        capture("keyboard-files-search");
+        tapKeyboardKey("123");
+        tapKeyboardKey("1");
+        QCOMPARE(field->property("text").toString(), "cat1");
+        tapKeyboardKey("Hapus");
+        tapKeyboardKey("ABC");
+        field->setProperty("text", "catatan");
+        QVERIFY(QMetaObject::invokeMethod(field, "select", Q_ARG(int, 1), Q_ARG(int, 4)));
+        typeLetters("o");
+        QCOMPARE(field->property("text").toString(), "cotan");
+        QVERIFY(QMetaObject::invokeMethod(field, "clear"));
+        tapKeyboardKey("Shift");
+        typeLetters("A");
+        typeLetters("b");
+        QCOMPARE(field->property("text").toString(), "Ab");
+        field->setProperty("text", QString::fromUtf8("file🐋"));
+        field->setProperty("cursorPosition", field->property("text").toString().size());
+        tapKeyboardKey("Hapus");
+        QCOMPARE(field->property("text").toString(), "file");
+        field->setProperty("text", "abcdefghij");
+        field->setProperty("cursorPosition", 10);
+        const auto erase = item("key-Hapus")->mapToScene(item("key-Hapus")->boundingRect().center()).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, erase);
+        QTest::qWait(650);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, erase);
+        QVERIFY(field->property("text").toString().size() <= 8);
+        QGuiApplication::clipboard()->setText("dokumen 2026.txt");
+        click("keyboardSelectAll");
+        click("keyboardPaste");
+        QCOMPARE(field->property("text").toString(), "dokumen 2026.txt");
+        QVERIFY(field->hasActiveFocus() && item("searchKeys"));
+        click("clearFilesSearch");
+        QCOMPARE(field->property("text").toString(), QString{});
+        QVERIFY(field->hasActiveFocus() && item("searchKeys"));
+        field->setProperty("maximumLength", 5);
+        field->setProperty("text", "12345");
+        QVERIFY(QMetaObject::invokeMethod(field, "select", Q_ARG(int, 1), Q_ARG(int, 4)));
+        typeLetters("a");
+        QCOMPARE(field->property("text").toString(), "1a5");
+        field->setProperty("readOnly", true);
+        QVERIFY(!item("key-q")->isEnabled());
+        typeLetters("q");
+        QCOMPARE(field->property("text").toString(), "1a5");
+        field->setProperty("readOnly", false);
+        field->setProperty("maximumLength", 96);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!item("searchKeys"));
+        QCOMPARE(window->property("page").toString(), "Berkas");
+        for (const auto &size : {QSize(300, 380), QSize(360, 640), QSize(390, 844), QSize(430, 932)}) {
+            window->resize(size);
+            QVERIFY(QMetaObject::invokeMethod(field, "clear"));
+            click("fileSearch");
+            QTRY_VERIFY(item("searchKeys"));
+            settle();
+            auto *keys = item("searchKeys");
+            QVERIFY(keys->height() >= 176 && keys->height() <= 260);
+            const auto fieldBottom = field->mapToScene(QPointF(0, field->height())).y();
+            QVERIFY(fieldBottom <= keys->mapToScene(QPointF{}).y());
+            for (const auto *name : {"key-q", "key-p", "key-Hapus", "key-Selesai"}) {
+                auto *key = item(name);
+                QVERIFY(key && key->height() >= 44);
+                const auto bounds = key->mapRectToScene(key->boundingRect());
+                QVERIFY2(window->contentItem()->boundingRect().contains(bounds), name);
+            }
+            typeLetters("abc");
+            capture(QStringLiteral("keyboard-files-%1x%2").arg(size.width()).arg(size.height()));
+            tapKeyboardKey("Selesai");
+            QTRY_VERIFY(!item("searchKeys"));
+            QTRY_COMPARE(inventory.search(), QStringLiteral("abc"));
+        }
+        window->resize(390, 844);
+        click("newFolder");
+        typeLetters("baru");
+        tapKeyboardKey("Selesai");
+        QTRY_VERIFY(QFileInfo(dir.filePath("baru")).isDir());
+        QTRY_VERIFY(!item("searchKeys"));
+        window->resize(300, 380);
+        QTest::qWait(60);
+        click("newFolder");
+        typeLetters("baru");
+        tapKeyboardKey("Selesai");
+        QTRY_VERIFY(item("searchKeys"));
+        QVERIFY(item("folderError"));
+        const auto failedInputBottom = item("fileSearch")->mapToScene(QPointF(0, item("fileSearch")->height())).y();
+        QVERIFY(failedInputBottom <= item("searchKeys")->mapToScene(QPointF{}).y());
+        capture("keyboard-folder-error");
+        QVERIFY(item("key-Selesai")->property("text").toString() == "Buat");
+        window->resize(390, 844);
+        typeLetters("lagi");
+        click("hideKeyboard");
+        QVERIFY(!QFileInfo(dir.filePath("barulagi")).exists());
+        click("newFolder");
+        QTRY_VERIFY(!item("searchKeys"));
+        QVERIFY(QMetaObject::invokeMethod(item("fileSearch"), "clear"));
+        click("fileSearch");
+        typeLetters("baru");
+        tapKeyboardKey("Selesai");
+        click("newFolder");
+        typeLetters("batal");
+        click("newFolder");
+        QCOMPARE(item("fileSearch")->property("text").toString(), "baru");
+        QCOMPARE(inventory.search(), "baru");
+        QTRY_VERIFY(!item("searchKeys"));
+        click("home");
+        QVERIFY(!item("recentApps"));
+        openRecentApps();
+        QTRY_VERIFY(item("recent-Berkas"));
+        dismissSystemPanel();
+        click("Pengaturan");
+        for (const auto &size : {QSize(300, 380), QSize(390, 844)}) {
+            window->resize(size);
+            click("settingsSearch");
+            QTRY_VERIFY(item("searchKeys"));
+            const auto inputBottom = item("settingsSearch")->mapToScene(QPointF(0, item("settingsSearch")->height())).y();
+            QVERIFY(inputBottom <= item("searchKeys")->mapToScene(QPointF{}).y());
+            typeLetters("jam");
+            capture(QStringLiteral("keyboard-settings-%1x%2").arg(size.width()).arg(size.height()));
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!item("searchKeys"));
+            QVERIFY(QMetaObject::invokeMethod(item("settingsSearch"), "clear"));
+        }
     }
 
     void androidDispatch()
@@ -733,7 +941,24 @@ private slots:
         QCOMPARE(volume.at(0).at(0).toInt(), 1);
         QCOMPARE(volume.at(1).at(0).toInt(), -1);
         QVERIFY(keys.volumeMessage().contains("belum tersedia"));
+        QCOMPARE(keys.volumePercent(), -1);
+        QVERIFY(!keys.volumeHeld());
         QTRY_VERIFY(item("volumeNotice"));
+        QTest::qWait(1700);
+        QTRY_VERIFY(!item("volumeNotice"));
+        // A slow mixer completion must refresh the feedback after the key timer.
+        QVERIFY(QMetaObject::invokeMethod(&keys, "volumeMessageChanged"));
+        QTRY_VERIFY(item("volumeNotice"));
+        QTest::qWait(1900);
+        QTest::keyPress(window, Qt::Key_VolumeUp);
+        QVERIFY(keys.volumeHeld());
+        QTRY_VERIFY(item("volumeNotice") && item("volumeNotice")->property("compact").toBool());
+        QTest::qWait(330);
+        QVERIFY(item("volumeNotice")->width() <= 15);
+        QTest::keyRelease(window, Qt::Key_VolumeUp);
+        QVERIFY(!keys.volumeHeld());
+        capture("volume-slim");
+        QTest::qWait(1900);
         lock.setup("837205", "837205");
         QTRY_VERIFY_WITH_TIMEOUT(!lock.busy() && lock.configured(), 30000);
         QTest::keyClick(window, Qt::Key_PowerOff);
@@ -743,6 +968,88 @@ private slots:
         QVERIFY(lock.locked());
         click("unlockAction");
         QTRY_VERIFY(item("pinInput"));
+    }
+
+    void displayControls()
+    {
+        QTemporaryDir backlight;
+        QVERIFY(QDir(backlight.path()).mkdir("panel"));
+        const auto write = [&](const QString &name, const QByteArray &data) {
+            QFile file(backlight.filePath("panel/" + name));
+            return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+        };
+        QVERIFY(write("max_brightness", "1000\n"));
+        QVERIFY(write("brightness", "250\n"));
+        DisplayBrightness disabled(false, backlight.path());
+        QCOMPARE(disabled.percent(), -1);
+        disabled.setPercent(80);
+        DisplayBrightness brightness(true, backlight.path());
+        QCOMPARE(brightness.percent(), 25);
+        QVERIFY(brightness.message().isEmpty());
+        brightness.setPercent(0);
+        QCOMPARE(brightness.percent(), 0);
+        brightness.setPercent(25);
+        brightness.setPercent(-1);
+        brightness.setPercent(101);
+        QCOMPARE(brightness.percent(), 25);
+        VolumeFixture keys;
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, nullptr, nullptr, &keys, false, &brightness));
+        click("openControls");
+        QTRY_VERIFY(keys.refreshes > 0);
+        auto *light = item("brightnessControlSlider");
+        auto *sound = item("volumeControlSlider");
+        QVERIFY(light && sound && light->isEnabled() && sound->isEnabled());
+        QVERIFY(light->width() >= 44 && light->height() > light->width());
+        QVERIFY(qAbs(light->mapToScene(QPointF{}).y() - sound->mapToScene(QPointF{}).y()) < 1);
+        QCOMPARE(light->property("value").toInt(), 25);
+        QCOMPARE(sound->property("value").toInt(), 45);
+        light->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(brightness.percent(), 26);
+        sound->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Up);
+        QCOMPARE(keys.value, 46);
+        const auto top = light->mapToScene(QPointF(light->width() / 2, 5)).toPoint();
+        const auto bottom = light->mapToScene(QPointF(light->width() / 2, light->height() - 5)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, bottom);
+        QTest::mouseMove(window, top, 30);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, top);
+        QVERIFY(brightness.percent() > 90);
+        capture("control-levels");
+        QVERIFY(QFile::remove(backlight.filePath("panel/brightness")));
+        brightness.refresh();
+        QCOMPARE(brightness.percent(), -1);
+        QVERIFY(!brightness.message().isEmpty());
+        QTRY_VERIFY(!light->isEnabled());
+        keys.value = -1;
+        emit keys.volumeChanged();
+        QTRY_VERIFY(!sound->isEnabled());
+        capture("control-unavailable");
+        dismissSystemPanel();
+        keys.value = 45;
+        emit keys.volumeChanged();
+        emit keys.volumeRequested(1);
+        QTRY_VERIFY(item("volumeNotice"));
+        capture("volume-glass");
+        QCOMPARE(item("volumeNotice")->property("percent").toInt(), 45);
+        emit keys.volumeRequested(1);
+        emit keys.volumeRequested(1);
+        emit keys.volumeRequested(1);
+        QTRY_VERIFY(item("volumeNotice")->property("compact").toBool());
+        settle();
+        QCOMPARE(item("volumeNotice")->width(), qreal(14));
+        capture("volume-level-slim");
+        QTest::qWait(1900);
+        if (QGuiApplication::platformName() == "offscreen") window->resize(300, 380);
+        click("openControls");
+        click("settingsToggle");
+        QVERIFY(window->property("panel").toString().isEmpty());
+        QVERIFY(write("max_brightness", "0\n"));
+        QVERIFY(write("brightness", "0\n"));
+        brightness.refresh();
+        QCOMPARE(brightness.percent(), -1);
     }
 
     void animationsUnderPressure()
@@ -764,6 +1071,62 @@ private slots:
         QCOMPARE(window->property("reveal").toReal(), qreal(0));
     }
 
+    void motionChoreography()
+    {
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory));
+        const bool wasReduced = window->property("motionSetting").toBool();
+        if (wasReduced)
+            QVERIFY(QMetaObject::invokeMethod(window, "toggle", Q_ARG(QString, QStringLiteral("motion"))));
+        const auto api = window->rendererInterface()->graphicsApi();
+        QCOMPARE(window->property("spatialMotion").toBool(), api != QSGRendererInterface::Software && api != QSGRendererInterface::Unknown);
+        QSignalSpy reveal(window, SIGNAL(revealChanged()));
+        click("Berkas", false);
+        QVERIFY(window->property("iconTransition").toBool());
+        QVERIFY(window->property("animating").toBool());
+        const auto origin = window->property("launchBounds").toRectF();
+        QVERIFY(origin.width() > 40 && origin.width() <= 80 && origin.height() > 40);
+        QTest::qWait(100);
+        auto *surface = item("appSurface");
+        QVERIFY(surface);
+        QCOMPARE(surface->x(), std::round(surface->x()));
+        QCOMPARE(surface->y(), std::round(surface->y()));
+        const auto captures = qEnvironmentVariable("ORCA_CAPTURES");
+        if (!captures.isEmpty())
+            QVERIFY(window->grabWindow().save(captures + "/motion-app-opening.png"));
+        settle();
+        QVERIFY(reveal.size() > 1);
+        QCOMPARE(surface->property("scaleX").toReal(), qreal(1));
+        QCOMPARE(surface->property("scaleY").toReal(), qreal(1));
+        QCOMPARE(surface->x(), qreal(0));
+        QCOMPARE(surface->y(), qreal(0));
+        click("home", false);
+        QVERIFY(window->property("animating").toBool());
+        settle();
+        QVERIFY(!item("appSurface"));
+        click("homeSearch", false);
+        QTRY_VERIFY(window->property("keyboardAnimating").toBool());
+        settle();
+        QVERIFY(item("keyboardPanel") && item("searchKeys"));
+        QCOMPARE(item("keyboardPanel")->property("progress").toReal(), qreal(1));
+        tapKeyboardKey("Selesai");
+        QTRY_VERIFY(!item("searchKeys"));
+        QVERIFY(QMetaObject::invokeMethod(window, "toggle", Q_ARG(QString, QStringLiteral("motion"))));
+        QVERIFY(window->property("reduced").toBool());
+        click("Berkas", false);
+        QVERIFY(!window->property("animating").toBool());
+        QCOMPARE(window->property("reveal").toReal(), qreal(1));
+        click("home");
+        click("homeSearch");
+        QVERIFY(!window->property("keyboardAnimating").toBool());
+        QCOMPARE(item("keyboardPanel")->property("progress").toReal(), qreal(1));
+        tapKeyboardKey("Selesai");
+        QTRY_VERIFY(!item("searchKeys"));
+        if (!wasReduced)
+            QVERIFY(QMetaObject::invokeMethod(window, "toggle", Q_ARG(QString, QStringLiteral("motion"))));
+    }
+
     void gestures()
     {
         QTemporaryDir root;
@@ -776,9 +1139,9 @@ private slots:
         const QPoint bottom(w / 2, h - 12), up(w / 2, h - 165);
         const auto page = [this] { return window->property("page").toString(); };
         const auto panel = [this] { return window->property("panel").toString(); };
-        click("recentApps");
+        openRecentApps();
         QCOMPARE(panel(), "recent");
-        click("dismissPanel");
+        dismissSystemPanel();
         click("Berkas");
         click("file-0");
         QCOMPARE(inventory.folder(), "sub");
@@ -808,7 +1171,7 @@ private slots:
         QCOMPARE(page(), "Paket Alpine");
         swipe(bottom, up, 355);
         QCOMPARE(panel(), "recent");
-        click("dismissPanel");
+        dismissSystemPanel();
         QCOMPARE(page(), "Paket Alpine");
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, bottom);
         QTest::mouseMove(window, up, 15);
@@ -852,14 +1215,17 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(panel(), QString());
         settle();
-        click("recentApps");
+        openRecentApps();
         settle();
-        const auto *card = item("recent-Berkas");
+        auto *card = item("recent-Berkas");
         QVERIFY(card);
+        card->forceActiveFocus(Qt::TabFocusReason);
+        QTest::qWait(60);
         const auto center = card->mapToScene(card->boundingRect().center()).toPoint();
+        QVERIFY(window->contentItem()->boundingRect().contains(center));
         swipe(center, center - QPoint(0, 125));
-        QVERIFY(!item("recent-Berkas"));
-        click("dismissPanel");
+        QTRY_VERIFY(!item("recent-Berkas"));
+        dismissSystemPanel();
     }
 
     void networkSettings()
@@ -1112,7 +1478,8 @@ private slots:
         QCOMPARE(panel(), "notifications");
         QTRY_VERIFY(item("emptyNotifications"));
         capture("notifications-empty");
-        click("tryNotice");
+        QVERIFY(!item("tryNotice") && !item("dismissPanel"));
+        QVERIFY(QMetaObject::invokeMethod(window, "tryNotice"));
         QTRY_COMPARE(count(), 1);
         QCOMPARE(window->property("unread").toInt(), 0);
         capture("notifications");
@@ -1130,7 +1497,7 @@ private slots:
         click("key-Hapus");
         QCOMPARE(search->property("text").toString(), "kerne");
         click("key-Selesai");
-        QVERIFY(!item("searchKeys"));
+        QTRY_VERIFY(!item("searchKeys"));
         search->setProperty("text", "tak-dikenal");
         QTRY_VERIFY(item("noSettings"));
         click("clearSearch");
@@ -1145,11 +1512,13 @@ private slots:
         click("testNotice");
         QTRY_VERIFY(item("noticeBanner") && item("noticeCount"));
         capture("banner");
-        click("dismissBanner");
-        QVERIFY(!item("noticeBanner") && item("noticeCount"));
+        QVERIFY(item("bannerAppIcon") && !item("dismissBanner"));
+        const auto bannerCenter = item("noticeBanner")->mapToScene(item("noticeBanner")->boundingRect().center()).toPoint();
+        swipe(bannerCenter, bannerCenter - QPoint(0, 100));
+        QTRY_VERIFY(!item("noticeBanner") && item("noticeCount"));
         click("testNotice");
         click("noticeBanner");
-        QVERIFY(!item("noticeBanner"));
+        QTRY_VERIFY(!item("noticeBanner"));
         QCOMPARE(window->property("unread").toInt(), 1);
         click("openControls");
         QCOMPARE(panel(), "controls");
@@ -1158,16 +1527,14 @@ private slots:
         QVERIFY(window->property("quiet").toBool());
         click("openNotifications");
         QTRY_COMPARE(count(), 3);
-        click("removeNotice-0");
+        QVERIFY(!item("removeNotice-0") && !item("dismissPanel"));
+        swipeNotificationAway();
         QTRY_COMPARE(count(), 2);
-        click("removeNotice-0");
+        swipeNotificationAway();
         QTRY_COMPARE(count(), 1);
-        QTRY_VERIFY(item("notice-0"));
-        auto *first = item("notice-0");
-        const int y = first->mapToScene(first->boundingRect().center()).toPoint().y();
-        swipe({window->width() - 86, y}, {22, y});
+        swipeNotificationAway();
         QTRY_COMPARE(count(), 0);
-        click("dismissPanel");
+        dismissSystemPanel();
         click("testNotice");
         QVERIFY(!item("noticeBanner") && item("noticeCount"));
         click("openControls");
@@ -1191,7 +1558,7 @@ private slots:
         QTRY_VERIFY(item("controlsLink") && !item("gestureHelp"));
         click("controlsLink");
         QCOMPARE(panel(), "controls");
-        click("dismissPanel");
+        dismissSystemPanel();
         click("home");
         click("openNotifications");
         QTRY_COMPARE(count(), 2);
@@ -1203,7 +1570,7 @@ private slots:
         capture("compact-notifications");
         click("clearNotices");
         QTRY_COMPARE(count(), 0);
-        click("dismissPanel");
+        dismissSystemPanel();
     }
 
     void backgroundAndPaging()
@@ -1222,7 +1589,7 @@ private slots:
         }
         click("openControls");
         capture("compact-controls");
-        click("dismissPanel");
+        dismissSystemPanel();
         click("Berkas");
         QTRY_COMPARE(inventory.entries().size(), Inventory::pageSize);
         click("nextPage");
@@ -1245,6 +1612,132 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(browser, "positionViewAtBeginning"));
         QTRY_VERIFY(item("file-0"));
         capture("paged");
+    }
+
+    void redesignedShell()
+    {
+        QTemporaryDir home;
+        ScreenLock lock(home.filePath("security"));
+        Inventory inventory(temp.path(), qEnvironmentVariable("ORCA_DATABASE"));
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, &lock));
+        const auto previews = [&] {
+            return window->property("previews").value<QJSValue>().toVariant().toMap();
+        };
+        if (QGuiApplication::platformName() == "offscreen") window->resize(390, 844);
+        auto *material = item("dockGlass");
+        QVERIFY(material);
+        const bool wasOpaque = window->property("opacitySetting").toBool();
+        if (wasOpaque)
+            QVERIFY(QMetaObject::invokeMethod(window, "toggle", Q_ARG(QString, QStringLiteral("opacity"))));
+        const auto api = window->rendererInterface()->graphicsApi();
+        const bool hardware = api != QSGRendererInterface::Software && api != QSGRendererInterface::Unknown;
+        QTRY_VERIFY(material->property("clearGlass").toBool());
+        QTRY_COMPARE(material->property("hardwareGlass").toBool(), hardware);
+        if (hardware) {
+            QTRY_VERIFY_WITH_TIMEOUT(material->property("shaderReady").toBool(), 10000);
+            QVERIFY2(material->property("shaderLog").toString().isEmpty(),
+                     qPrintable(material->property("shaderLog").toString()));
+        }
+        QVERIFY(QMetaObject::invokeMethod(window, "toggle", Q_ARG(QString, QStringLiteral("opacity"))));
+        QTRY_VERIFY(!material->property("clearGlass").toBool() && !material->property("hardwareGlass").toBool());
+        QVERIFY(QMetaObject::invokeMethod(window, "toggle", Q_ARG(QString, QStringLiteral("opacity"))));
+        auto *searchContent = item("homeSearchContent");
+        auto *searchButton = item("homeSearch");
+        QVERIFY(searchContent && searchButton);
+        const auto searchCenter = searchButton->mapToScene(searchButton->boundingRect().center());
+        const auto contentCenter = searchContent->mapToScene(searchContent->boundingRect().center());
+        QVERIFY(std::abs(searchCenter.x() - contentCenter.x()) <= 1);
+        QVERIFY(std::abs(searchCenter.y() - contentCenter.y()) <= 1);
+        capture("redesign-home");
+        for (const auto name : {"Berkas", "Pengaturan", "Kamera"}) {
+            QVERIFY(item(name) && item(QStringLiteral("dock-") + name));
+            QVERIFY(item(name)->mapToScene(QPointF{}).y() < 160);
+        }
+        click("homeSearch");
+        QTRY_VERIFY(item("appSearch") && item("searchKeys"));
+        typeLetters("set");
+        QTRY_COMPARE(item("appResults")->property("count").toInt(), 1);
+        capture("redesign-app-search");
+        click("search-Pengaturan");
+        QTRY_VERIFY(item("preferences"));
+        settle();
+        QVERIFY(!item("homeSearch"));
+        const bool wasDark = window->property("dark").toBool();
+        if (!wasDark) click("theme");
+        item("preferences")->setProperty("contentY", 0);
+        capture("redesign-settings-dark");
+        click("theme");
+        item("preferences")->setProperty("contentY", 0);
+        capture("redesign-settings-light");
+        click("theme");
+        item("settingsSearch")->setProperty("text", "wifi");
+        click("networkSettings");
+        QTRY_VERIFY(item("wifiDetails") && !item("bluetoothDetails") && !item("cellularDetails"));
+        QVERIFY(window->property("inspectingRadios").toBool());
+        capture("redesign-wifi");
+        click("home");
+        click("home");
+        click("openControls");
+        QTRY_VERIFY(item("networkToggle") && item("bluetoothToggle"));
+        capture("redesign-controls");
+        click("bluetoothToggle");
+        QTRY_VERIFY(item("bluetoothDetails") && !item("wifiDetails"));
+        settle();
+        // The radio inspector must survive unloading the panel that opened this page.
+        QVERIFY(window->property("inspectingRadios").toBool());
+        click("home");
+        click("home");
+        click("Pengaturan");
+        settle();
+        QTRY_VERIFY_WITH_TIMEOUT(previews().contains("Pengaturan"), 3000);
+        click("home");
+        click("Berkas");
+        settle();
+        QTRY_VERIFY_WITH_TIMEOUT(previews().contains("Berkas"), 3000);
+        click("home");
+        openRecentApps();
+        QTRY_VERIFY(item("recentCards"));
+        QTRY_VERIFY(item("recentPreview-Berkas") && item("recentPreview-Berkas")->property("ready").toBool());
+        capture("redesign-recents");
+        QVERIFY(!previews().isEmpty() && previews().size() <= 4);
+        memory.update("MemTotal: 4194304 kB\nMemAvailable: 102400 kB\n", {});
+        QTRY_VERIFY(previews().isEmpty());
+        memory.sample();
+        dismissSystemPanel();
+        lock.setup("482976", "482976");
+        QTRY_VERIFY_WITH_TIMEOUT(lock.configured() && !lock.busy(), 30000);
+        lock.lock();
+        QTRY_VERIFY(item("lockTime") && previews().isEmpty());
+        QVERIFY(window->property("recents").value<QJSValue>().toVariant().toList().isEmpty());
+        capture("redesign-lock");
+        click("lockCamera");
+        QTRY_VERIFY(item("lockPad") && lock.locked());
+        QVERIFY(window->property("page").toString().isEmpty());
+        for (const auto &size : {QSize(300, 380), QSize(360, 800), QSize(390, 844), QSize(430, 932)}) {
+            if (QGuiApplication::platformName() != "offscreen") break;
+            window->resize(size);
+            QTest::qWait(60);
+            for (const auto name : {"pin-1", "pin-9", "pin-0", "pinSubmit"}) {
+                auto *key = item(name);
+                QVERIFY(key && key->width() >= 44 && key->height() >= 44);
+            }
+            capture(QStringLiteral("redesign-pin-%1x%2").arg(size.width()).arg(size.height()));
+        }
+        item("pinInput")->setProperty("text", "482976");
+        click("pinSubmit");
+        QTRY_VERIFY_WITH_TIMEOUT(!lock.locked() && item("cameraPage"), 30000);
+        QVERIFY(window->property("unlockDestination").toString().isEmpty());
+        click("home");
+        click("homeSearch");
+        item("appSearch")->setProperty("text", "tidak-ditemukan");
+        QTRY_VERIFY(item("emptyAppSearch"));
+        capture("redesign-search-empty");
+        click("closeAppSearch");
+        QTRY_VERIFY(item("Berkas") && !item("searchKeys"));
+        click("Pengaturan");
+        if (window->property("dark").toBool() != wasDark) click("theme");
+        if (window->property("opacitySetting").toBool() != wasOpaque) click("opacity");
     }
 
     void navigationSample()
@@ -1331,8 +1824,9 @@ private slots:
         click("home");
         click("Pengaturan");
         QCOMPARE(window->property("page").toString(), "Pengaturan");
+        const bool wasDark = window->property("dark").toBool();
         click("theme");
-        QCOMPARE(window->property("dark").toBool(), true);
+        QCOMPARE(window->property("dark").toBool(), !wasDark);
         click("format");
         QVERIFY(window->property("clock").toString().contains(' '));
         // QtCore.Settings batches property writes. Check the on-disk file once
@@ -1344,7 +1838,8 @@ private slots:
             if (!file.open(QIODevice::ReadOnly))
                 return false;
             const QByteArray data = file.readAll();
-            return data.contains("[display]") && data.contains("dark=true") && data.contains("twentyFour=false");
+            return data.contains("[display]") && data.contains(wasDark ? "dark=false" : "dark=true")
+                && data.contains("twentyFour=false");
         };
         QTRY_VERIFY_WITH_TIMEOUT(persisted(), 3000);
         capture("settings");

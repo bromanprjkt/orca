@@ -13,11 +13,11 @@ Item {
     readonly property int threshold: Math.round(Math.min(76, height * 0.14))
     Behavior on lift {
         enabled: !bar.pressed && !edges.host.reduced
-        NumberAnimation { id: settleLift; duration: 170; easing.type: Easing.OutCubic }
+        NumberAnimation { id: settleLift; duration: 280; easing.type: Easing.BezierSpline; easing.bezierCurve: edges.host.motion.curve }
     }
     Behavior on slide {
         enabled: !bar.pressed && !leftEdge.pressed && !edges.host.reduced
-        NumberAnimation { id: settleSlide; duration: 190; easing.type: Easing.OutCubic }
+        NumberAnimation { id: settleSlide; duration: 280; easing.type: Easing.BezierSpline; easing.bezierCurve: edges.host.motion.curve }
     }
 
     // Only claim the edges. The middle of the screen stays available to lists and text fields.

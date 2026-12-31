@@ -66,6 +66,12 @@ usb_log_snapshot() {
         [ -r "$device/name" ] || continue
         cat "$device/name"
     done
+    printf '\nAudio\n'
+    cards=0
+    for device in "$sysfs"/class/sound/card[0-9]*; do
+        [ -d "$device" ] && cards=$((cards + 1))
+    done
+    printf 'sound_cards=%d\n' "$cards"
     printf '\nCPU online\n'
     cat "$sysfs/devices/system/cpu/online" 2>/dev/null || :
     printf '\nCPU frequency policies\n'
@@ -107,12 +113,12 @@ usb_log_snapshot() {
         done
     done
     printf '\nQt session\n'
-    grep -E 'linuxfb|DRM|Keys|GPU' "$state/boot.log" 2>/dev/null | tail -n 8 || :
+    grep -E 'linuxfb|DRM|Keys|GPU|ORCA firmware|ORCA device-local ZAP' "$state/boot.log" 2>/dev/null | tail -n 16 || :
     grep -Ei '^ORCA graphics|EGL|GBM|failed to create|failed to load driver' "$state/gpu-startup.log" 2>/dev/null |
         tail -n 8 | cut -c1-200 || :
     grep -Ei 'DRM|dumb|flip|QPA|No usable|Could not' "$state/drm-startup.log" 2>/dev/null | tail -n 12 || :
     grep -E '^ORCA graphics' "$state/shell.log" 2>/dev/null | head -n 5 | cut -c1-200 || :
-    grep -E '^ORCA (frames|device keys|CPU)' "$state/shell.log" 2>/dev/null | tail -n 12 || :
+    grep -E '^ORCA (frames|device keys|device volume|CPU)' "$state/shell.log" 2>/dev/null | tail -n 12 || :
     printf '\nTouch report counters\n'
     for device in "$sysfs"/bus/i2c/devices/*-0038; do
         [ -r "$device/stats" ] || continue
@@ -191,7 +197,7 @@ write_debug_files() {
         done
         printf 'Input IRQ counters\n'
         grep -Ei 'spmi|pm8941|resin|fts|4a88000' /proc/interrupts 2>/dev/null | head -n 32 || :
-        grep -E '^ORCA device keys' /run/orca/shell.log 2>/dev/null | tail -n 12 || :
+        grep -E '^ORCA device (keys|volume)' /run/orca/shell.log 2>/dev/null | tail -n 12 || :
     } >"$debug/input.tmp"
     for name in status snapshot kernel frames input; do
         chmod 644 "$debug/$name.tmp"

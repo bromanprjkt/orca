@@ -171,18 +171,25 @@ PASS   : ShellTest::commandLimits()
 PASS   : ShellTest::packageOperations()
 PASS   : ShellTest::previewWithoutTerminal()
 PASS   : ShellTest::fileActions()
+PASS   : ShellTest::keyboardEditing()
 PASS   : ShellTest::androidDispatch()
 PASS   : ShellTest::screenPin()
 PASS   : ShellTest::bootLockAndZones()
 PASS   : ShellTest::radioProtocol()
+PASS   : ShellTest::deviceKeys()
+PASS   : ShellTest::displayControls()
+PASS   : ShellTest::animationsUnderPressure()
+PASS   : ShellTest::motionChoreography()
 PASS   : ShellTest::gestures()
 PASS   : ShellTest::networkSettings()
+PASS   : ShellTest::frameTiming()
 PASS   : ShellTest::deviceDetails()
 PASS   : ShellTest::systemPanels()
 PASS   : ShellTest::backgroundAndPaging()
+PASS   : ShellTest::redesignedShell()
 PASS   : ShellTest::navigationSample()
 PASS   : ShellTest::mobile()
-Totals: 21 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
+Totals: 28 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
 ********* Finished testing of ShellTest *********
 '''
         check_qt_log(sample, ["offscreen"], "6.12.1")
@@ -190,6 +197,10 @@ Totals: 21 passed, 0 failed, 0 skipped, 0 blacklisted, 100ms
                     sample.replace("mobile", "other"), sample.replace("offscreen", "wayland"),
                     sample.replace("gestures", "pending"), sample.replace("deviceDetails", "missing"),
                     sample.replace("systemPanels", "other"), sample.replace("screenPin", "pending"),
+                    sample.replace("redesignedShell", "pending"),
+                    sample.replace("keyboardEditing", "pending"),
+                    sample.replace("displayControls", "pending"),
+                    sample.replace("motionChoreography", "pending"),
                     sample.split("Finished")[0]):
             with self.assertRaises(ValueError):
                 check_qt_log(bad, ["offscreen"], "6.12.1")

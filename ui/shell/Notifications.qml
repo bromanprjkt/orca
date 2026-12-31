@@ -6,118 +6,117 @@ import QtQuick.Layouts
 ColumnLayout {
     id: inbox
     required property var host
-    readonly property bool compact: height < 390
-    readonly property color panel: host.opaque ? "#163454" : "#df183554"
-    spacing: compact ? 6 : 13
-
-    component SmallButton: Button {
-        id: action
-        implicitHeight: 46
-        horizontalPadding: 13
-        Keys.onReturnPressed: click()
-        background: Rectangle {
-            radius: 17
-            color: action.down ? "#3a6385" : action.highlighted ? "#b1f1e6" : inbox.panel
-            border.color: action.visualFocus ? "white" : "#37d2f5ff"
-        }
-        contentItem: Label {
-            text: action.text
-            color: action.highlighted && !action.down ? "#092741" : "#e2fbff"
-            font.pixelSize: 14; font.weight: Font.DemiBold
-            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-        }
+    readonly property bool compact: height < 430
+    spacing: compact ? 8 : 15
+    ClockFace {
+        host: inbox.host
+        compact: inbox.compact
+        Layout.fillWidth: true
+        Layout.preferredHeight: inbox.compact ? 94 : Math.min(185, inbox.height * 0.28)
     }
     RowLayout {
         Layout.fillWidth: true
-        SmallButton {
-            objectName: "inboxQuiet"
-            text: "Jangan Ganggu"
-            highlighted: inbox.host.quiet
-            Accessible.checkable: true
-            Accessible.checked: inbox.host.quiet
-            Accessible.name: inbox.host.quiet ? "Matikan Jangan Ganggu" : "Aktifkan Jangan Ganggu"
-            onClicked: inbox.host.toggle("quiet")
+        Layout.leftMargin: 7
+        Layout.preferredHeight: 44
+        Label {
+            text: "Pusat Notifikasi"
+            color: "white"
+            font.pixelSize: inbox.compact ? 22 : 26
+            font.weight: Font.DemiBold
+            Layout.fillWidth: true
+            minimumPixelSize: 18
+            fontSizeMode: Text.HorizontalFit
         }
-        Item { Layout.fillWidth: true }
-        SmallButton {
+        Button {
+            id: clear
             objectName: "clearNotices"
             visible: list.count > 0
-            text: "Hapus semua"
+            Layout.preferredWidth: 96
+            Layout.preferredHeight: 44
+            text: "Bersihkan"
+            Accessible.name: "Hapus semua notifikasi"
+            font.pixelSize: 14
+            palette.buttonText: "white"
+            background: GlassSurface { host: inbox.host; anchors.centerIn: parent; width: parent.width; height: 38; radius: 19; pressed: clear.down; highlighted: clear.visualFocus }
             onClicked: inbox.host.notices.clear()
+            Keys.onReturnPressed: click()
         }
-        SmallButton {
-            visible: list.count === 0
-            text: "Pengaturan"
-            onClicked: inbox.host.launch("Pengaturan")
-        }
-    }
-    Label {
-        visible: inbox.host.quiet && !inbox.compact
-        Layout.fillWidth: true
-        color: "#dbf3ff"; font.pixelSize: 14; wrapMode: Text.WordWrap
-        text: "Jangan Ganggu aktif. Notifikasi tetap masuk tanpa banner."
     }
     ListView {
         id: list
-        onMovingChanged: if (inbox.host.frameTiming) inbox.host.frameTiming.scrolling(list, moving)
         objectName: "noticeList"
-        Layout.fillHeight: true; Layout.fillWidth: true
-        clip: true; spacing: 9
+        Layout.fillHeight: true
+        Layout.fillWidth: true
+        clip: true
+        spacing: 9
         model: inbox.host.notices
         boundsBehavior: Flickable.StopAtBounds
+        displaced: Transition {
+            enabled: !inbox.host.reduced
+            NumberAnimation { property: "y"; duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: inbox.host.motion.curve }
+        }
+        remove: Transition {
+            enabled: !inbox.host.reduced
+            NumberAnimation { property: "opacity"; to: 0; duration: 160 }
+        }
         ScrollBar.vertical: ScrollBar {}
-        delegate: Rectangle {
+        onMovingChanged: if (inbox.host.frameTiming) inbox.host.frameTiming.scrolling(list, moving)
+        delegate: GlassSurface {
             id: notice
+            host: inbox.host
             required property int index
             required property string origin
             required property string destination
             required property string summary
             required property double created
             width: list.width
-            height: Math.max(85, copy.implicitHeight + 30)
+            height: Math.max(84, copy.implicitHeight + 25)
             radius: 22
-            color: open.down ? inbox.host.pressed : inbox.host.surface
-            border.color: open.visualFocus ? inbox.host.accent : "transparent"
-            border.width: 2
-            Rectangle {
-                x: 13; y: 16
-                width: inbox.width < 300 ? 30 : 38; height: width
+            pressed: open.down
+            highlighted: open.visualFocus
+            motionOffset: list.contentY + swipe.dx
+            ListView.onRemove: enabled = false
+            Image {
                 id: logo
-                property bool systemAlert: notice.destination === "Pusat Kontrol"
-                color: systemAlert ? "#156a86" : "transparent"; radius: 11
-                Image {
-                    anchors.centerIn: parent
-                    width: logo.systemAlert ? 23 : logo.width; height: width
-                    source: inbox.host.icon(notice.destination)
-                }
+                x: 12
+                y: 17
+                width: inbox.width < 300 ? 32 : 37
+                height: width
+                source: inbox.host.icon(notice.destination) || "art/app-settings.svg"
             }
             Column {
                 id: copy
-                x: logo.x + logo.width + 11
-                y: 14
-                width: notice.width - x - 54
-                spacing: 5
+                x: logo.x + logo.width + 10
+                y: 12
+                width: notice.width - x - 15
+                spacing: 4
                 RowLayout {
                     width: parent.width
                     Label {
-                        Layout.fillWidth: true; text: notice.origin; color: inbox.host.ink
-                        font.pixelSize: 15; font.weight: Font.Bold; wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        text: notice.origin
+                        color: "white"
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
                     }
-                    Label {
-                        color: inbox.host.muted; font.pixelSize: 12
-                        text: inbox.host.timeAt(notice.created)
-                    }
+                    Label { color: "#d6dfe1"; font.pixelSize: 11; text: inbox.host.timeAt(notice.created) }
                 }
                 Label {
-                    text: notice.summary; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    width: parent.width; color: inbox.host.ink; font.pixelSize: inbox.host.font.pixelSize - 1
+                    text: notice.summary
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    width: parent.width
+                    color: "#f8fafa"
+                    font.pixelSize: inbox.host.font.pixelSize - 2
                 }
             }
             Button {
                 id: open
                 objectName: "notice-" + notice.index
-                anchors.fill: parent; anchors.rightMargin: 52
-                flat: true; background: null
+                anchors.fill: parent
+                flat: true
+                background: null
                 Accessible.name: notice.origin + ", " + notice.summary + ". Buka " + notice.destination
                 onClicked: inbox.host.openNotice(notice.index)
                 Keys.onReturnPressed: click()
@@ -126,6 +125,10 @@ ColumnLayout {
                     anchors.fill: parent
                     property point start
                     property real dx: 0
+                    Behavior on dx {
+                        enabled: !swipe.pressed && !inbox.host.reduced
+                        NumberAnimation { duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: inbox.host.motion.curve }
+                    }
                     onPressed: mouse => start = mapToItem(list, mouse.x, mouse.y)
                     onPositionChanged: mouse => {
                         const point = mapToItem(list, mouse.x, mouse.y)
@@ -136,56 +139,40 @@ ColumnLayout {
                         const end = mapToItem(list, mouse.x, mouse.y)
                         const distance = start.x - end.x
                         dx = 0
-                        if (distance > notice.width * 0.35 && distance > Math.abs(end.y - start.y))
-                            inbox.host.notices.remove(notice.index)
+                        if (distance > notice.width * 0.35 && distance > Math.abs(end.y - start.y)) inbox.host.notices.remove(notice.index)
                         else if (Math.hypot(distance, end.y - start.y) < 9) open.click()
                     }
                 }
             }
             transform: Translate { x: swipe.dx }
-            Button {
-                id: dismiss
-                objectName: "removeNotice-" + notice.index
-                anchors.right: parent.right; anchors.rightMargin: 4; y: 2
-                height: 46; width: 46
-                Accessible.name: "Hapus notifikasi " + notice.origin
-                Keys.onReturnPressed: click()
-                onClicked: inbox.host.notices.remove(notice.index)
-                background: Rectangle { radius: 23; color: dismiss.down || dismiss.visualFocus ? inbox.host.pressed : "transparent" }
-                contentItem: Label {
-                    text: "×"; color: inbox.host.muted; font.pixelSize: 24
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                }
-            }
+
         }
         Column {
             objectName: "emptyNotifications"
             visible: !list.count
-            width: parent.width
-            y: Math.max(0, (parent.height - height) * 0.36)
-            spacing: inbox.compact ? 9 : 15
-            Rectangle {
-                visible: !inbox.compact
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 76; height: width; radius: 38
-                color: inbox.panel
-                Image { anchors.centerIn: parent; width: 38; height: 38; sourceSize: Qt.size(38, 38); source: "art/bell.svg" }
-            }
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Tidak ada notifikasi"; color: "white"; font.pixelSize: 21; font.weight: Font.Bold
-            }
-            Label {
-                width: Math.min(parent.width, 272); anchors.horizontalCenter: parent.horizontalCenter
-                text: "Kabar dari sistem dan aplikasi akan muncul di sini."
-                color: "#f1f7ff"; font.pixelSize: 15; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-            }
-            SmallButton {
-                objectName: "tryNotice"
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Kirim notifikasi uji"
-                onClicked: inbox.host.tryNotice()
-            }
+            width: parent.width - 24
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.max(12, (parent.height - height) * 0.28)
+            spacing: 12
+            Label { width: parent.width; text: "Tidak ada notifikasi"; color: "white"; font.pixelSize: 19; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter }
+            Label { width: parent.width; text: "Kabar dari sistem dan aplikasi akan muncul di sini."; color: "#e0e7e8"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap }
+
         }
+    }
+    Button {
+        id: quiet
+        objectName: "inboxQuiet"
+        Layout.alignment: Qt.AlignHCenter
+        Layout.preferredHeight: 44
+        text: inbox.host.quiet ? "Jangan Ganggu aktif" : "Jangan Ganggu"
+        leftPadding: 18
+        rightPadding: 18
+        palette.buttonText: "white"
+        font.pixelSize: 14
+        Accessible.checkable: true
+        Accessible.checked: inbox.host.quiet
+        background: GlassSurface { host: inbox.host; radius: 22; pressed: quiet.down; selected: false; tintStrength: inbox.host.quiet ? 0.7 : 0.4; highlighted: quiet.visualFocus }
+        onClicked: inbox.host.toggle("quiet")
+        Keys.onReturnPressed: click()
     }
 }

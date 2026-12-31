@@ -11,10 +11,11 @@ Flickable {
     readonly property var services: connection.radios
     readonly property var report: services.state
     readonly property var selected: services.selection >= 0 ? report.networks[services.selection] : null
+    readonly property string section: host.networkSection
+    readonly property bool showWifi: section === "all" || section === "wifi"
+    readonly property bool showCell: section === "all" || section === "cell"
+    readonly property bool showBluetooth: section === "all" || section === "bt"
     readonly property bool inspecting: host.networkPage && host.foreground && !host.panel && !host.locked
-    onInspectingChanged: if (services) services.inspect(inspecting)
-    Component.onCompleted: services.inspect(inspecting)
-    Component.onDestruction: if (services) services.inspect(false)
     onSelectedChanged: {
         if (passphrase) passphrase.clear()
         if (keyboard) keyboard.active = false
@@ -25,16 +26,20 @@ Flickable {
         field.forceActiveFocus()
         keyboard.active = true
         const top = field.mapToItem(sections, 0, 0).y
-        contentY = Math.min(Math.max(0, top - 36), Math.max(0, contentHeight + keyboard.height - height))
+        const gap = Math.min(36, Math.max(4, height - keyboard.panelHeight - field.height - 8))
+        contentY = Math.min(Math.max(0, top - gap), Math.max(0, contentHeight + keyboard.panelHeight - height))
     }
-    Loader {
+    KeyboardPanel {
         id: keyboard
         parent: network
-        property TextField field: passphrase
+        host: network.host
+        field: passphrase
         anchors.bottom: parent.bottom
-        width: parent.width; height: active ? Math.min(180, network.height - 100) : 0
+        width: parent.width
+        panelHeight: Math.min(244, Math.max(176, network.height - 64))
         active: false; z: 4
-        sourceComponent: SearchKeys { host: network.host; field: keyboard.field; onDone: keyboard.active = false }
+        onDone: active = false
+        onDismissed: active = false
     }
     readonly property string ethernet: connection.ethernet
     readonly property bool linked: ethernet === "connected"
@@ -54,7 +59,7 @@ Flickable {
         padding: 18
         visible: network.inspecting && !!network.services.confirmation
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { radius: 22; color: network.host.surface }
+        background: GlassSurface { host: network.host; light: !network.host.dark; tintStrength: 0.72; radius: 22;  }
         contentItem: ColumnLayout {
             spacing: 14
             Copy { text: "Pasangkan Bluetooth"; font.weight: Font.DemiBold }
@@ -118,6 +123,10 @@ Flickable {
         checkable: false
         Accessible.name: title
         implicitHeight: 48
+        implicitWidth: 52
+        padding: 0
+        indicator: ToggleIndicator { checked: power.checked; reduced: network.host.reduced; anchors.centerIn: parent; opacity: power.enabled ? 1 : 0.5; border.width: power.visualFocus ? 2 : 0; border.color: network.host.accent }
+        contentItem: Item {}
         onClicked: network.services.power(radio, !checked)
     }
     component Field: TextField {
@@ -131,6 +140,7 @@ Flickable {
         }
         TapHandler { onTapped: network.showKeyboard(input) }
         onAccepted: keyboard.active = false
+        Keys.onEscapePressed: event => { event.accepted = keyboard.active; keyboard.active = false }
     }
 
     component Copy: Label {
@@ -158,12 +168,39 @@ Flickable {
         id: sections
         width: network.width
         spacing: 14
-        Rectangle {
+        GlassSurface {
+            host: network.host; light: !network.host.dark; tintStrength: 0.72; motionOffset: network.contentY
             Layout.fillWidth: true
-            visible: network.ethernet !== "unavailable"
+            implicitHeight: introduction.implicitHeight + 40
+            radius: 14
+            ColumnLayout {
+                id: introduction
+                x: 20; y: 20; width: parent.width - 40
+                spacing: 13
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 58; Layout.preferredHeight: 58; radius: 16
+                    color: network.host.dark ? "#242a32" : "#1672c6"
+                    border.color: network.host.dark ? "#474750" : "transparent"
+                    UiSymbol { anchors.centerIn: parent; name: network.section === "bt" ? "bluetooth" : network.section === "cell" ? "cellular" : "wifi"; color: network.host.dark ? "#4aa6ff" : "white"; width: 36; height: 36 }
+                }
+                Copy { text: ({wifi: "Wi-Fi", bt: "Bluetooth", cell: "Seluler"})[network.section] || "Jaringan"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 24; font.weight: Font.Bold }
+                Copy {
+                    text: network.section === "bt" ? "Pasangkan aksesori dan kelola perangkat yang terhubung."
+                          : network.section === "cell" ? "Periksa kartu SIM dan atur sambungan data seluler."
+                          : "Pilih jaringan dan kelola sambungan nirkabel perangkat."
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: 15
+                    color: network.host.muted
+                }
+            }
+        }
+        GlassSurface {
+            host: network.host; light: !network.host.dark; tintStrength: 0.72; motionOffset: network.contentY
+            Layout.fillWidth: true
+            visible: network.showWifi && network.ethernet !== "unavailable"
             implicitHeight: ethernetBox.implicitHeight + 32
-            radius: 20
-            color: network.host.surface
+            radius: 14
             ColumnLayout {
                 id: ethernetBox
                 anchors.fill: parent
@@ -213,11 +250,11 @@ Flickable {
                 }
             }
         }
-        Rectangle {
+        GlassSurface {
+            host: network.host; light: !network.host.dark; tintStrength: 0.72; motionOffset: network.contentY
             Layout.fillWidth: true
             implicitHeight: radios.implicitHeight + 32
-            radius: 20
-            color: network.host.surface
+            radius: 14
             ColumnLayout {
                 id: radios
                 anchors.fill: parent
@@ -229,18 +266,20 @@ Flickable {
                     text: network.services.busy ? "Memproses permintaan…" : network.services.message
                 }
                 Detail {
+                    objectName: "wifiDetails"
+                    visible: network.showWifi
                     Layout.fillWidth: true; label: "Wi-Fi"
                     note: !network.report.wifiAvailable ? network.radioDetail(network.connection.wifi)
                           : network.report.wifiOn ? network.dataState(network.report.wifiState) : "Mati"
                     Power { radio: "wifi"; title: "Wi-Fi" }
                 }
                 RadioButtonAction {
-                    visible: !!network.report.wifiOn && !network.selected
+                    visible: network.showWifi && !!network.report.wifiOn && !network.selected
                     text: "Cari jaringan"
                     onClicked: network.services.scan(false)
                 }
                 Repeater {
-                    model: network.selected ? [] : network.report.networks || []
+                    model: !network.showWifi || network.selected ? [] : network.report.networks || []
                     RadioButtonAction {
                         required property int index
                         required property var modelData
@@ -250,30 +289,38 @@ Flickable {
                         onClicked: network.services.selectNetwork(index)
                     }
                 }
-                Copy { visible: !!network.selected; text: network.selected?.name || "" }
+                Copy { visible: network.showWifi && !!network.selected; text: network.selected?.name || "" }
+                Copy {
+                    visible: network.showWifi && !!network.report.wifiOn && !network.selected && !(network.report.networks || []).length && !network.services.busy
+                    text: "Belum ada jaringan ditemukan. Ketuk Cari jaringan untuk memindai ulang."
+                    color: network.host.muted
+                    font.pixelSize: 14
+                }
                 Field {
                     id: passphrase
-                    visible: !!network.selected && !network.selected.connected && network.selected.security !== "open"
+                    visible: network.showWifi && !!network.selected && !network.selected.connected && network.selected.security !== "open"
                     echoMode: TextInput.Password; passwordMaskDelay: 0
                     maximumLength: 63
                     inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                     placeholderText: "Kata sandi Wi-Fi"
                 }
                 Copy {
-                    visible: !!network.selected && !network.selected.connected
+                    visible: network.showWifi && !!network.selected && !network.selected.connected
                     text: (network.selected?.security === "open" ? "Jaringan terbuka. " : "") + "Sambungan hanya berlaku untuk sesi ini."
                     color: network.host.muted; font.pixelSize: 14
                 }
                 RowLayout {
-                    visible: !!network.selected
+                    visible: network.showWifi && !!network.selected
                     RadioButtonAction { text: "Batal"; onClicked: network.services.selectNetwork(-1) }
                     RadioButtonAction {
                         text: network.selected?.connected ? "Putuskan" : "Sambungkan"
                         onClicked: { keyboard.active = false; network.services.join(passphrase.text); passphrase.clear() }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: network.host.muted; opacity: 0.18 }
+                Rectangle { visible: network.section === "all"; Layout.fillWidth: true; implicitHeight: 1; color: network.host.separator }
                 Detail {
+                    objectName: "cellularDetails"
+                    visible: network.showCell
                     Layout.fillWidth: true; label: "SIM dan data seluler"
                     note: network.connection.sim + (network.connection.cellular < 0 ? "" : " · Sinyal " + network.connection.cellular + "%")
                           + (network.report.cellAvailable ? "\n" + (network.report.cellOn ? network.dataState(network.report.cellState) : "Radio mati") : "")
@@ -282,28 +329,30 @@ Flickable {
                 Field {
                     id: apn
                     placeholderText: "APN otomatis"
-                    visible: !!network.report.cellOn && network.connection.simReady && network.report.cellState !== 100
+                    visible: network.showCell && !!network.report.cellOn && network.connection.simReady && network.report.cellState !== 100
                     maximumLength: 99
                 }
                 RadioButtonAction {
-                    visible: !!network.report.cellOn && (network.connection.simReady || network.report.cellState === 100)
+                    visible: network.showCell && !!network.report.cellOn && (network.connection.simReady || network.report.cellState === 100)
                     text: network.report.cellState === 100 ? "Putuskan data" : "Sambungkan data seluler"
                     onClicked: { keyboard.active = false; network.services.data(apn.text) }
                 }
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: network.host.muted; opacity: 0.18 }
+                Rectangle { visible: network.section === "all"; Layout.fillWidth: true; implicitHeight: 1; color: network.host.separator }
                 Detail {
+                    objectName: "bluetoothDetails"
+                    visible: network.showBluetooth
                     Layout.fillWidth: true; label: "Bluetooth"
                     note: !network.report.btAvailable ? network.radioDetail(network.connection.bluetooth)
                           : !network.report.btOn ? "Mati" : network.report.discovering ? "Mencari perangkat…" : "Aktif"
                     Power { radio: "bt"; title: "Bluetooth" }
                 }
                 RadioButtonAction {
-                    visible: !!network.report.btOn
+                    visible: network.showBluetooth && !!network.report.btOn
                     text: network.report.discovering ? "Hentikan pencarian" : "Cari perangkat"
                     onClicked: network.services.scan(true)
                 }
                 Repeater {
-                    model: network.report.devices || []
+                    model: network.showBluetooth ? network.report.devices || [] : []
                     RadioButtonAction {
                         required property int index
                         required property var modelData
@@ -316,7 +365,7 @@ Flickable {
         Copy {
             Layout.leftMargin: 6
             Layout.rightMargin: 6
-            visible: network.ethernet !== "unavailable"
+            visible: network.showWifi && network.ethernet !== "unavailable"
             text: "Jaringan uji ini terisolasi dari internet."
             color: network.host.muted
             font.pixelSize: 13

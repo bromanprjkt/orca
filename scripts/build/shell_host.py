@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+import glass_shader
 
 from alpine_sysroot import require, sha256
 from arm64_probe import ROOT, digest_files
@@ -20,12 +21,13 @@ PROJECT = ROOT / "ui/shell/orca.pro"
 TEST = ROOT / "tests/ui/shell_test.cpp"
 RESOURCES = PROJECT.with_name("shell.qrc")
 ASSETS = [PROJECT.parent / node.text for node in ET.parse(RESOURCES).iter("file")]
-SOURCES = [PROJECT, TEST, Path(__file__).resolve(), RESOURCES, PROJECT.with_name("main.cpp"),
+SOURCES = [PROJECT, TEST, Path(__file__).resolve(), glass_shader.SPEC, Path(glass_shader.__file__),
+           RESOURCES, PROJECT.with_name("main.cpp"),
            PROJECT.with_name("Inventory.h"), PROJECT.with_name("Memory.h"),
            PROJECT.with_name("PackageOps.h"), PROJECT.with_name("Terminal.h"),
            PROJECT.with_name("Battery.h"), PROJECT.with_name("Connectivity.h"),
            PROJECT.with_name("SystemInfo.h"), PROJECT.with_name("ScreenLock.h"), PROJECT.with_name("AppServices.h"),
-           PROJECT.with_name("FrameTiming.h"), PROJECT.with_name("DeviceKeys.h"),
+           PROJECT.with_name("FrameTiming.h"), PROJECT.with_name("DeviceKeys.h"), PROJECT.with_name("DisplayBrightness.h"),
            PROJECT.with_name("CpuAffinity.h"), PROJECT.with_name("TopazDisplay.h"),
            PROJECT.with_name("ZoneClock.h"), PROJECT.with_name("MobileRadio.h"), PROJECT.with_name("Fingerprint.h"), *ASSETS]
 
@@ -70,6 +72,7 @@ def wayland_test(program, stage, work, env):
 
 
 def lint(qt_bin):
+    glass_shader.verify()
     qml = [path for path in ASSETS if path.suffix == ".qml"]
     imports = Path(run("qmake6", "-query", "QT_INSTALL_QML").strip())
     args = [qt_bin / "qmllint", "--max-warnings", "0"]

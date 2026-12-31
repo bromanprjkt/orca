@@ -19,7 +19,9 @@ import topaz_userdebug as session
 import qt_runtime
 
 CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", "frameTiming",
-         "deviceKeys", "animationsUnderPressure", "bootLockAndZones", "radioProtocol", "networkSettings", "batteryTelemetry")
+         "deviceKeys", "displayControls", "keyboardEditing", "motionChoreography", "animationsUnderPressure",
+         "bootLockAndZones", "radioProtocol", "networkSettings", "batteryTelemetry",
+         "redesignedShell")
 
 
 def identity():
