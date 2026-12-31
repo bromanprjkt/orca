@@ -8,7 +8,7 @@ ORCA menggunakan Linux 7.3.11 dengan versi lokal `-orca`. [Manifes kernel](../bu
 |---|---|---|---|
 | [virt](../build/kernel/virt.config) | `IMPLEMENTED` | `EMULATOR_TESTED` | 12 objek uji, Image ARM64 dan [dua boot di QEMU](INTEGRATION.md). |
 | [topaz](../build/kernel/topaz.config) | `IN_PROGRESS` | `COMPILED` | 63 objek ARM64 dan satu DTB uji. |
-| [topaz-userdebug](../build/kernel/topaz-userdebug.config) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Image ext4 konsol dan Qt tervalidasi secara lokal. Boot dari UFS berstatus `NOT_TESTED`. |
+| [topaz-userdebug](../build/kernel/topaz-userdebug.config) | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Image ext4 konsol dan Qt tervalidasi secara lokal. [Boot dari UFS](INTEGRATION.md#konsol-aktif-saat-menunggu-ufs) tertahan saat mencari `userdata`. |
 | [tapas](../build/kernel/tapas.config) | `IN_PROGRESS` | `COMPILED` | 59 objek ARM64 dan satu DTB uji. |
 | Boot Topaz pada profil RAM terdahulu | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Beranda tercapai melalui slot aktif `a`. Pemulihan, periferal dan pengelolaan daya masih memerlukan bukti. |
 

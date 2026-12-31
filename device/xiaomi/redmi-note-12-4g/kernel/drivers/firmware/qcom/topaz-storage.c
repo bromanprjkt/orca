@@ -54,13 +54,23 @@ static struct platform_driver topaz_scanout_driver = {
 };
 builtin_platform_driver(topaz_scanout_driver);
 
+/* The delayed root diagnostic can outlive the init sections. */
+static char topaz_storage_failure[48] __ro_after_init;
+
+static int __init topaz_storage_fail(const char *reason, int ret)
+{
+	scnprintf(topaz_storage_failure, sizeof(topaz_storage_failure), "%s (%d)", reason, ret);
+	pr_err("ORCA UFS DT | %s\n", topaz_storage_failure);
+	return ret;
+}
+
 static int __init topaz_storage_init(void)
 {
 	const unsigned int size = __dtbo_topaz_ufs_end - __dtbo_topaz_ufs_begin;
 	struct topaz_input_fdt board = {};
 	struct device_node *gcc;
 	void *overlay;
-	int id = 0, ret = -EINVAL;
+	int id = 0, ret;
 	bool ready;
 
 	if (!topaz_bootfb_fdt(initial_boot_params))
@@ -68,38 +78,35 @@ static int __init topaz_storage_init(void)
 	/* One visible checkpoint before the first MMU-500 or UFS probe. */
 	pr_notice("ORCA Topaz | before SMMU and UFS | root on userdata\n");
 	msleep(1500);
-	if (!topaz_input_fdt_check(initial_boot_params, &board)) {
-		pr_err("ORCA Topaz UFS | input and clock tree rejected\n");
-		return -ENODEV;
-	}
+	if (!topaz_input_fdt_check(initial_boot_params, &board))
+		return topaz_storage_fail("input and clock tree", -ENODEV);
 	gcc = of_find_node_by_phandle(board.gcc);
 	ready = of_property_read_bool(gcc, "xiaomi,topaz-ufs-clocks");
 	of_node_put(gcc);
-	if (!ready) {
-		pr_err("ORCA Topaz UFS | GCC storage clocks unavailable\n");
-		return -ENODEV;
-	}
+	if (!ready)
+		return topaz_storage_fail(topaz_ufs_rejection ?: "GCC UFS clocks", -ENODEV);
 	overlay = kmemdup(__dtbo_topaz_ufs_begin, size, GFP_KERNEL);
 	if (!overlay)
-		return -ENOMEM;
-	if (topaz_storage_overlay(overlay, size, board.xo,
-				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-mmrt_virt"),
-				  topaz_ufs_provider(initial_boot_params, "qcom,bengal-bimc"))) {
-		if (topaz_enable_panel_vddio(overlay, initial_boot_params))
-			pr_notice("ORCA Topaz DSI | L9 VDDIO 1800 mV requested\n");
-		else
-			pr_warn("ORCA Topaz DSI | VDDIO unverified, preserving firmware settings\n");
-		ret = of_overlay_fdt_apply(overlay, size, &id, NULL);
+		return topaz_storage_fail("overlay allocation", -ENOMEM);
+	if (!topaz_storage_overlay(overlay, size, board.xo,
+				   topaz_ufs_provider(initial_boot_params, "qcom,bengal-mmrt_virt"),
+				   topaz_ufs_provider(initial_boot_params, "qcom,bengal-bimc"))) {
+		kfree(overlay);
+		return topaz_storage_fail("overlay fixups", -EINVAL);
 	}
+	if (topaz_enable_panel_vddio(overlay, initial_boot_params))
+		pr_notice("ORCA Topaz DSI | L9 VDDIO 1800 mV requested\n");
+	else
+		pr_warn("ORCA Topaz DSI | VDDIO unverified, preserving firmware settings\n");
+	ret = of_overlay_fdt_apply(overlay, size, &id, NULL);
 	kfree(overlay);
 	if (ret) {
 		if (id)
 			of_overlay_remove(&id);
-		pr_err("ORCA Topaz UFS supplier overlay failed (%d)\n", ret);
-	} else {
-		pr_info("ORCA Topaz UFS DT prepared, pending RPM, SMMU, NoC and PM6125 probes\n");
+		return topaz_storage_fail("overlay apply", ret);
 	}
-	return ret;
+	pr_info("ORCA UFS DT | overlay applied\n");
+	return 0;
 }
 /* After the GCC changeset and before the optional Adreno overlay. */
 postcore_initcall(topaz_storage_init);
@@ -124,14 +131,20 @@ static const char *topaz_probe_state(const char *path)
 
 static void topaz_log_probes(void)
 {
-	pr_notice("ORCA Topaz pre-init | RPM %s | SMMU %s | display %s\n",
+	pr_notice("ORCA Topaz pre-init | RPM %s | SMMU %s\n",
 		  topaz_probe_state("/soc/rpm-glink"),
-		  topaz_probe_state("/soc/apps-smmu@0xc600000"),
+		  topaz_probe_state("/soc/apps-smmu@0xc600000"));
+	pr_notice("ORCA APCS %s | display BW %s\n",
+		  topaz_probe_state("/soc/mailbox@0f111000"),
 		  topaz_probe_state("/soc/boot-display-bandwidth"));
-	pr_notice("ORCA Topaz UFS | PHY %s | host %s | BIMC %s\n",
+	pr_notice("ORCA BIMC %s | PHY %s | host %s\n",
+		  topaz_probe_state("/soc/interconnect@4480000"),
 		  topaz_probe_state("/soc/ufsphy_mem@4807000"),
-		  topaz_probe_state("/soc/ufshc@4804000"),
-		  topaz_probe_state("/soc/interconnect@4480000"));
+		  topaz_probe_state("/soc/ufshc@4804000"));
+	if (topaz_storage_failure[0])
+		pr_err("ORCA UFS DT | %s\n", topaz_storage_failure);
+	else
+		pr_notice("ORCA UFS DT | overlay applied\n");
 }
 
 static void topaz_root_status(struct work_struct *work)
@@ -163,7 +176,7 @@ static int __init topaz_root_check(void)
 	if (!topaz_bootfb_fdt(initial_boot_params))
 		return 0;
 	pending = early_lookup_bdev("PARTLABEL=userdata", &root);
-	pr_notice("ORCA Topaz GPT | userdata %s | root ext4 ro requested\n",
+	pr_notice("ORCA Topaz GPT | userdata %s | root ext4 ro\n",
 		  pending ? "pending" : "found");
 	if (pending)
 		topaz_log_probes();

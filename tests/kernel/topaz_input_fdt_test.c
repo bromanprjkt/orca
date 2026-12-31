@@ -663,23 +663,26 @@ static void storage_tests(void)
 		irq[3 * i + 2] = cpu_to_fdt32(4);
 	}
 	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
-	assert(topaz_storage_smmu(tree, 5));
-	assert(!topaz_storage_smmu(tree, 6));
+	assert(!topaz_storage_smmu_error(tree, 5));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 6), "SMMU resources"));
 	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS + 1));
-	assert(!topaz_storage_smmu(tree, 5));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU stream count"));
 	assert(!fdt_setprop_u32(tree, n, "qcom,num-smr-override", TOPAZ_APPS_GROUPS));
 	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS - 1));
-	assert(!topaz_storage_smmu(tree, 5));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU bank count"));
 	assert(!fdt_setprop_u32(tree, n, "qcom,num-context-banks-override", TOPAZ_APPS_BANKS));
+	assert(!fdt_delprop(tree, n, "qcom,handoff-smrs"));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU display handoff"));
+	cells(n, "qcom,handoff-smrs", handoff, 2);
 	cells(path("/soc/qcom,smmu_sde_unsec_cb"), "iommus", (unsigned int[]){ 24, 0x100, 0 }, 3);
-	assert(!topaz_storage_smmu(tree, 5));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SDE stream 0x420"));
 	cells(path("/soc/qcom,smmu_sde_unsec_cb"), "iommus", (unsigned int[]){ 24, 0x420, 2 }, 3);
-	assert(topaz_storage_smmu(tree, 5));
+	assert(!topaz_storage_smmu_error(tree, 5));
 	irq[193] = cpu_to_fdt32(152);
 	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq)));
-	assert(!topaz_storage_smmu(tree, 5));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU IRQ map"));
 	assert(!fdt_setprop(tree, n, "interrupts", irq, sizeof(irq) - 12));
-	assert(!topaz_storage_smmu(tree, 5));
+	assert(!strcmp(topaz_storage_smmu_error(tree, 5), "SMMU IRQ count"));
 
 	resource = provider("resource", "qcom,rpm-smd-regulator-resource", 25);
 	assert(!fdt_setprop_string(tree, resource, "qcom,resource-name", "ldoa"));

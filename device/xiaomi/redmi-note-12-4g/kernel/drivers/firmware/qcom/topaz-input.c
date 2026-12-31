@@ -16,6 +16,8 @@
 /* Applied properties live as long as the built-in devices. */
 static struct of_changeset changes;
 static int change_error;
+/* Preserve the first failed check until the storage initcall runs. */
+const char *topaz_ufs_rejection __initdata;
 
 static void __init topaz_input_set(struct device_node *node, const char *name,
 				 const void *data, unsigned int size)
@@ -172,12 +174,14 @@ static bool __init topaz_ufs_prepare(const void *fdt, const struct topaz_input_f
 	if (!error && IS_ENABLED(CONFIG_QCOM_TOPAZ_STORAGE))
 		error = topaz_storage_check(fdt, board, &ufs);
 	if (error) {
+		topaz_ufs_rejection = error;
 		pr_err("ORCA Topaz UFS binding rejected (%s)\n", error);
 		return false;
 	}
 	host = of_find_node_by_phandle(fdt_get_phandle(fdt, ufs.host));
 	phy = of_find_node_by_phandle(ufs.phy_id);
 	if (!host || !phy) {
+		topaz_ufs_rejection = "UFS live nodes";
 		pr_err("ORCA Topaz UFS live nodes missing\n");
 		of_node_put(phy);
 		of_node_put(host);
@@ -187,7 +191,7 @@ static bool __init topaz_ufs_prepare(const void *fdt, const struct topaz_input_f
 	topaz_input_set(gcc, "clocks", clocks, sizeof(clocks));
 	topaz_input_set(gcc, "clock-names", parents, sizeof(parents));
 	topaz_input_set(gcc, "#power-domain-cells", &one, sizeof(one));
-	topaz_input_set(gcc, "xiaomi,topaz-ufs-clocks", &one, sizeof(one));
+	topaz_input_set(gcc, "xiaomi,topaz-ufs-clocks", NULL, 0);
 	topaz_input_set(phy, "compatible", "qcom,sm6225-qmp-ufs-phy",
 			sizeof("qcom,sm6225-qmp-ufs-phy"));
 	topaz_input_set(phy, "clocks", phy_clocks, sizeof(phy_clocks));
@@ -321,8 +325,7 @@ static int __init topaz_input_init(void)
 	}
 	topaz_input_remove(gcc, "vdd_cx-supply");
 	topaz_input_remove(gcc, "vdd_mx-supply");
-	value = cpu_to_be32(1);
-	topaz_input_set(gcc, "xiaomi,topaz-fifo-clocks", &value, sizeof(value));
+	topaz_input_set(gcc, "xiaomi,topaz-fifo-clocks", NULL, 0);
 	/* FIFO transfers do not use the downstream SMMU, GPI or ICC bindings. */
 	topaz_input_remove(qup, "iommus");
 	topaz_fifo_bus(bus, 400000);
@@ -357,6 +360,8 @@ static int __init topaz_input_init(void)
 	topaz_keys_prepare(fdt);
 	ret = change_error ? change_error : of_changeset_apply(&changes);
 	if (ret) {
+		if (!topaz_ufs_rejection)
+			topaz_ufs_rejection = "input DT changeset";
 		pr_err("ORCA Topaz input DT adaptation failed (%d)\n", ret);
 		if (change_error) {
 			struct of_changeset_entry *entry;

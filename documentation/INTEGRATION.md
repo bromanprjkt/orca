@@ -30,7 +30,15 @@ Pada 31 Desember 2026, [run 52903478235](https://github.com/bromanprjkt/orca/act
 
 Revisi `dfe6b3e` memakai Linux 7.3.11 dengan `rdinit=/init` pada initramfs dan `CONFIG_BLOCK=n`. Boot hingga OpenRC dan antarmuka Qt pada profil itu tidak menguji pengendali UFS. Profil `userdebug` memakai versi Linux yang sama dan bergantung pada SMMU, RPM, PHY, SCSI, GPT serta ext4 sebelum PID 1 dapat berjalan.
 
-**`COMPILED` dan `UNIT_TESTED`.** Pemeriksaan lokal untuk [perubahan SMMU](TOPAZ.md#pemetaan-layar-selama-inisialisasi-smmu) mencakup 20 objek ARM64, penerapan overlay UFS dan GPU pada DTB referensi serta pengujian C dengan ASan dan UBSan. Uji negatif mencakup mask yang terlalu luas, bank di luar batas, konflik dengan UFS dan perubahan tabel interupsi. Dampak pemetaan layar terhadap kegagalan boot masih perlu diuji di perangkat.
+**`COMPILED` dan `UNIT_TESTED`.** Pemeriksaan lokal untuk [perubahan SMMU](TOPAZ.md#pemetaan-layar-selama-inisialisasi-smmu) mencakup 20 objek ARM64, penerapan overlay UFS dan GPU pada DTB referensi serta pengujian C dengan ASan dan UBSan. Uji negatif mencakup mask yang terlalu luas, bank di luar batas, konflik dengan UFS dan perubahan tabel interupsi.
+
+### Konsol aktif saat menunggu UFS
+
+Pada 31 Desember 2026, [run 52914942721](https://github.com/bromanprjkt/orca/actions/runs/52914942721) untuk revisi `0f63ec3d7009` menghasilkan `boot.img` sebesar 21.549.056 byte dengan SHA-256 `a6785caa946b4dda428d99b015b5f6f6d42435efd11096e2536a0aa9ddb66085`. Uji mengganti `boot_a` dan mempertahankan rootfs ext4 dari run `52903478235`.
+
+**`PHYSICAL_DEVICE_TESTED` · gagal.** Konsol menampilkan `fbcon active` dan `Waiting for root device PARTLABEL=userdata`. Host `4804000.ufshc` menunggu regulator L18 melalui jalur firmware `qcom,rpm-smd`. Driver RPM GLINK gagal memperoleh kanal IPC. Sekitar detik ke-17, RPM, SMMU, PHY, host UFS dan BIMC masih berstatus `unbound`. Pesan `display missing` merujuk pada perangkat `boot-display-bandwidth`. Host mencatat kesalahan USB `-71`. Mount ext4 dan awal OpenRC belum terlihat.
+
+**`COMPILED` dan `UNIT_TESTED`.** Perubahan [diagnosis konsol](USERDEBUG.md#diagnosis-sebelum-openrc) setelah uji ini mencakup font framebuffer 16 × 32 dan pelaporan ulang tahap penyiapan UFS. Pemeriksaan lokal mencakup Kconfig efektif, kompilasi objek ARM64 dan uji penolakan konfigurasi SMMU. Keterbacaan di panel dan penyebab kegagalan pada DTB perangkat masih perlu dikonfirmasi.
 
 ## Profil grafis dan layanan Topaz
 

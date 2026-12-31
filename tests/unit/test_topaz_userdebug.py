@@ -133,6 +133,19 @@ class TopazUserdebugTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 session.check_config(self.config)
 
+    def test_fbcon_keeps_the_early_console_character_size(self):
+        values = kernel.parse_config(self.options)
+        arguments = values["CMDLINE"].strip('"').split()
+        self.assertEqual([arg for arg in arguments if arg.startswith("fbcon=")], ["fbcon=font:TER16x32"])
+        for key in ("FRAMEBUFFER_CONSOLE", "FONTS", "FONT_TER16x32"):
+            self.assertEqual(values[key], "y")
+            self.config.write_text(self.options.replace(f"CONFIG_{key}=y", f"# CONFIG_{key} is not set"))
+            with self.assertRaisesRegex(ValueError, key):
+                session.check_config(self.config)
+        self.config.write_text(self.options.replace(" fbcon=font:TER16x32", ""))
+        with self.assertRaisesRegex(ValueError, "CMDLINE"):
+            session.check_config(self.config)
+
     def test_geni_requires_runtime_pm_without_system_suspend(self):
         values = kernel.parse_config(self.options)
         self.assertEqual(values["PM"], "y")

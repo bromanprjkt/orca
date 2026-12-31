@@ -4,6 +4,10 @@
 
 #include "topaz-ufs-fdt.h"
 
+#ifdef __KERNEL__
+extern const char *topaz_ufs_rejection;
+#endif
+
 struct topaz_noc {
 	const char *path;
 	const char *compatible;
@@ -133,7 +137,7 @@ static inline int topaz_storage_nocs(const void *fdt, const struct topaz_input_f
 	return 1;
 }
 
-static inline int topaz_storage_smmu(const void *fdt, unsigned int gic)
+static inline const char *topaz_storage_smmu_error(const void *fdt, unsigned int gic)
 {
 	const unsigned int reg[] = { 0xc600000, 0x80000, 0xc782000, 0x20 };
 	const unsigned int handoff[] = { 0x420, 2 };
@@ -146,27 +150,30 @@ static inline int topaz_storage_smmu(const void *fdt, unsigned int gic)
 	unsigned int i;
 
 	if (mmu < 0 || !gic || topaz_input_irq_parent(fdt, mmu) != gic ||
-	    !topaz_fdt_u32(fdt, mmu, "qcom,num-smr-override", 50) ||
-	    !topaz_fdt_u32(fdt, mmu, "qcom,num-context-banks-override", 48) ||
 	    !topaz_input_cells(fdt, mmu, "reg", reg, 4) ||
 	    !topaz_input_cells(fdt, mmu, "interconnects", path, 4) ||
-	    !topaz_input_cells(fdt, mmu, "qcom,handoff-smrs", handoff, 2) ||
 	    !topaz_fdt_u32(fdt, mmu, "#global-interrupts", 1) ||
 	    fdt_getprop(fdt, mmu, "interrupts-extended", NULL))
-		return 0;
+		return "SMMU resources";
+	if (!topaz_fdt_u32(fdt, mmu, "qcom,num-smr-override", 50))
+		return "SMMU stream count";
+	if (!topaz_fdt_u32(fdt, mmu, "qcom,num-context-banks-override", 48))
+		return "SMMU bank count";
+	if (!topaz_input_cells(fdt, mmu, "qcom,handoff-smrs", handoff, 2))
+		return "SMMU display handoff";
 	display[0] = fdt_get_phandle(fdt, mmu);
 	if (!display[0] || sde < 0 || !topaz_input_available(fdt, sde) ||
 	    fdt_node_check_compatible(fdt, sde, "qcom,smmu_sde_unsec") ||
 	    !topaz_input_cells(fdt, sde, "iommus", display, 3))
-		return 0;
+		return "SDE stream 0x420";
 	irq = fdt_getprop(fdt, mmu, "interrupts", &len);
 	if (!irq || len != 65 * 3 * 4)
-		return 0;
+		return "SMMU IRQ count";
 	for (i = 0; i < 65; i++, irq += 3)
 		if (fdt32_to_cpu(irq[0]) || fdt32_to_cpu(irq[1]) != (i ? 87 + i : 81) ||
 		    fdt32_to_cpu(irq[2]) != 4)
-			return 0;
-	return 1;
+			return "SMMU IRQ map";
+	return NULL;
 }
 
 static inline const char *topaz_storage_check(const void *fdt, const struct topaz_input_fdt *board,
@@ -174,6 +181,7 @@ static inline const char *topaz_storage_check(const void *fdt, const struct topa
 {
 	const unsigned int irq[] = { 0, 194, 1 };
 	unsigned int mbox[2] = {}, gic;
+	const char *error;
 	int apcs, ram, glink, gdsc, intc;
 
 	if (ufs->host != fdt_path_offset(fdt, "/soc/ufshc@4804000") ||
@@ -200,8 +208,9 @@ static inline const char *topaz_storage_check(const void *fdt, const struct topa
 	    !topaz_fdt_u32(fdt, intc, "#interrupt-cells", 3))
 		return "GIC";
 	gic = fdt_get_phandle(fdt, intc);
-	if (!topaz_storage_smmu(fdt, gic))
-		return "application SMMU";
+	error = topaz_storage_smmu_error(fdt, gic);
+	if (error)
+		return error;
 	apcs = topaz_input_find(fdt, "qcom,bengal-apcs-hmss-global", 0xf111000, 0x1000);
 	if (apcs < 0 || apcs != fdt_path_offset(fdt, "/soc/mailbox@0f111000") ||
 	    !topaz_fdt_u32(fdt, apcs, "#mbox-cells", 1))

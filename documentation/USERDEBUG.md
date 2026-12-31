@@ -1,6 +1,6 @@
 # Topaz userdebug
 
-Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` dengan Alpine ARM64 di UFS internal. Image ext4 konsol dan Qt telah [diperiksa pada host](INTEGRATION.md#topaz-userdebug-pada-ufs). Pada [uji awal perangkat](INTEGRATION.md#uji-boot-ufs-topaz), banner OpenRC tidak terlihat. Mount ext4 dan persistensi masih perlu dikonfirmasi.
+Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. Image ext4 konsol dan Qt telah [diperiksa pada host](INTEGRATION.md#topaz-userdebug-pada-ufs). Pada [uji perangkat](INTEGRATION.md#konsol-aktif-saat-menunggu-ufs), kernel masih menunggu partisi `userdata`. Mount ext4 dan persistensi belum terkonfirmasi.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
 
@@ -16,6 +16,8 @@ Profil pengembangan Redmi Note 12 4G NFC ini menjalankan Linux `7.3.11-orca` den
 
 Pada profil ini, `tty0` dapat terdaftar saat konsol virtual masih menggunakan `dummycon`. Opsi `keep_bootcon` mempertahankan log langsung pada framebuffer ABL selama tahap tersebut. [Driver konsol](../device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom/topaz-bootfb.c) mendaftarkan framebuffer untuk `simpledrm` pada tahap `subsys_initcall`, sebelum probe host UFS. Penulisan langsung berhenti saat `fbcon` mengambil alih.
 
+Konsol awal menggandakan ukuran glyph 8 × 16 piksel. Saat `fbcon` mengambil alih, `fbcon=font:TER16x32` mempertahankan ukuran karakter 16 × 32 piksel. Pada layar 1080 × 2400 piksel, konsol menampung 67 kolom dan 75 baris.
+
 | Penanda konsol | Makna |
 |---|---|
 | `ORCA Topaz early console` | Kernel telah memetakan framebuffer awal dan menunggu konsol grafis. |
@@ -24,13 +26,14 @@ Pada profil ini, `tty0` dapat terdaftar saat konsol virtual masih menggunakan `d
 | `ORCA Topaz SMMU` | `display translations` menghitung pemetaan layar aktif yang dipertahankan. Angka nol berarti tidak ada entri translasi yang cocok. |
 | `ORCA Topaz ABL scanout bandwidth active` | Driver berhasil meminta bandwidth untuk layar firmware. |
 | `ORCA Topaz GPT` | `found` berarti label `userdata` sudah ditemukan. `pending` berarti pencarian masih dapat berlanjut selama `rootwait`. |
-| `ORCA Topaz pre-init` dan `ORCA Topaz UFS` | Kernel melaporkan status RPM, SMMU, layar, PHY, host dan BIMC jika GPT masih `pending`. Pemeriksaan terpisah dijadwalkan 12 detik sejak akhir inisialisasi subsistem jika kernel masih dalam tahap `SYSTEM_SCHEDULING`. Nilai `busy` berarti penguncian perangkat belum tersedia. |
+| `ORCA Topaz pre-init`, `ORCA APCS` dan `ORCA BIMC` | Status RPM, SMMU, mailbox APCS, bandwidth layar, BIMC, PHY dan host UFS. Nilai `busy` berarti kunci perangkat sedang dipakai. `display BW missing` berarti perangkat untuk permintaan bandwidth layar belum terdaftar. |
+| `ORCA UFS DT` | Jika penyesuaian device tree gagal, baris ini memuat pemeriksaan yang gagal dan kode kesalahan. `overlay applied` mengonfirmasi penerapan overlay. Keberhasilan probe host dan deteksi partisi diperiksa terpisah. |
 | `ORCA Topaz console` atau `ORCA Topaz fbcon unavailable` | `fbcon active` menunjukkan perpindahan konsol. Jika `fbcon` belum siap, driver mempertahankan konsol awal yang masih aktif. |
 | `VFS: Mounted root` | Kernel berhasil memasang root awal. Periksa jenis sistem berkas dan mode baca saja. |
 | `Run /sbin/orca-init as init process` | Kernel mencoba menjalankan PID 1. |
 | `ORCA userdebug` dengan `ext4 rw` | Init memvalidasi partisi dan memasang ulang root dalam mode baca tulis sebelum menyerahkan kendali ke BusyBox. |
 
-Jika keluaran layar berhenti, catat baris terakhir yang terbaca. Hilangnya banner OpenRC saja belum cukup untuk memastikan kernel berhenti. Laporan USB memerlukan layanan sesi yang dimulai setelah OpenRC. Pertahankan `userdata` saat mendiagnosis kernel agar rootfs tetap tersedia.
+Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan kedua berjalan 12 detik setelah akhir inisialisasi subsistem jika kernel masih dalam tahap `SYSTEM_SCHEDULING`. Jika layar berhenti, catat empat baris dari `ORCA Topaz pre-init` hingga `ORCA UFS DT`. Laporan USB memerlukan layanan sesi yang dimulai setelah OpenRC. Pertahankan `userdata` saat mendiagnosis kernel agar rootfs tetap tersedia.
 
 ## Layanan profil grafis
 
