@@ -19,21 +19,21 @@
     }
   },
   "alpine": {
-    "sysroot_sha256": "9744ae023f2ae726b8c2c75c59971a354062ac1318da914efe934fbb0ca923a5",
-    "version": "1.2.6-r7",
-    "aports_commit": "68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac",
+    "sysroot_sha256": "7a524f802c5fa04cbe677aac1f730158ca9e40a365b742390d04783ac5b81761",
+    "version": "1.2.6-r9",
+    "aports_commit": "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7",
     "key": {
       "url": "https://alpinelinux.org/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
       "sha256": "d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d"
     },
     "packages": {
       "musl": {
-        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/musl-1.2.6-r7.apk",
-        "sha256": "1940044c6e276d36caa76b930eed6b091509c0e016c8bad63ca7f39937bc25ec"
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/musl-1.2.6-r9.apk",
+        "sha256": "0e82253a4e3937157883614bd2f1afc4a7100a0e52c057bddb18c5e5b4af0dd5"
       },
       "musl-dev": {
-        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/musl-dev-1.2.6-r7.apk",
-        "sha256": "65ae46cabebe8c72e99a81ffcdff53529b4850877dc362e4571f4879e9693cd7"
+        "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/musl-dev-1.2.6-r9.apk",
+        "sha256": "27fa499db0309fe7e44be2e60491fcd70b4011b52c4ec3dc92714c7e043c511c"
       }
     }
   }

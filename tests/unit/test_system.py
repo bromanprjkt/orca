@@ -5,6 +5,8 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
@@ -57,7 +59,22 @@ class RootfsTest(unittest.TestCase):
             self.assertIn(spec["arch"], ("aarch64", "noarch"))
             self.assertRegex(spec["aports_commit"], r"^[a-f0-9]{40}$")
         probe = json.loads((ROOT / "build/toolchain/arm64-musl.json").read_text())["alpine"]
-        self.assertEqual(lock["packages"]["musl"]["sha256"], probe["packages"]["musl"]["sha256"])
+        for name, item in (("musl", lock["packages"]["musl"]),
+                           ("musl-dev", shell_arm64.profile()["packages"]["musl-dev"])):
+            self.assertEqual(item["sha256"], probe["packages"][name]["sha256"])
+            self.assertEqual(item["version"], probe["version"])
+            self.assertEqual(item["aports_commit"], probe["aports_commit"])
+
+    def test_qt_download_error_names_the_locked_package(self):
+        pkg = shell_arm64.profile()["packages"]["musl-dev"]
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(shell_arm64.rootfs, "acquire", return_value=(None, None, [])), \
+                patch.object(shell_arm64, "profile", return_value={"packages": {"musl-dev": pkg}}), \
+                patch("urllib.request.urlopen", side_effect=HTTPError("https://example.invalid", 404,
+                                                                    "Not Found", {}, None)):
+            with self.assertRaises(ValueError) as failure:
+                shell_arm64.acquire(Path(directory), None, None)
+            self.assertEqual(str(failure.exception), f"HTTP 404 downloading main/aarch64/musl-dev-{pkg['version']}.apk")
 
     def test_optional_packages_are_separate(self):
         base = json.loads(LOCK.read_text())["packages"]

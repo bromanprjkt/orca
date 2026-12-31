@@ -19,7 +19,7 @@ Hash berikut berlaku untuk berkas terkompresi pada tanggal pemeriksaan. Indeks d
 | [community/aarch64](https://dl-cdn.alpinelinux.org/alpine/v3.25/community/aarch64/APKINDEX.tar.gz) | `v3.25.1-131-g62d3348bd86` | `08e32670ccb6402795e7273cc3dacd53b1fa06b5376e31fc1e6b8fb930332b52` |
 | [community/x86_64](https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/APKINDEX.tar.gz) | `v3.25.1-131-g62d3348bd86` | `73cc800aa68f9a3a0ed4ed2766be7d90a5c19dbd2acf5e2fbd33151767e01f1d` |
 
-Kolom revisi merujuk ke commit resep `aports`. Sembilan paket Qt juga tersedia dalam indeks `community/x86_64` dengan versi dan revisi yang sama.
+Kolom revisi merujuk ke commit resep `aports`. Sembilan paket Qt juga tersedia dalam indeks `community/x86_64` dengan versi dan revisi yang sama. Versi `musl` mengikuti [pembaruan 31 Desember 2026](INTEGRATION.md#dependensi-kompilasi-silang-topaz).
 
 | Paket ARM64 | Versi Alpine | Repositori | Revisi resep |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Kolom revisi merujuk ke commit resep `aports`. Sembilan paket Qt juga tersedia d
 | `libdrm` | 2.4.134-r0 | main | [`2015800769b7`](https://github.com/alpinelinux/aports/blob/2015800769b781bef45917b668d10bffe2ac538f/main/libdrm/APKBUILD) |
 | `lxc`, `lxc-openrc` | 7.0.0-r1 | main | [`bda7dadb8723`](https://github.com/alpinelinux/aports/blob/bda7dadb872359749036d5f42106dd9c9d1d886d/main/lxc/APKBUILD) |
 | `mesa-dri-gallium`, `mesa-egl`, `mesa-gbm`, `mesa-gles` | 26.3.2-r0 | main | [`4948897631db`](https://github.com/alpinelinux/aports/blob/4948897631db1d0bc16932000e0a3c4eda7a99bc/main/mesa/APKBUILD) |
-| `musl` | 1.2.6-r7 | main | [`68e3a21a1aa6`](https://github.com/alpinelinux/aports/blob/68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac/main/musl/APKBUILD) |
+| `musl` | 1.2.6-r9 | main | [`f38c79623bca`](https://github.com/alpinelinux/aports/blob/f38c79623bcab99467ca6e99bc76a85f6bdd0ba7/main/musl/APKBUILD) |
 | `nftables` | 1.1.7-r1 | main | [`174f6ef6c740`](https://github.com/alpinelinux/aports/blob/174f6ef6c7401e77351c7b14e556a9513876403e/main/nftables/APKBUILD) |
 | `openrc` | 0.64.3-r1 | main | [`d67735c2209c`](https://github.com/alpinelinux/aports/blob/d67735c2209c102fc1c6b0695f6f35b3646a6fbf/main/openrc/APKBUILD) |
 | `py3-dbus` | 1.4.0-r1 | main | [`8cf4104b8b28`](https://github.com/alpinelinux/aports/blob/8cf4104b8b283cd19d0b5dafaa5f191051acef6b/main/py3-dbus/APKBUILD) |
@@ -64,7 +64,7 @@ Empat arsip dari `main/aarch64` diperiksa tanpa menjalankan skrip instalasi. Uku
 |---|---|---|
 | [openrc-0.64.3-r1.apk](https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/openrc-0.64.3-r1.apk) | `1c222aa24ba5dc8b6402c63621205f18d97294e6fea35205fb9720b0febf3266` | ELF `/sbin/openrc` AArch64, direktori runlevel dan skrip `devfs`, `sysfs`, `modules`, `cgroups`. |
 | [busybox-mdev-openrc-1.38.0-r13.apk](https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/busybox-mdev-openrc-1.38.0-r13.apk) | `92376aeb1caa8e10faeb0a5ca7d39507373d75d89f993856e76c6ae94d49a9de` | Skrip `/etc/init.d/mdev` memerlukan `sysfs` dan `dev-mount`. |
-| [musl-dev-1.2.6-r7.apk](https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/musl-dev-1.2.6-r7.apk) | `65ae46cabebe8c72e99a81ffcdff53529b4850877dc362e4571f4879e9693cd7` | Header `stdio.h`, `libc.so`, `crt1.o` dan `Scrt1.o`. Kedua objek awal adalah ELF AArch64. |
+| [musl-dev-1.2.6-r9.apk](https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/musl-dev-1.2.6-r9.apk) | `27fa499db0309fe7e44be2e60491fcd70b4011b52c4ec3dc92714c7e043c511c` | Header `stdio.h`, `libc.so`, `crt1.o` dan `Scrt1.o`. Kedua objek awal adalah ELF AArch64. |
 | [busybox-openrc-1.38.0-r13.apk](https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/busybox-openrc-1.38.0-r13.apk) | `2f8b39350c0eb698093d70e5d60d994e14c1469ca3b40f3a3b54322dd23902f3` | Tidak memuat `/etc/init.d/mdev`. Skrip itu berada di subpaket tersendiri. |
 
 Paket OpenRC menyediakan direktori runlevel. Perakit menambahkan tautan layanan. [Pengelolaan perangkat](ARCHITECTURE.md) perlu memperhitungkan ketersediaan devtmpfs dan dukungan hotplug sebelum mengaktifkan mdev.

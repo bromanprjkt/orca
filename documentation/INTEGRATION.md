@@ -2,6 +2,10 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Dependensi kompilasi silang Topaz
+
+Pada 31 Desember 2026, [run 52887377403](https://github.com/bromanprjkt/orca/actions/runs/52887377403) berhenti saat pengunduhan APK grafis dengan HTTP 404 sebelum kompilasi kernel. Pemeriksaan ulang indeks Alpine v3.25 `main/aarch64` menemukan revisi `1.2.6-r9` untuk `musl` dan `musl-dev`. Permintaan tanpa cache terhadap kedua arsip `1.2.6-r7` menghasilkan HTTP 404. Manifes rootfs, Qt dan toolchain kini merujuk ke satu revisi yang sama. Verifikasi tanda tangan APK, SHA-256 dan identitas resep tetap berlaku.
+
 ## Uji boot UFS Topaz
 
 Pada 31 Desember 2026, [run 52835885830](https://github.com/bromanprjkt/orca/actions/runs/52835885830) untuk revisi `429e93c4339f` menghasilkan `boot.img` dan `userdata.ext4` grafis. Verifikasi arsip dan pasangan artefak lulus. Fastboot melaporkan penulisan `userdata` dan `boot_a` berhasil tanpa perubahan slot.

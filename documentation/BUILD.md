@@ -32,7 +32,7 @@ Bandingkan ukuran dan digest ZIP dengan [metadata GitHub](https://api.github.com
 
 ## Program uji musl
 
-[Program C](../tests/arm64/probe.c) memanggil `puts` agar linker memerlukan libc target. [Sysroot](../scripts/build/alpine_sysroot.py) berisi header, objek awal PIE dan loader dari `musl` serta `musl-dev` 1.2.6-r7. Pencarian header host dinonaktifkan. Profil CI memerlukan [Clang](https://packages.ubuntu.com/noble-updates/amd64/clang-18/download) dan [LLD](https://packages.ubuntu.com/noble-updates/amd64/lld-18/download) 18.1.3 sesuai [manifes toolchain](../build/toolchain/arm64-musl.json).
+[Program C](../tests/arm64/probe.c) memanggil `puts` agar linker memerlukan libc target. [Sysroot](../scripts/build/alpine_sysroot.py) berisi header, objek awal PIE dan loader dari `musl` serta `musl-dev` 1.2.6-r9. Pencarian header host dinonaktifkan. Profil CI memerlukan [Clang](https://packages.ubuntu.com/noble-updates/amd64/clang-18/download) dan [LLD](https://packages.ubuntu.com/noble-updates/amd64/lld-18/download) 18.1.3 sesuai [manifes toolchain](../build/toolchain/arm64-musl.json).
 
 ```sh
 python3 -B scripts/build/arm64_probe.py build out/probe --profile ubuntu-24.04

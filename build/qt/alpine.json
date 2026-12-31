@@ -697,12 +697,12 @@
       "version": "1.1.7-r0"
     },
     "musl-dev": {
-      "aports_commit": "68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac",
+      "aports_commit": "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7",
       "license": "MIT",
       "repo": "main",
       "role": "headers",
-      "sha256": "65ae46cabebe8c72e99a81ffcdff53529b4850877dc362e4571f4879e9693cd7",
-      "version": "1.2.6-r7"
+      "sha256": "27fa499db0309fe7e44be2e60491fcd70b4011b52c4ec3dc92714c7e043c511c",
+      "version": "1.2.6-r9"
     },
     "nettle": {
       "aports_commit": "bf898e6d067c1c0ecc0f5ff39c79fc893399acd8",

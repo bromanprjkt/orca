@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 
 from alpine_sysroot import require, sha256
@@ -58,9 +59,12 @@ def acquire(work, base_inputs, packages, extra=()):
         path = (packages or work) / filename
         if packages is None:
             url = base["repository"].replace("/main/", f"/{item['repo']}/") + filename
-            with urllib.request.urlopen(url, timeout=180) as response, path.open("xb") as file:
-                require(response.url.startswith("https://"), "insecure APK redirect")
-                shutil.copyfileobj(response, file, 1024 * 1024)
+            try:
+                with urllib.request.urlopen(url, timeout=180) as response, path.open("xb") as file:
+                    require(response.url.startswith("https://"), "insecure APK redirect")
+                    shutil.copyfileobj(response, file, 1024 * 1024)
+            except urllib.error.HTTPError as error:
+                raise ValueError(f"HTTP {error.code} downloading {item['repo']}/aarch64/{filename}") from error
         with path.open("rb") as file:
             require(hashlib.file_digest(file, "sha256").hexdigest() == item["sha256"], f"bad APK {name}")
         extras.append(path)

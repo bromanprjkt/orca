@@ -170,11 +170,11 @@
       "sha256": "52045ee3bc064192bcb00ec8805bf44391c10b7bbcd2f6b69f75369f50292b0f"
     },
     "musl": {
-      "version": "1.2.6-r7",
+      "version": "1.2.6-r9",
       "arch": "aarch64",
       "license": "MIT",
-      "aports_commit": "68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac",
-      "sha256": "1940044c6e276d36caa76b930eed6b091509c0e016c8bad63ca7f39937bc25ec"
+      "aports_commit": "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7",
+      "sha256": "0e82253a4e3937157883614bd2f1afc4a7100a0e52c057bddb18c5e5b4af0dd5"
     },
     "openrc": {
       "version": "0.64.3-r1",
@@ -205,6 +205,6 @@
       "sha256": "dd5fd78f4a41e92bb11a06c8895dd1f751ed77b12b17a8e9df4a7920520f8bb0"
     }
   },
-  "installed_sha256": "f49edd38f29c91cbe8190b4b8becd1d23648cc1f1add87e9f53cd690bf49e1b7",
-  "archive_sha256": "6c7d7dd79b71d159ba15773378221fb9dcb57616af1d77a01b24f41de44881b1"
+  "installed_sha256": "d646f6f23ef4b0c2f30ec35d7fb7f5bd6cc2d855dfc27d3549faa9bbf8676c00",
+  "archive_sha256": "f45271e7ec15d600c86e7e4f8f4c770f6e497a84ef53ee5d26d7b2f4bbbecf26"
 }
