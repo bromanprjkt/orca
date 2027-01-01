@@ -14,7 +14,7 @@ Gunakan [Linux 7.3.11](../build/kernel/linux.json) dengan konfigurasi serta patc
 
 Sistem dasar target dirakit dari sumber dengan resep dan inventaris ORCA. OpenRC dipertahankan sebagai pengelola layanan awal. musl, BusyBox dan komponen upstream lain tetap dapat dipakai dengan sumber serta lisensi yang dicatat. Cabang `alpine` mempertahankan implementasi Alpine, sedangkan `main` mengembangkan migrasi independen menurut [D8](#d8-platform-independen). Resep profil sumber konsol dan pemeriksaan konfigurasi tersedia. Kompilasi penuh serta boot masih diperlukan. Paragraf berikut menjelaskan kontrak transisi yang masih dipakai.
 
-Rakit [Alpine ARM64](ALPINE_PACKAGES.md) dari paket terkunci dengan musl, BusyBox init, OpenRC dan apk. Minirootfs standar tidak menyertakan OpenRC. Susunan layanan eksplisit memungkinkan pemeriksaan runlevel dan dependensi sebelum boot. Profil [Topaz userdebug](USERDEBUG.md) menempatkan rootfs ext4 pada partisi GPT `userdata` di UFS internal. Kernel memasangnya langsung dalam mode baca saja. PID 1 memeriksa asal perangkat sebelum meminta akses tulis. Partisi berlaku untuk kedua slot Android. Penggantian isinya menghapus data Android.
+Rakit [Alpine ARM64](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/ALPINE_PACKAGES.md) dari paket terkunci dengan musl, BusyBox init, OpenRC dan apk. Minirootfs standar tidak menyertakan OpenRC. Susunan layanan eksplisit memungkinkan pemeriksaan runlevel dan dependensi sebelum boot. Profil [Topaz userdebug](USERDEBUG.md) menempatkan rootfs ext4 pada partisi GPT `userdata` di UFS internal. Kernel memasangnya langsung dalam mode baca saja. PID 1 memeriksa asal perangkat sebelum meminta akses tulis. Partisi berlaku untuk kedua slot Android. Penggantian isinya menghapus data Android.
 
 ## D4. Grafis
 
@@ -51,3 +51,11 @@ Cabang `alpine` mempertahankan jalur berbasis Alpine. Cabang `main` menjadi jalu
 API daya awal memakai C11, header yang dapat dipakai dari C/C++, validitas bidang eksplisit dan akses sysfs baca saja. Versi 1 masih eksperimental. Runtime proses, transport permukaan AF_UNIX/memfd, compositor CPU serta toolkit C berikutnya tersedia untuk pengujian laboratorium. Daemon, izin IPC produksi, format paket produksi dan ABI SDK stabil belum tersedia. Runtime Android belum diimplementasikan.
 
 Bootstrap awal memakai Buildroot terkunci sebagai alat perakit dari sumber. Sistem target memakai musl, BusyBox dan OpenRC 0.64.3. ORCA menyediakan external tree, init, runlevel, identitas dan paket native. Alat host uji dapat memakai bundel QEMU APK x86_64 terkunci secara privat, dengan asal dicatat. Paket host tersebut tidak masuk target. Pustaka raster C menjadi implementasi Graphics awal, diikuti compositor CPU dengan output fbdev atau berkas headless. Backend GPU dan penerimaan compositor produksi tetap memerlukan pekerjaan berikutnya.
+
+## D10. Pemisahan dependensi main
+
+Arahan 1 Januari 2027 untuk melepas basis distribusi berlaku pada userspace target dan alat privat yang disediakan pipeline main. Resolver APK, sysroot paket distribusi, shell Qt dan workflow rakitan lama dikeluarkan dari main. Compiler kernel memakai helper sumber umum. QEMU dan OpenSSL dibangun dari sumber upstream melalui Buildroot terkunci. Riwayat Git dan cabang alpine mempertahankan implementasi lama.
+
+Keputusan ini memperbarui kontrak transisi dalam D3, D4 dan penyiapan alat dalam D7. Kebijakan ML-DSA-87, konteks metadata dan kunci tepercaya tetap berlaku. OpenRC, musl, BusyBox dan Buildroot tetap merupakan komponen upstream. Kompatibilitas Wayland/XWayland dan Android tetap opsional serta belum diimplementasikan pada profil native.
+
+Pemisahan dependensi tidak menyatakan keamanan aplikasi, GPU, fitur multimedia, driver radio atau distribusi produksi telah selesai. Hasil fisik lama tetap memiliki revisi dan lingkup aslinya. Tidak ada penulisan ponsel dalam perubahan ini.

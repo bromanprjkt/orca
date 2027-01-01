@@ -1,42 +1,34 @@
 # Lingkungan pengembangan
 
-Jalankan perintah dari akar repositori sebagai pengguna biasa pada Linux x86_64. Target program ORCA adalah ARM64. Pengujian unit dan perakitan rootfs tidak memerlukan ponsel.
+Gunakan Linux x86_64 sebagai pengguna biasa. Target ORCA adalah ARM64. Pengujian unit tidak memerlukan ponsel atau paket UI desktop.
 
-Untuk fondasi `main`, uji Core dan Graphics memakai GCC, G++, make, Python dan readelf tanpa Qt. Kompilasi silang sistem sumber dijalankan pada workflow native. Buildroot serta paket targetnya dikunci dalam [resep sumber](../build/native/source-base.json). Hasil awal merupakan konsol ARM64. Instruksi Qt dan paket Alpine di bawah tetap digunakan untuk regresi jalur transisi `alpine`.
-
-## Pilih alat sesuai pekerjaan
-
-| Pekerjaan | Dependensi |
+| Pekerjaan | Alat |
 |---|---|
-| Validasi dasar | Git, Python 3.12 atau lebih baru, OpenSSL dengan ML-DSA-87 atau bundel privat terkunci, GNU readelf, XZ Utils minimal 5.4 untuk fixture ARM64 dan shell POSIX. Gunakan [actionlint 1.7.12](https://github.com/rhysd/actionlint/tree/914e7df21a07ef503a81201c76d2b11c789d3fca) dan ShellCheck untuk lint tambahan. |
-| Rootfs | Akses HTTPS atau cache paket yang cocok dengan [manifes Alpine](../build/rootfs/alpine.json). Perakit memverifikasi apk statis dan QEMU user sebelum digunakan. |
-| Kompilasi silang | Clang dan LLD sesuai [manifes toolchain](../build/toolchain/arm64-musl.json). CI memakai 18.1.3, klien ARM64 lokal memakai 23.1.7. |
-| Shell native | Kompilator C++17, make, qmake6, qmllint, Qt 6.12.1 dengan Quick Controls, Test, SVG dan dukungan Wayland. Uji Wayland memakai Weston 16.0.93. |
-| Shell ARM64 | GNU tar, bubblewrap, Weston dan alat `moc` serta `rcc` di `/usr/lib/qt6` dengan hash sesuai [manifes Qt](../build/qt/alpine.json). |
-| QEMU grafis | bsdtar, pustaka GTK dan sesi desktop. Perakit menyiapkan executable dari paket host yang dikunci di `build/qt/`. |
-| Pembandingan Topaz | Git, bubblewrap, GCC, make, flex, bison dan LLVM sesuai manifes. ADB hanya diperlukan untuk inventaris perangkat yang diizinkan. |
-| Initramfs Topaz | GNU ar dan tar untuk mengekstrak encoder AMD64 serta liblzma dari paket Ubuntu terkunci. Perakit menjalankan XZ 5.4.5 dari direktori sementara. Alat build tersebut tidak dipasang ke host atau payload ponsel. |
+| Core, Graphics, runtime dan UI host | GCC C11, G++ C++17, make, Python 3.12 atau lebih baru, readelf. |
+| Konfigurasi sistem dasar | Buildroot terkunci, make, GCC, ncurses dan alat host standar. |
+| Kompilasi sumber penuh | Runner GitHub Actions standar, bc, bison, cpio, file, flex, gawk, make, patch, rsync, unzip dan wget. |
+| Kernel | [Compiler terkunci](../build/toolchain/arm64.json), arsip Linux dan referensi perangkat dalam manifes. |
+| Tanda tangan lab | OpenSSL resmi dengan ML-DSA-87. CI membangunnya dari sumber terkunci. |
+| Emulasi ARM64 | QEMU privat yang dibangun dari sumber dengan [resep alat host](../build/native/host-tools.json). |
 
-Pemeriksa membandingkan hash executable yang dikunci. Dua paket dengan nomor versi sama dapat menghasilkan byte berbeda. Tinjau revisi dan asal paket jika pemeriksaan gagal.
+Tidak ada pemasangan apk, sysroot paket distribusi atau runtime Qt dalam jalur main. musl, BusyBox, OpenRC dan Buildroot tetap merupakan komponen upstream dengan lisensi masing-masing.
 
-Untuk uji tanda tangan, siapkan bundel native privat dengan `python3 -B scripts/validation/prepare_openssl.py /var/tmp/orca-signature-tools`, lalu tetapkan `ORCA_OPENSSL=/var/tmp/orca-signature-tools/bin/openssl` pada lingkungan pengujian. Bundel memakai OpenSSL 3.5.10 serta loader musl sendiri tanpa memasang paket global. Pilih direktori keluaran baru. OpenSSL dari PATH dapat digunakan jika menyediakan ML-DSA-87. [Panduan keamanan](SECURITY.md#verifikasi-metadata) menjelaskan batas dan migrasi metadata.
+## Perintah harian
 
-## Direktori kerja
-
-Fondasi native [Core dan Framework](ARCHITECTURE.md#core-dan-api-native-pertama) dapat diuji dengan GCC C11 dan G++ C++17 tanpa Qt atau paket target Alpine. `make -C core BUILD_DIR=/var/tmp/orca-core-build` menghasilkan pustaka statis serta alat telemetri host. Perakitan shell di bawah masih memakai SDK Qt dan sysroot transisi.
-
-Gunakan sistem berkas Linux yang mendukung izin Unix, symlink dan eksekusi program untuk direktori sementara. Arahkan `TMPDIR` ke volume dengan ruang cukup saat merakit Qt. Simpan rootfs sebagai tar agar metadata tetap utuh saat dipindahkan.
-
-```sh
+~~~sh
+git status --short --branch
 python3 -B -m unittest discover -s tests/unit
-actionlint .github/workflows/*.yml
-shellcheck tests/boot/*.sh system/hardware/inventory.sh
-```
+make -C core BUILD_DIR=/var/tmp/orca-core
+make -C graphics BUILD_DIR=/var/tmp/orca-graphics
+git diff --check
+~~~
 
-Direktori `out/` menampung keluaran lokal. Setiap contoh build memakai direktori tujuan baru. Untuk memeriksa hasil yang sudah tersedia, gunakan perintah verifikasi pada [panduan build](BUILD.md). Paket grafis memerlukan build klien ARM64 yang sudah lulus uji terhadap rootfs yang sama.
+Gunakan direktori keluaran baru. Simpan hasil build di out atau direktori sementara. Jangan masukkan arsip, log mentah, kunci, token, identitas unit atau data kalibrasi ke Git. Folder rombak-ui tetap bahan lokal dan tidak ditambahkan ke gitignore maupun commit.
 
-## Eksekusi CI
+Untuk uji tanda tangan, OpenSSL dari PATH dapat dipakai jika menyediakan ML-DSA-87 beserta context-string. ORCA_OPENSSL dapat menunjuk executable privat yang sudah disiapkan. Bila backend tidak tersedia, tes harus gagal dengan pesan dependensi. Jangan melemahkan pemeriksa atau melewatkan tes keamanan.
 
-Jalankan build kernel penuh di runner standar melalui [workflow kernel](../.github/workflows/build-kernel.yml). Periksa izin dan kuota sebelum memulai pekerjaan berat. Gunakan batas waktu dan retensi dari workflow. Pisahkan uji ringan dari build yang mengunduh toolchain, komponen kernel atau dependensi grafis.
+## CI
 
-Catat nama workflow, arsitektur target, revisi, status akhir, nama artefak, checksum, hasil validasi dan masalah yang diketahui. Jika menggunakan cache, pisahkan isinya menurut arsitektur, revisi, toolchain dan hash manifes. Pastikan build bersih tetap berjalan tanpa cache.
+[Pipeline native](../.github/workflows/native-platform.yml) memisahkan userspace, alat host, kernel dan emulasi. [Validasi umum](../.github/workflows/validate.yml) membangun OpenSSL privat lalu menjalankan lint dan uji unit. Kompilasi penuh serta emulasi berat dilakukan di CI. Retensi artefak satu hari dan tidak ada layanan berbayar yang ditambahkan.
+
+[Build](BUILD.md) menjelaskan keluaran serta cara memeriksanya. [Pengujian](TESTING.md) membedakan hasil host, kompilasi ARM64, emulasi dan perangkat fisik.

@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
-import arm64_probe
+import toolchain
 import kernel
 import topaz_kernel
 import topaz_probe as probe
@@ -89,9 +89,9 @@ class ProbeTests(unittest.TestCase):
             spec = json.loads(probe.LOCK.read_text())
             text = "libfdt from Linux " + spec["linux_commit"] + "\n" + "\n".join(spec["copyright_notices"]) + "\n"
             (folder / "libfdt-license.txt").write_text(text + (ROOT / "LICENSES/BSD-2-Clause").read_text())
-            pins = json.loads(arm64_probe.LOCK.read_text())["profiles"]["arch"]
+            pins = json.loads(toolchain.LOCK.read_text())["profiles"]["arch"]
             info = dict(project="ORCA", profile="topaz-boot-probe", toolchain="arch",
-                        source_sha256=arm64_probe.digest_files(ROOT, probe.SOURCES),
+                        source_sha256=toolchain.digest_files(ROOT, probe.SOURCES),
                         image=probe.check_image(image), boot_sha256=kernel.digest(folder / "boot-probe.img"),
                         reference_boot_sha256=kernel.digest(folder / "boot-probe-reference.img"),
                         implementation="IMPLEMENTED", verification="COMPILED", device="NOT_TESTED",

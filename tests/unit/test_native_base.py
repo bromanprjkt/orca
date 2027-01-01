@@ -116,7 +116,7 @@ def write_native_fixture(directory):
     report = {"project": "ORCA", "target": recipe["target"], "kind": recipe["kind"],
               "source_sha256": source, "build_id": "native-" + source[:12],
               "verification": "CONFIGURATION_ONLY", "boot": "NOT_TESTED",
-              "native_ui": False, "alpine_packages": False,
+              "native_ui": False, "prebuilt_distribution_packages": False,
               "native_components": bool(recipe.get("native_components", False)),
               "revision": os.environ.get("GITHUB_SHA"), "recipe": recipe}
     (directory / "manifest.json").write_text(json.dumps(report))
@@ -129,6 +129,20 @@ def write_native_fixture(directory):
 
 
 class NativeBaseTests(unittest.TestCase):
+    def test_archive_metadata_does_not_deepcopy_owning_output_stream(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "source"
+            source.write_bytes(b"real archive payload")
+            output = Path(temporary) / "output.tar"
+            with tarfile.open(output, "x:") as archive:
+                archive.add(source, arcname="source", recursive=False,
+                            filter=lambda item: native.stable_tar_metadata(item, 1798761600))
+            with tarfile.open(output, "r:") as archive:
+                item = archive.getmember("source")
+                self.assertEqual((item.uid, item.gid, item.uname, item.gname, item.mtime),
+                                 (0, 0, "root", "root", 1798761600))
+                self.assertEqual(archive.extractfile(item).read(), source.read_bytes())
+
     def test_post_build_executable_mode_is_recorded_in_git(self):
         record = subprocess.check_output(
             ["git", "ls-files", "--stage", "--", "build/native/external/post-build.sh"],
@@ -216,7 +230,7 @@ class NativeBaseTests(unittest.TestCase):
         for item in (spec["buildroot"], spec["openrc"]):
             self.assertRegex(item["sha256"], "^[0-9a-f]{64}$")
             self.assertTrue(item["url"].startswith("https://"))
-        self.assertFalse(spec["alpine_packages"])
+        self.assertFalse(spec["prebuilt_distribution_packages"])
         self.assertFalse(spec["qt"])
         self.assertFalse(spec["native_ui"])
         self.assertIn(spec["openrc"]["version"], (native.EXTERNAL / "versions.mk").read_text())
@@ -291,10 +305,10 @@ class NativeBaseTests(unittest.TestCase):
             self.assertIn("BUILD_ID=native-test", identity)
             self.assertNotIn("ID_LIKE=alpine", identity)
             self.assertFalse((root / "etc/os-release").is_symlink())
-            legacy_init = (ROOT / "system/init/inittab").read_bytes().splitlines()
-            default = legacy_init.index(b"::wait:/sbin/openrc default") + 1
-            expected = legacy_init[:default] + [b"::wait:/usr/libexec/orca/native-ready"] + legacy_init[default:]
-            self.assertEqual((root / "etc/inittab").read_bytes().splitlines(), expected)
+            installed = (root / "etc/inittab").read_bytes().splitlines()
+            self.assertEqual(installed, (native.EXTERNAL / "inittab").read_bytes().splitlines())
+            self.assertLess(installed.index(b"::wait:/sbin/openrc default"),
+                            installed.index(b"::wait:/usr/libexec/orca/native-ready"))
             self.assertEqual(os.readlink(root / "sbin/init"), "../bin/busybox")
             self.assertFalse(sysv.is_symlink())
             service = root / "etc/init.d/orca-native-check"
@@ -565,7 +579,7 @@ esac
 
     def test_artifact_verification_binds_profile_source_recipe_and_status(self):
         cases = (("target", "x86_64-linux-gnu"), ("source_sha256", "0" * 64),
-                 ("native_ui", True), ("alpine_packages", True), ("boot", "EMULATOR_TESTED"),
+                 ("native_ui", True), ("prebuilt_distribution_packages", True), ("boot", "EMULATOR_TESTED"),
                  ("native_components", False),
                  ("verification", "EMULATOR_TESTED"), ("verification", "COMPILED"),
                  ("recipe", {}))
@@ -620,11 +634,9 @@ esac
             self.assertNotIn("libQt", dependencies)
             self.assertNotIn("libapk", dependencies)
 
-    def test_branch_workflows_separate_native_and_alpine_builds(self):
+    def test_main_uses_only_the_native_source_workflow(self):
         workflow = (ROOT / ".github/workflows/native-platform.yml").read_text()
         self.assertIn("branches: [main]", workflow)
         self.assertNotIn("rootfs.py build", workflow)
-        self.assertNotIn("prepare_openssl.py", workflow)
-        legacy = (ROOT / ".github/workflows/build-kernel.yml").read_text()
-        self.assertIn("branches: [alpine]", legacy)
-        self.assertIn("github.ref == 'refs/heads/alpine'", legacy)
+        self.assertFalse((ROOT / "scripts/build/rootfs.py").exists())
+        self.assertFalse(any((ROOT / "ui/shell").glob("*.qml")))

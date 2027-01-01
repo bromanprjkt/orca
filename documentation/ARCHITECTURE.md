@@ -9,7 +9,7 @@ ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux. Arsi
 | 01 ORCA Kernel | Kernel Linux yang dipelihara ORCA, driver, device tree, penjadwalan, memori dan isolasi. | API kernel Linux serta sumber upstream dan patch yang dikunci. |
 | 02 ORCA Core | Layanan sistem, proses, kebijakan keamanan, daya dan akses perangkat keras. OpenRC mengatur layanan pada tahap awal. | Antarmuka Linux dan pustaka sistem. Tidak memerlukan shell grafis. |
 | 03 ORCA Framework | API aplikasi, identitas, izin, siklus hidup dan akses layanan Core. | Kontrak milik ORCA dengan versi eksplisit. API awal tersedia untuk telemetri daya. |
-| 04 ORCA UI System | ORCA UI Toolkit, ORCA Graphics, compositor, input, teks, tata letak dan animasi. ORCA System UI menyediakan layar kunci, Beranda, status dan navigasi. | Framework serta backend grafis dan input Linux. Implementasi target masih memerlukan migrasi dari Qt. |
+| 04 ORCA UI System | ORCA UI Toolkit, ORCA Graphics, compositor, input, teks, tata letak dan animasi. ORCA System UI menyediakan layar kunci, Beranda, status dan navigasi. | Framework serta backend grafis dan input Linux. Implementasi C awal tersedia dan masih memerlukan integrasi produksi. |
 | 05 ORCA Runtime | Eksekusi aplikasi native dan lingkungan kompatibilitas Android Runtime + Framework. | Siklus hidup serta izin ORCA. Lingkungan Android terisolasi dari Core dan System UI. |
 | 06 ORCA Applications | Aplikasi bawaan dan aplikasi pihak ketiga dengan paket serta metadata ORCA. | API publik Framework dan UI Toolkit. Aplikasi terpisah dari proses System UI. |
 
@@ -32,12 +32,12 @@ Wayland dan XWayland menjadi jalur kompatibilitas opsional pada arsitektur targe
 | Bagian | Implementasi saat ini |
 |---|---|
 | Kernel | Linux `7.3.11-orca`, patch dan konfigurasi ORCA, referensi driver Android terkunci. |
-| Sistem dasar | Profil native merakit toolchain, musl, BusyBox dan OpenRC dari sumber melalui external tree ORCA. Rakitan APK tetap tersedia untuk regresi sistem transisi. |
-| Core dan Framework awal | [Modul daya C](../core/power/power_supply.c) dan [header API](../framework/include/orca/power.h) berdiri terpisah dari Qt. Adaptor `Battery.h` memanggil modul ini melalui worker. Layanan lain masih banyak berada di shell. |
-| UI dan compositor | Toolkit C, System UI awal serta compositor eksperimental memakai permukaan native dan proses terpisah. Qt/Wayland tetap menjadi jalur transisi yang diuji fisik. |
+| Sistem dasar | Profil native merakit toolchain, musl, BusyBox dan OpenRC dari sumber melalui external tree ORCA. Resolver serta rakitan APK telah dikeluarkan dari main. |
+| Core dan Framework awal | [Modul daya C](../core/power/power_supply.c) dan [header API](../framework/include/orca/power.h) berdiri terpisah dari Qt. System UI membaca data Core melalui worker. Layanan Core lainnya belum lengkap. |
+| UI dan compositor | Toolkit C, System UI awal serta compositor eksperimental memakai permukaan native dan proses terpisah. Bukti fisik sebelumnya berasal dari jalur transisi yang disimpan dalam riwayat Git. |
 | Graphics awal | Raster CPU menyediakan RGBA8, clipping, fill dan blit. Compositor menulis berkas RGBA atau fbdev 32-bit. GPU, DRM/vsync dan compositor produksi belum tersedia pada jalur native. |
 | Runtime | Supervisor C memeriksa metadata, membuka executable dan mengelola proses melalui pidfd. UID/GID serta akses sistem berkas dan jaringan tetap milik pemanggil. Sandbox, pemasangan paket dan lingkungan Android belum tersedia. |
-| Aplikasi | Kalkulator native memakai proses terpisah, toolkit dan transport ORCA. Berkas, Terminal, browser serta fitur Setelan lengkap masih berada pada implementasi Qt. |
+| Aplikasi | Kalkulator native memakai proses terpisah, toolkit dan transport ORCA. Berkas, Terminal, browser serta fitur Setelan lengkap belum tersedia pada jalur native. |
 
 Daftar target tersimpan dalam [manifes platform](../build/platform/orca.json). [Roadmap](ROADMAP.md) dan [hasil integrasi](INTEGRATION.md) mencatat verifikasi yang sudah dilakukan. Paket dan lisensi upstream tetap dicatat selama maupun sesudah migrasi. Identitas sistem, nama pustaka atau tampilan saja belum memenuhi kriteria migrasi.
 
@@ -57,7 +57,7 @@ Perintah tersebut membangun pustaka statis dan alat baca telemetri pada host. Ha
 
 ## Boot dan sistem dasar transisi
 
-[Inittab](../system/init/inittab) menjalankan BusyBox init sebagai PID 1 dan memanggil OpenRC untuk `sysinit`, `boot`, `default` serta `shutdown`. Pada Topaz, kernel memasang ext4 di UFS lalu menjalankan `/sbin/orca-init`. Pemeriksa init memverifikasi asal root sebelum meminta akses tulis. Kontrak itu dipertahankan selama bootstrap sistem dasar baru.
+[Inittab](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/init/inittab) menjalankan BusyBox init sebagai PID 1 dan memanggil OpenRC untuk `sysinit`, `boot`, `default` serta `shutdown`. Pada Topaz, kernel memasang ext4 di UFS lalu menjalankan `/sbin/orca-init`. Pemeriksa init memverifikasi asal root sebelum meminta akses tulis. Kontrak itu dipertahankan selama bootstrap sistem dasar baru.
 
 Profil sistem dasar berbasis sumber akan dibangun paralel untuk konsol QEMU terlebih dahulu. Profil ini perlu menyediakan musl, BusyBox, OpenRC beserta dependensinya, tata letak sistem, akun, layanan awal dan inventaris sumber ORCA. Kontrak ELF serta jalur loader harus diperiksa secara terpisah dari konvensi paket Alpine. Resep awal source-base dan pemeriksaan konfigurasi tersedia. Kompilasi penuh serta uji boot sistem dasar baru masih diperlukan.
 

@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVICE = ROOT / "system/userdebug/radio-firmware.sh"
-CHECKER = ROOT / "system/userdebug/radio-firmware-check.c"
+SERVICE = ROOT / "system/native/radio-firmware.sh"
+CHECKER = ROOT / "system/native/radio-firmware-check.c"
 INCLUDE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel/include"
 
 

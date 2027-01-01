@@ -1,14 +1,16 @@
 # Kompatibilitas Android
 
+> Bagian yang menyebut shell Qt, APK atau perintah rakitan lama merupakan catatan sistem transisi. Implementasi itu sudah dikeluarkan dari main. Gunakan [build sumber](BUILD.md), [QEMU native](QEMU.md) dan [rencana migrasi](PLATFORM_MIGRATION.md) untuk alur aktif. Hasil terdahulu tetap berlaku pada revisi yang dicatat.
+
 Integrasi Waydroid berstatus `BLOCKED`. Eksekusi APK pada ORCA berstatus `NOT_TESTED`. Sistem native harus dapat boot, menjalankan shell dan melakukan shutdown saat layanan Android dinonaktifkan.
 
 ## Pemasangan dari Berkas
 
-Susun [profil aplikasi](SHELL.md#profil-aplikasi-arm64) dengan `--phone-apps --waydroid-tools`. Paket memuat alat Waydroid dan LXC. Image Android, inisialisasi container dan layanan otomatis tidak disertakan. Installer memerlukan proses shell non-root di Wayland, CLI dan sesi Android yang sudah disiapkan.
+Susun [profil aplikasi](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/SHELL.md#profil-aplikasi-arm64) dengan `--phone-apps --waydroid-tools`. Paket memuat alat Waydroid dan LXC. Image Android, inisialisasi container dan layanan otomatis tidak disertakan. Installer memerlukan proses shell non-root di Wayland, CLI dan sesi Android yang sudah disiapkan.
 
-Buka **Berkas**, pilih satu berkas `.apk`, tinjau nama dan ukuran lalu konfirmasikan **Pasang APK**. [Pemeriksa berkas](../ui/shell/Inventory.h) menolak symlink, berkas khusus, nama di luar folder, ukuran di atas 512 MiB dan awalan ZIP yang tidak cocok. Pemeriksaan ini tidak membuktikan integritas APK. Unduh aplikasi dari sumber tepercaya dan periksa tanda tangan paket.
+Buka **Berkas**, pilih satu berkas `.apk`, tinjau nama dan ukuran lalu konfirmasikan **Pasang APK**. [Pemeriksa berkas](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/ui/shell/Inventory.h) menolak symlink, berkas khusus, nama di luar folder, ukuran di atas 512 MiB dan awalan ZIP yang tidak cocok. Pemeriksaan ini tidak membuktikan integritas APK. Unduh aplikasi dari sumber tepercaya dan periksa tanda tangan paket.
 
-[Peluncur](../ui/shell/AppServices.h) mencocokkan UID, layar Wayland, status sesi dan container. Peluncur memeriksa ulang identitas berkas lalu meneruskan deskriptor terbuka ke `waydroid app install` tanpa shell perintah. Mengunci layar membatalkan pemeriksaan yang tertunda. Permintaan yang sudah diterima Android dapat terus diproses. Kode keluar nol hanya mencatat pengiriman permintaan. Uji lokal menggunakan CLI pengganti untuk memeriksa argumen dan pembacaan berkas. Konfirmasi pemasangan dan eksekusi tetap mengikuti kriteria penerimaan di bawah.
+[Peluncur](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/ui/shell/AppServices.h) mencocokkan UID, layar Wayland, status sesi dan container. Peluncur memeriksa ulang identitas berkas lalu meneruskan deskriptor terbuka ke `waydroid app install` tanpa shell perintah. Mengunci layar membatalkan pemeriksaan yang tertunda. Permintaan yang sudah diterima Android dapat terus diproses. Kode keluar nol hanya mencatat pengiriman permintaan. Uji lokal menggunakan CLI pengganti untuk memeriksa argumen dan pembacaan berkas. Konfirmasi pemasangan dan eksekusi tetap mengikuti kriteria penerimaan di bawah.
 
 ## Hasil pengujian Binder
 

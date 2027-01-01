@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
-from alpine_sysroot import require, sha256
+from source_tools import require, sha256
 from topaz_sources import PINS, git
 
 

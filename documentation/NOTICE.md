@@ -2,15 +2,9 @@
 
 ## Bootstrap platform native
 
-[Profil sumber ORCA](../build/native/source-base.json) memakai Buildroot 2026.11 sebagai alat build berlisensi GPL-2.0-or-later. Arsip terkunci mencakup resep, hash sumber serta lisensi masing-masing komponen. Target konsol membangun compiler dan userspace dari sumber dengan external tree ORCA, tanpa paket target Alpine. OpenRC 0.64.3 berlisensi BSD-2-Clause dikunci terpisah. Patch sysctl BusyBox disalin utuh dari paket OpenRC dalam arsip Buildroot tersebut dengan identitas pembuat dan riwayat patch dipertahankan.
+[Profil sumber ORCA](../build/native/source-base.json) memakai Buildroot 2026.11 sebagai alat build berlisensi GPL-2.0-or-later. Arsip terkunci mencakup resep, hash sumber serta lisensi masing-masing komponen. Target konsol membangun compiler dan userspace dari sumber dengan external tree ORCA, dengan komponen target dari sumber. OpenRC 0.64.3 berlisensi BSD-2-Clause dikunci terpisah. Patch sysctl BusyBox disalin utuh dari paket OpenRC dalam arsip Buildroot tersebut dengan identitas pembuat dan riwayat patch dipertahankan.
 
 Manifes Core memakai `NOASSERTION` karena lisensi umum userspace ORCA belum ditetapkan. Penambahan API C dan alat telemetri tidak mengubah lisensi proyek secara keseluruhan. Paket sumber, teks lisensi dan kewajiban distribusi perlu ditinjau sebelum rilis. Verifikasi signature rilis Buildroot mengikat daftar checksum bertanda tangan, kemudian SHA-256 arsip dicocokkan secara terpisah. Pemeriksaan ini tidak memakai kebijakan tanda tangan update ORCA sebagai pengganti.
-
-## Compositor Wayland userdebug
-
-Pengembangan sesi Wayland memakai Qt Wayland Compositor dengan API XDG Shell dan integrasi Qt Quick. Modul tersebut tersedia menurut GPLv3 atau lisensi komersial Qt. Pemakaian paket sumber terbuka pada image laboratorium memerlukan pemenuhan ketentuan GPLv3 saat hasil didistribusikan. Ketentuan ini berlaku pada modul dan hasil gabungan yang terkait sesuai lisensinya. Penetapan lisensi umum sumber ORCA tetap terbuka dan tidak berubah melalui pemilihan komponen ini.
-
-Firefox memakai ketentuan MPL-2.0 serta lisensi dependensinya yang dicatat dalam manifes paket. Sandbox browser tetap diperlukan. Ketersediaan paket dan kelulusan kompilasi tidak membuktikan kompatibilitas browser atau keamanan penguncian sesi pada Topaz.
 
 ## Kernel Linux
 
@@ -38,21 +32,17 @@ Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kec
 
 ## Userspace dan alat uji
 
-[Daemon diagnostik USB ORCA](../system/debug/usb-debug.c) ditulis untuk protokol ORCA dengan penanda SPDX MIT dan hanya memakai antarmuka libc serta Linux standar. Komponen ini tidak mengambil kode ADB atau daemon Android. Ketentuan ini berlaku pada sumber daemon tersebut. Lisensi komponen lain tetap mengikuti pemberitahuannya masing-masing.
+Sistem dasar main membangun compiler target, musl, BusyBox, OpenRC serta dependensinya dari sumber melalui [resep native](../build/native/source-base.json). Buildroot menyediakan resep dan hash sumber. Inventaris legal-info, arsip sumber, patch dan sumber ORCA disertakan dalam licenses.tar. Paket dengan lisensi umum ORCA yang belum dipilih diberi NOASSERTION dan tidak dinyatakan siap distribusi.
 
-Perakitan [rootfs ext4 Topaz](USERDEBUG.md) memakai `mke2fs`, `debugfs` dan `e2fsck` dari e2fsprogs pada host. Alat tersebut hanya digunakan selama perakitan dan verifikasi. Perakit tidak menyertakan binari host ke dalam image.
+[Alat host](../build/native/host-tools.json) membangun OpenSSL 3.5.10 dengan lisensi Apache-2.0 serta QEMU 11.0.0 dan dependensinya dari sumber. Sumber dependensi serta lisensinya mengikuti arsip Buildroot terkunci. Bundel tersebut dipakai privat di runner dan tidak menjadi payload ARM64.
 
-[Paket Alpine](../build/rootfs/alpine.json), [Qt](../build/qt/alpine.json), [aplikasi ponsel](../build/qt/phone.json), [alat Waydroid](../build/qt/waydroid.json), [alat kompilasi](../build/toolchain/arm64-musl.json) dan [QEMU](../tests/boot/qemu-linux.json) memiliki ketentuan masing-masing. Periksa lisensi tiap paket dan materi sumber yang perlu disertakan sebelum mendistribusikan hasil build.
-
-Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.
-
-[Alat verifikasi metadata lab](../build/security/openssl.json) mengunci OpenSSL 3.5.10 x86_64 dengan lisensi Apache-2.0 serta loader musl dengan lisensi MIT dari paket Alpine resmi. Penyiap hanya memakai executable dan pustaka terpilih dalam direktori privat host. Paket, ELF dan sumber resep aports dicatat beserta checksum. Alat ini tidak ditambahkan ke image ponsel. Bootstrap memakai apk statis terkunci yang lisensinya tercatat pada manifes rootfs. Tinjau kewajiban lisensi dan penyediaan sumber sebelum mendistribusikan bundel host tersebut.
+Daemon diagnostik USB ORCA dalam system/debug ditulis dengan penanda SPDX MIT dan antarmuka Linux standar. Ia tidak menyediakan shell atau layanan ADB. Sumber driver serta referensi firmware tetap memiliki ketentuan masing-masing.
 
 ## Layanan perangkat Topaz
 
 Port MDT64, adaptor radio, adaptor GPR serta descriptor ADSP memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi, hash referensi dan hash hasil patch. Header indeks domain audio menyediakan pilihan GPL-2.0-only atau BSD-2-Clause. Firmware modem tetap berasal dari partisi perangkat baca saja dan tidak dimasukkan ke repositori maupun artefak CI.
 
-[Manifes paket grafis](../build/rootfs/topaz-mobile.json) mencatat versi, repositori, commit aports, SHA-256 dan lisensi tiap paket Alpine ARM64 tambahan. Alamat mirror serta kunci verifikasi mengikuti [manifes dasar](../build/rootfs/alpine.json). Tinjau kewajiban tiap paket sebelum redistribusi. Image tidak menyertakan firmware radio, ZAP, templat biometrik atau data kalibrasi perangkat.
+Paket grafis dari sistem transisi telah dikeluarkan dari main. Asal, lisensi dan bukti distribusi sebelumnya tetap disimpan pada revisi yang menghasilkan artefak tersebut.
 
 [Monitor BQ2589x](../device/xiaomi/redmi-note-12-4g/kernel/drivers/power/supply/topaz_bq2589x.c) memakai GPL-2.0-only. Definisi bidang register mengacu pada `drivers/power/supply/bq25890_charger.c` dalam [revisi Linux yang dikunci](../build/kernel/linux.json).
 
@@ -64,6 +54,6 @@ Port PHY memakai alur driver Femto upstream dan referensi Xiaomi berlisensi GPL-
 
 Profil grafis mengambil `qcom/a630_sqe.fw` tanpa modifikasi dari revisi linux-firmware yang dikunci dalam [manifes firmware](../build/firmware/topaz.json). Berkas berukuran 34.188 byte tersebut memakai ketentuan [LICENSE.qcom](../LICENSES/qcom-firmware-license.txt). [NOTICE.qcom](../LICENSES/qcom-firmware-notice.txt) menyertai salinannya di `/usr/share/licenses/orca-firmware`. Ketentuan membatasi penggunaan pada chipset Qualcomm dan mengharuskan pemberitahuan tetap disertakan. Build memeriksa checksum firmware serta kedua pemberitahuan sebelum perakitan dan setelah transfer ext4.
 
-Shader ZAP tidak didistribusikan. [Layanan firmware perangkat](../system/userdebug/device-firmware.sh) mencari shader pada partisi modem FAT atau vendor Android yang sudah ada. Seluruh pemasangan memakai mode baca saja. Pemetaan vendor memakai dm-linear baca saja dari metadata super yang diperiksa liblp. Mount ext4 menonaktifkan pemulihan jurnal. Layanan tidak menyalin isi partisi, tidak mengekspor biner melalui USB dan tidak mengubah firmware. Autentikasi shader oleh firmware aman tetap berlaku. Firmware OEM atau board lain tidak dipakai sebagai pengganti.
+Shader ZAP tidak didistribusikan. [Layanan firmware perangkat](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/device-firmware.sh) mencari shader pada partisi modem FAT atau vendor Android yang sudah ada. Seluruh pemasangan memakai mode baca saja. Pemetaan vendor memakai dm-linear baca saja dari metadata super yang diperiksa liblp. Mount ext4 menonaktifkan pemulihan jurnal. Layanan tidak menyalin isi partisi, tidak mengekspor biner melalui USB dan tidak mengubah firmware. Autentikasi shader oleh firmware aman tetap berlaku. Firmware OEM atau board lain tidak dipakai sebagai pengganti.
 
-[Manifes alat sistem berkas](../build/firmware/filesystem-tools.json) mengunci dua executable ARM64, lpdump dan dmsetup, beserta seluruh pustaka dinamis yang diperlukan dari APK Alpine bertanda tangan. Tidak ada layanan Android, ADB, interpreter Python atau skrip pemasang paket dalam pilihan ini. Paket asal, lisensi, commit resep aports, hash arsip dan hash setiap ELF dicatat. Teks lisensi, termasuk [Apache-2.0](../LICENSES/firmware-tools/Apache-2.0.txt), dan alamat sumber paket disertakan pada direktori privat alat di image. Ekspresi lisensi paket Alpine dipertahankan. Ketentuan runtime GCC juga dicatat sebagai GPL-3.0-or-later dengan GCC-exception-3.1. Distribusi rilis tetap memerlukan penyediaan sumber yang sesuai ketentuan setiap komponen.
+Alat sistem berkas privat dari paket distribusi terdahulu telah dikeluarkan dari main. Layanan penemuan firmware dan alat lpdump/dmsetup belum diintegrasikan ulang dari sumber untuk profil native. Firmware OEM serta ZAP tidak disertakan dalam rootfs native. Header, driver serta referensi berlisensi GPL tetap dipertahankan.

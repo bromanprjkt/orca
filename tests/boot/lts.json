@@ -1,6 +1,0 @@
-{
-  "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/linux-lts-7.3.11-r0.apk",
-  "sha256": "ec3fb4e40a918daa4e1e7c3054737f05bb4df5c5ee7bba7949310e39b22455fc",
-  "aports_commit": "c1bda537b33a8f4793b144f6ddb699f91b7ce373",
-  "image_sha256": "74665d40bd22316d92c51ab8d639448c4f01f8c7bde899ae529dd49186281180"
-}

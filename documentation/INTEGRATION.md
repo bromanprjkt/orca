@@ -1,5 +1,15 @@
 # Hasil integrasi ARM64
 
+## Pemisahan dependensi main dan kegagalan pengemasan tar
+
+Pada 1 Januari 2027, run 53149049888 untuk efed0df mengompilasi userspace ARM64 dan mengumpulkan legal-info. Pengemasan framework.tar gagal pada Python 3.12 karena TarInfo.replace melakukan deep copy atas pemilik arsip yang menyertakan BufferedWriter. Kernel serta validasi umum run 53149050119 lulus. Artefak rootfs parsial tidak dinyatakan sebagai build lengkap.
+
+Perbaikan menormalisasi metadata dengan deep=False dan menambah uji yang menulis serta membaca arsip nyata. Log unduhan dipertahankan dengan SHA-256 arsip konsol 73e601c1d3bda88df58f2cae594c6316e1725498bf1a1541e9739d17bd14741d. Status koreksi lokal UNIT_TESTED. Build lengkap dan emulasi setelah koreksi masih memerlukan hasil run berikutnya.
+
+Arahan untuk melepas basis distribusi mengeluarkan resolver APK, sysroot paket, shell Qt dan workflow rakitan lama dari main. Arsip sumber sebelum pemisahan dipertahankan di luar checkout dengan SHA-256 e8256c22e7dc89f824ac49b8c13daec7c34051701bc0b96735937bb1d2e63434 serta revisi Git de619145cc845f82a56502ae8b1727c87e7738fb. Pengujian khusus implementasi lama ikut dipensiunkan. Uji driver, protokol, batas keamanan, runtime, compositor dan UI native dipertahankan. Tautan bukti historis menunjuk revisi asalnya.
+
+Alat QEMU dan OpenSSL host juga dialihkan ke sumber upstream terkunci melalui Buildroot. Inventaris setiap berkas, mode, symlink, versi serta resep diverifikasi sebelum eksekusi. Ini masih memerlukan build host penuh di CI. Tidak ada penulisan ponsel, pengujian GPU native atau klaim fitur radio/multimedia yang aktif dalam perubahan ini.
+
 ## Integrasi native dan build sumber pertama
 
 Commit `fc16b6a` memulai run `53138125652` pada 1 Januari 2027. Uji Core serta kernel `virt` lulus. Build sistem dasar mengompilasi toolchain, musl, BusyBox, OpenRC, Core dan raster sampai finalisasi, lalu gagal ketika Buildroot mengeksekusi `post-build.sh` yang tercatat mode 0644. Kegagalan dipertahankan dalam artefak log. Mode Git diperbaiki menjadi 0755 dan uji post-build kini mengeksekusi skrip secara langsung. Hasil itu belum menjadi rootfs atau boot native yang lulus.
@@ -261,9 +271,9 @@ Pemeriksaan sumber menemukan dua kesalahan yang sesuai dengan laporan. Pemeriksa
 
 Percobaan Wayland awal mencatat peringatan GDK saat pembersihan pada compositor headless tanpa seat. Pengujian ulang memakai `QT_QPA_PLATFORMTHEME=generic` meluluskan seluruh 25 kasus, berakhir dengan kode 0 dan tidak memuat peringatan tersebut. Pemilihan tema platform ini hanya berlaku pada proses pengujian. Integrasi papan ketik fisik pada sesi Wayland produksi masih memerlukan pengujian.
 
-[Skenario desain](../tests/ui/shell_test.cpp) memeriksa grid dan dock berdasarkan aplikasi yang tersedia, pencarian aplikasi, tema gelap dan terang, pemisahan halaman Wi-Fi serta Bluetooth, penghentian inspeksi radio, batas empat pratinjau dan penghapusannya saat terkunci atau memori rendah. Pintasan Kamera tetap meminta pembukaan kunci. Papan PIN diuji pada ukuran 300 × 380, 360 × 800, 390 × 844 dan 430 × 932 piksel.
+[Skenario desain](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/ui/shell_test.cpp) memeriksa grid dan dock berdasarkan aplikasi yang tersedia, pencarian aplikasi, tema gelap dan terang, pemisahan halaman Wi-Fi serta Bluetooth, penghentian inspeksi radio, batas empat pratinjau dan penghapusannya saat terkunci atau memori rendah. Pintasan Kamera tetap meminta pembukaan kunci. Papan PIN diuji pada ukuran 300 × 380, 360 × 800, 390 × 844 dan 430 × 932 piksel.
 
-Tangkapan layar berasal dari klien native dengan direktori pengujian terisolasi. Informasi perangkat mengikuti komputer pengujian. Ikon aplikasi dan latar pesisir merupakan aset SVG ORCA. [Panduan shell](SHELL.md#tampilan) mencatat perilaku navigasi dan batas fitur.
+Tangkapan layar berasal dari klien native dengan direktori pengujian terisolasi. Informasi perangkat mengikuti komputer pengujian. Ikon aplikasi dan latar pesisir merupakan aset SVG ORCA. [Panduan shell](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/SHELL.md#tampilan) mencatat perilaku navigasi dan batas fitur.
 
 **`NOT_TESTED` pada Topaz untuk revisi tampilan ini.** Kompilasi silang klien yang diperbarui, pemasangan di UFS dan evaluasi sentuhan serta frame fisik masih diperlukan. Hasil native tidak menetapkan status GPU, radio, kamera, biometrik atau target 60 Hz pada ponsel.
 
@@ -946,9 +956,9 @@ Uji cgroup membatasi memori pada 8 MiB dengan swap zRAM 16 MiB. Pemeriksaan memb
 | Lingkup | Hasil |
 |---|---|
 | Validasi dasar | 40 uji unit lulus. actionlint memeriksa empat workflow dan ShellCheck memeriksa skrip boot serta inventaris. |
-| Integritas | [Uji negatif](../tests/integration/reject_mixed_outputs.py) menolak lima kombinasi artefak yang tidak cocok. |
-| Qt native | [Pengujian shell](../tests/ui/shell_test.cpp) lulus 15 kasus pada setiap mode, offscreen dan Weston headless. |
-| Qt ARM64 | [Uji klien](../tests/ui/arm64_wayland.py) melalui QEMU user dan Weston lulus 12 kasus. |
+| Integritas | [Uji negatif](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/integration/reject_mixed_outputs.py) menolak lima kombinasi artefak yang tidak cocok. |
+| Qt native | [Pengujian shell](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/ui/shell_test.cpp) lulus 15 kasus pada setiap mode, offscreen dan Weston headless. |
+| Qt ARM64 | [Uji klien](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/ui/arm64_wayland.py) melalui QEMU user dan Weston lulus 12 kasus. |
 
 Setelah pemisahan profil Redmi dan penambahan Ethernet, 43 uji unit dan 13 kasus Qt ARM64 lulus. actionlint, ShellCheck dan qmllint juga lulus pada perubahan tersebut.
 

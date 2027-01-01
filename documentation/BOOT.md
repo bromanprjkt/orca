@@ -1,21 +1,23 @@
 # Rantai boot
 
+> Bagian yang menyebut shell Qt, APK atau perintah rakitan lama merupakan catatan sistem transisi. Implementasi itu sudah dikeluarkan dari main. Gunakan [build sumber](BUILD.md), [QEMU native](QEMU.md) dan [rencana migrasi](PLATFORM_MIGRATION.md) untuk alur aktif. Hasil terdahulu tetap berlaku pada revisi yang dicatat.
+
 Profil virtual menjalankan Image Linux ARM64 dan initramfs Alpine di QEMU. Profil Topaz dan Tapas menghasilkan bukti kompilasi objek serta DTB uji. Uji manual 30 Desember 2026 mencapai [antarmuka interaktif Topaz](INTEGRATION.md#build-gpio-dan-konsol-usb) dari run 52667701699 dengan sentuhan dasar berfungsi. Respons masih lambat. Percobaan sebelumnya yang menghasilkan bootloop tetap dicatat sebagai riwayat. Kedua partisi boot kini berisi ORCA setelah pengujian. Cadangan boot Android belum tersedia.
 
 ## Boot virtual ARM64
 
-[Pengujian layanan](../tests/boot/virt_services.py) menyusun initramfs [newc](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) dari [rootfs tervalidasi](BUILD.md#rootfs-alpine). QEMU memuat Image `7.3.11-orca` dengan konsol serial. BusyBox menjalankan PID 1 dan memanggil OpenRC. Satu proses QEMU menjalankan dua siklus boot dengan keadaan awal bersih.
+[Pengujian layanan](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/boot/virt_services.py) menyusun initramfs [newc](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) dari [rootfs tervalidasi](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/BUILD.md#rootfs-alpine). QEMU memuat Image `7.3.11-orca` dengan konsol serial. BusyBox menjalankan PID 1 dan memanggil OpenRC. Satu proses QEMU menjalankan dua siklus boot dengan keadaan awal bersih.
 
 1. Periksa runlevel `default`, layanan, inventaris paket, perangkat virtio dan loopback. Pastikan tidak ada penanda sesi sebelumnya di `/run`.
 2. Hentikan layanan hostname, uji penolakan nama 65 karakter lalu pulihkan `orca`. Periksa kembali layanan dan jaringan.
 3. Uji UDP melalui hub terisolasi, Binder pada namespace privat dan pembatasan memori dengan zRAM. Catat sampel swap tiap siklus.
-4. Minta reboot pada siklus pertama dan shutdown pada siklus kedua. [Pemeriksa](../scripts/validation/check_services.py) memvalidasi urutan log, rilis, hash dan hasil tiap langkah.
+4. Minta reboot pada siklus pertama dan shutdown pada siklus kedua. [Pemeriksa](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/scripts/validation/check_services.py) memvalidasi urutan log, rilis, hash dan hasil tiap langkah.
 
 [Pratinjau grafis](QEMU.md) menambahkan Qt melalui SquashFS baca saja. Uji grafis dan uji layanan memakai paket initramfs berbeda. Keduanya bekerja di RAM. Persistensi data dan perpindahan ke media rootfs fisik masih perlu diuji.
 
 ### Pembanding minimal
 
-[Uji boot dasar](../scripts/build/virt_boot.py) memakai [linux-virt Alpine](../tests/boot/virt.json), satu CPU Cortex-A53 dan RAM 192 MiB tanpa jaringan, disk atau tampilan. Alat memeriksa format EFI zboot, magic ARM64 dan hash Image. Batas dua boot adalah 900 detik dan log 1 MB. Jalankan hanya peluncur host. [Skrip guest](../tests/boot/guest-check.sh) khusus untuk initramfs uji.
+[Uji boot dasar](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/scripts/build/virt_boot.py) memakai [linux-virt Alpine](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/boot/virt.json), satu CPU Cortex-A53 dan RAM 192 MiB tanpa jaringan, disk atau tampilan. Alat memeriksa format EFI zboot, magic ARM64 dan hash Image. Batas dua boot adalah 900 detik dan log 1 MB. Jalankan hanya peluncur host. [Skrip guest](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/boot/guest-check.sh) khusus untuk initramfs uji.
 
 ```sh
 python3 -B scripts/build/virt_boot.py out/rootfs out/virt-cycle

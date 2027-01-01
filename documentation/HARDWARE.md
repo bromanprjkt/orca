@@ -65,7 +65,7 @@ Unit uji saat ini memakai panel IPS pengganti. Keterangan AMOLED dan mode 120 Hz
 
 ## Inventaris Linux
 
-[Skrip inventaris](../system/hardware/inventory.sh) menghitung antarmuka sysfs untuk DRM, input, backlight, daya, audio, IIO dan NFC. Tanpa argumen, skrip membaca `/sys` pada sistem yang menjalankannya. Untuk [pengujian](../tests/unit/test_system.py), berikan jalur absolut ke direktori sysfs uji. Keluaran TSV hanya memuat kategori dan jumlah. Nilai nol berarti tidak ada entri yang cocok saat pengamatan. `UNKNOWN` berarti direktori tidak dapat diperiksa.
+[Skrip inventaris](../system/hardware/inventory.sh) menghitung antarmuka sysfs untuk DRM, input, backlight, daya, audio, IIO dan NFC. Tanpa argumen, skrip membaca `/sys` pada sistem yang menjalankannya. Untuk [pengujian](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/unit/test_system.py), berikan jalur absolut ke direktori sysfs uji. Keluaran TSV hanya memuat kategori dan jumlah. Nilai nol berarti tidak ada entri yang cocok saat pengamatan. `UNKNOWN` berarti direktori tidak dapat diperiksa.
 
 ## Referensi perangkat
 

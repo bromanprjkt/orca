@@ -72,6 +72,12 @@ def run_logged(command, environment, log, timeout):
         log.flush()
 
 
+def stable_tar_metadata(item, epoch):
+    # TarInfo may retain its owning TarFile and the live output stream.
+    # Metadata normalization needs a shallow copy of the record only.
+    return item.replace(uid=0, gid=0, uname="root", gname="root", mtime=epoch, deep=False)
+
+
 def source_digest():
     hashes = {str(path.relative_to(ROOT)): digest(path) for path in SOURCES}
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
@@ -332,7 +338,7 @@ def verify(output):
                    if path.name != "SHA256SUMS")
     require((output / "SHA256SUMS").read_text() == sums, "native artifact checksum mismatch")
     require(report["project"] == "ORCA" and report["target"] == "aarch64-linux-musl"
-            and report["kind"] == "source-built-console" and report["alpine_packages"] is False
+            and report["kind"] == "source-built-console" and report["prebuilt_distribution_packages"] is False
             and report["native_ui"] is False and report["boot"] == "NOT_TESTED", "wrong native profile")
     require(report["recipe"] == json.loads(LOCK.read_text()) and report["source_sha256"] == source_digest(),
             "different native source or recipe")
@@ -386,7 +392,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
             components = bool(spec.get("native_components", False))
             check_rootfs(output / "rootfs.tar", environment["ORCA_NATIVE_BUILD_ID"], components)
             def stable_metadata(item):
-                return item.replace(uid=0, gid=0, uname="root", gname="root", mtime=spec["source_date_epoch"])
+                return stable_tar_metadata(item, spec["source_date_epoch"])
 
             with tarfile.open(output / "framework.tar", "x:") as archive:
                 staging = target / "staging/usr"
@@ -419,7 +425,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
         report = {"project": "ORCA", "target": spec["target"], "kind": spec["kind"],
                   "source_sha256": source, "build_id": environment["ORCA_NATIVE_BUILD_ID"],
                   "verification": "CONFIGURATION_ONLY" if configure_only else "COMPILED",
-                  "boot": "NOT_TESTED", "native_ui": False, "alpine_packages": False,
+                  "boot": "NOT_TESTED", "native_ui": False, "prebuilt_distribution_packages": False,
                   "native_components": bool(spec.get("native_components", False)),
                   "revision": os.environ.get("GITHUB_SHA"), "recipe": spec, "build_jobs": jobs}
         (output / "manifest.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

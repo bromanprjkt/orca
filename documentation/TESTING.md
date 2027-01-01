@@ -1,5 +1,7 @@
 # Pengujian dan kriteria penerimaan
 
+> Bagian yang menyebut shell Qt, APK atau perintah rakitan lama merupakan catatan sistem transisi. Implementasi itu sudah dikeluarkan dari main. Gunakan [build sumber](BUILD.md), [QEMU native](QEMU.md) dan [rencana migrasi](PLATFORM_MIGRATION.md) untuk alur aktif. Hasil terdahulu tetap berlaku pada revisi yang dicatat.
+
 Setiap hasil menyebutkan target, revisi sumber, versi alat, konfigurasi dan jenis uji. [Laporan integrasi](INTEGRATION.md) memisahkan hasil kompilasi, emulasi dan observasi perangkat.
 
 ## Fondasi native
@@ -73,7 +75,7 @@ Bukti boot fisik harus mencakup penemuan host UFS, tabel GPT, pemasangan ext4 pa
 
 ## Antarmuka dan kegagalan boot
 
-Siapkan [paket QEMU](QEMU.md#merakit-pratinjau). Gunakan direktori baru untuk tiap pengujian. Pemeriksaan `--verify` membaca hasil yang sudah ada.
+Siapkan [paket QEMU](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/QEMU.md#merakit-pratinjau). Gunakan direktori baru untuk tiap pengujian. Pemeriksaan `--verify` membaca hasil yang sudah ada.
 
 ```sh
 python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-test --gtk
@@ -83,7 +85,7 @@ python3 -B tests/integration/qemu_preview_test.py out/qemu-orca out/preview-netw
 python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 ```
 
-[Uji gestur](../tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta sembilan tangkapan layar, termasuk layar kunci sebelum usapan pertama. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](../tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut.
+[Uji gestur](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/integration/qemu_preview_test.py) mengirim input melalui QMP privat dan memeriksa log serta sembilan tangkapan layar, termasuk layar kunci sebelum usapan pertama. Opsi `--network` menambah tiga tangkapan layar saat Ethernet dinonaktifkan, tersambung lewat DHCP dan dinonaktifkan kembali. Log serial harus membuktikan urutan dan penerimaan lease. [Uji kegagalan](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/integration/qemu_boot_failure.py) memakai media Qt sementara yang kosong dan baca saja. Konsol serta layar harus menunjukkan kegagalan pemasangan SquashFS. Pemeriksa boot normal harus menolak log tersebut.
 
 ## Interval frame antarmuka
 
@@ -143,7 +145,7 @@ Keberhasilan memerlukan enumerasi fisik, handshake `HELLO` yang cocok, serta bal
 
 ## Layanan perangkat dan layar kunci
 
-Jalankan [uji D-Bus](../tests/ui/mobile_bus.cpp) dari root repositori dengan Qt 6, `qmake6` dan `dbus-run-session`. Alamat sistem hanya diganti untuk proses uji di bus privat. Endpoint pengujian memeriksa bentuk pesan, profil jaringan sementara, konfirmasi Bluetooth, pembatalan dan respons sidik jari.
+Jalankan [uji D-Bus](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/tests/ui/mobile_bus.cpp) dari root repositori dengan Qt 6, `qmake6` dan `dbus-run-session`. Alamat sistem hanya diganti untuk proses uji di bus privat. Endpoint pengujian memeriksa bentuk pesan, profil jaringan sementara, konfirmasi Bluetooth, pembatalan dan respons sidik jari.
 
 ```sh
 mkdir -p out/mobile-test

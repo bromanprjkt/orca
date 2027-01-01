@@ -1,4 +1,4 @@
-"""Exercise the shared small-tool download used by the ARM64 Qt compiler."""
+"""Exercise the shared bounded HTTPS source acquisition helper."""
 
 import errno
 import hashlib
@@ -13,7 +13,7 @@ from unittest.mock import patch
 import urllib.error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/build"))
-import alpine_sysroot as source
+import source_tools as source
 
 
 class SysrootDownloadTests(unittest.TestCase):

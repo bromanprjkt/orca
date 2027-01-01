@@ -62,7 +62,7 @@ Pada DTB referensi, host UFS memakai IRQ SPI 356, reset GPIO 113 aktif rendah, d
 
 Untuk baca dan tulis, `sd_setup_read_write_cmnd()` membentuk perintah SCSI berdasarkan arah transfer, alamat blok dan panjang permintaan. `ufshcd_queuecommand()` menyiapkan UPIU dan pemetaan DMA. `ufshcd_send_command()` menyerahkan permintaan ke pengendali. Jalur interupsi menyelesaikan transfer dan mengembalikan status ke SCSI. Linux 5.15 menyimpan kode UFS di `drivers/scsi/ufs/`. Linux 7.3.11 memisahkan inti di `drivers/ufs/core/` dan driver Qualcomm di `drivers/ufs/host/`.
 
-Setelah SCSI mengenali disk, `block/partitions/efi.c` membaca GPT. Kernel mencari `PARTLABEL=userdata` dan memasang ext4 dalam mode baca saja. [Init](../system/userdebug/init.sh) memeriksa nomor perangkat, jalur pengendali dan label sebelum meminta mode baca tulis. Konfirmasi Fastboot hanya mencakup operasi bootloader. Verifikasi persistensi memerlukan pembacaan kembali berkas setelah reboot.
+Setelah SCSI mengenali disk, `block/partitions/efi.c` membaca GPT. Kernel mencari `PARTLABEL=userdata` dan memasang ext4 dalam mode baca saja. [Init](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/init.sh) memeriksa nomor perangkat, jalur pengendali dan label sebelum meminta mode baca tulis. Konfirmasi Fastboot hanya mencakup operasi bootloader. Verifikasi persistensi memerlukan pembacaan kembali berkas setelah reboot.
 
 #### Pemetaan layar selama inisialisasi SMMU
 
@@ -185,7 +185,7 @@ Metadata pemilihan overlay berbeda dari properti akar DTB hasil penggabungan. Ak
 
 ### Mengulang analisis
 
-Atur `CACHE` ke direktori cache sumber Git dan `LLVM_PREFIX` ke lokasi instalasi [LLVM yang sesuai](../build/toolchain/arm64-musl.json). Gunakan sistem berkas Linux. Opsi `--fetch` hanya diperlukan untuk melengkapi sumber yang belum tersedia.
+Atur `CACHE` ke direktori cache sumber Git dan `LLVM_PREFIX` ke lokasi instalasi [LLVM yang sesuai](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/build/toolchain/arm64-musl.json). Gunakan sistem berkas Linux. Opsi `--fetch` hanya diperlukan untuk melengkapi sumber yang belum tersedia.
 
 ```sh
 python3 -B scripts/validation/topaz.py "$CACHE" out/topaz-variants --fetch --resolve --llvm "$LLVM_PREFIX"
@@ -204,7 +204,7 @@ DTB probe tetap terpisah dari DTB firmware. Pada `userdebug`, [adaptor GPU](../d
 
 Pemetaan UBWC Khaje memakai versi 1.0 dan highest bank bit 14 sesuai referensi terkunci. Tabel upstream yang tidak mengenali mesin menghasilkan `-EINVAL`, sehingga patch menambahkan `qcom,khaje` dan `qcom,sm6225` ke konfigurasi yang sesuai. Penanganan SMEM tetap aktif. Log tahap address space, core, GMU dan UBWC membedakan kegagalan inisialisasi tanpa mengabaikan hasil kesalahan. `DEVFREQ_THERMAL` dan properti cooling dua sel melengkapi prasyarat registrasi cooling GPU. Pesan cooling pada run fisik sebelumnya tidak diteruskan sebagai kegagalan probe oleh upstream. Koreksi baru memerlukan pengujian perangkat tersendiri.
 
-Sesi memeriksa simpledrm, `qcom/a630_sqe.fw`, `qcom/xiaomi/topaz/a610_zap.mdt` serta node render Adreno pada `0x05900000`. [Presenter Qt](../ui/shell/TopazDisplay.h) memeriksa renderer dan ukuran EGL, mengirim frame melalui DMA-BUF lalu menunggu penyelesaian page flip. Kegagalan mengembalikan sesi ke linuxfb. Gunakan `./orca-debug frames` untuk memeriksa renderer dan penyelesaian frame pertama. Dukungan rail, interconnect, SMMU dan firmware bertanda tangan harus divalidasi di unit.
+Sesi memeriksa simpledrm, `qcom/a630_sqe.fw`, `qcom/xiaomi/topaz/a610_zap.mdt` serta node render Adreno pada `0x05900000`. [Presenter Qt](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/ui/shell/TopazDisplay.h) memeriksa renderer dan ukuran EGL, mengirim frame melalui DMA-BUF lalu menunggu penyelesaian page flip. Kegagalan mengembalikan sesi ke linuxfb. Gunakan `./orca-debug frames` untuk memeriksa renderer dan penyelesaian frame pertama. Dukungan rail, interconnect, SMMU dan firmware bertanda tangan harus divalidasi di unit.
 
 Profil grafis menyertakan SQE dari [manifes firmware](../build/firmware/topaz.json) dengan lisensi dan checksum. Shader ZAP dibaca dari partisi modem FAT atau vendor perangkat yang dipasang baca saja. Pemetaan vendor memakai metadata liblp dan dm-linear baca saja dengan pemeriksaan rentang, kontinuitas, sumber fisik tunggal serta nama partisi. EROFS dan ext4 didukung, dengan pemulihan jurnal ext4 dinonaktifkan. Reservasi shader ditelusuri dari memory-region GPU. Adaptor memeriksa area 8 KiB, no-map, tanpa reusable, batas alamat serta reservasi Linux sebelum pemakaian. Kegagalan menampilkan diagnosis publik yang dibatasi. Keberhasilan jalur baru masih memerlukan pengujian fisik. Tidak ada penggantian dengan firmware perangkat OEM lain atau perubahan autentikasi SCM. Objek A6xx, RPM dan SMMU yang terkompilasi belum membuktikan akselerasi GPU atau 60 Hz.
 

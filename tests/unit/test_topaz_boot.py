@@ -17,7 +17,6 @@ sys.path[:0] = [str(ROOT / path) for path in ("scripts/build", "scripts/validati
 import kernel
 import topaz_dtb as dtb
 import topaz_kernel as boot
-import topaz_qt as qt
 import topaz_unit
 
 
@@ -96,75 +95,6 @@ class BootBundleTests(unittest.TestCase):
         self.image.write_bytes(data)
         self.assertEqual(boot.load_window(self.image)["device_layout"], "UNKNOWN")
 
-    def test_reject_different_qt_attempt_or_rootfs(self):
-        run = dict(GITHUB_SHA=self.info["revision"], GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1")
-        base = dict(revision=self.info["revision"], build_id="123", attempt="1")
-        path = self.base / "manifest.json"
-        path.write_text(json.dumps(base))
-        boot.check_origin(self.base, self.kernel, dict(run=run))
-        for bad in (None, dict(run, GITHUB_RUN_ATTEMPT="2"), dict(run, GITHUB_SHA="f" * 40)):
-            with self.assertRaisesRegex(ValueError, "Qt"):
-                boot.check_origin(self.base, self.kernel, dict(run=bad))
-        for other in (dict(base, build_id="456"), dict(base, attempt="2"), dict(base, attempt=None)):
-            path.write_text(json.dumps(other))
-            with self.assertRaisesRegex(ValueError, "rootfs"):
-                boot.check_origin(self.base, self.kernel, None)
-
-    def test_qt_evidence_requires_each_case_and_correct_platform(self):
-        version = qt.identity()["qt"]
-        text = f'--boot --wayland-server arm64-little_endian "offscreen" {version}\n'
-        for case in ("initTestCase", *qt.CASES, "cleanupTestCase"):
-            text += f"PASS   : ShellTest::{case}()\n"
-        text += f"Totals: {len(qt.CASES) + 2} passed, 0 failed, 0 skipped, 0 blacklisted,"
-        qt.check_log(text, version)
-        for word in ("--boot", "--wayland-server", "arm64", "offscreen", "0 skipped", *qt.CASES):
-            with self.subTest(word=word), self.assertRaises(ValueError):
-                qt.check_log(text.replace(word, "missing"), version)
-        with patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2",
-                        GITHUB_SHA="a" * 40):
-            self.assertEqual(qt.run_identity()["GITHUB_RUN_ATTEMPT"], "2")
-
-    def test_push_build_requires_matching_revision_branch_and_opt_in(self):
-        event = self.base / "event.json"
-        payload = dict(ref="refs/heads/main", after="a" * 40,
-                       head_commit=dict(message="Fix Topaz boot [build-topaz-console]"))
-        env = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
-                   GITHUB_REF="refs/heads/main", GITHUB_EVENT_PATH=str(event))
-        with patch.dict(os.environ, env):
-            event.write_text(json.dumps(payload))
-            self.assertEqual(boot.build_revision(), "a" * 40)
-            for changes in (dict(ref="refs/heads/test"), dict(after="b" * 40), dict(head_commit=None),
-                            dict(head_commit=dict(message="Docs only")),
-                            dict(head_commit=dict(message="[build-topaz-console] [build-topaz-qt]"))):
-                event.write_text(json.dumps({**payload, **changes}))
-                with self.subTest(changes=changes), self.assertRaises(ValueError):
-                    boot.build_revision()
-            event.write_text(json.dumps({**payload, "head_commit": dict(message="Fix Qt [build-topaz-qt]")}))
-            self.assertEqual(boot.build_revision(), "a" * 40)
-            for changes in (dict(GITHUB_ACTIONS="false"), dict(GITHUB_REF="refs/heads/test"),
-                            dict(GITHUB_EVENT_NAME="pull_request")):
-                with patch.dict(os.environ, changes), self.assertRaises(ValueError):
-                    boot.build_revision()
-            with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch"):
-                self.assertEqual(boot.build_revision(), "a" * 40)
-
-
-    def test_push_rejects_a_payload_from_the_other_session(self):
-        event = self.base / "event.json"
-        env = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_SHA="a" * 40,
-                   GITHUB_REF="refs/heads/main", GITHUB_EVENT_PATH=str(event))
-        archive = self.userdebug / "userdata.ext4"
-        archive.write_bytes(b"unused format fixture")
-        for profile, shell in (("qt", None), ("console", {"build_id": "qt-fixture"})):
-            event.write_text(json.dumps(dict(ref="refs/heads/main", after="a" * 40,
-                                            head_commit=dict(message=f"[build-topaz-{profile}]"))))
-            (self.userdebug / "manifest.json").write_text(json.dumps(dict(shell=shell)))
-            destination = self.base / (profile + "-kernel")
-            with patch.dict(os.environ, env), self.assertRaisesRegex(ValueError, "requested Topaz session"):
-                boot.build(destination, archive)
-            self.assertFalse(destination.exists())
-
-
 class KernelBuildLogTests(unittest.TestCase):
     def test_reference_os_field_requires_explicit_packaging_and_verification(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -208,7 +138,6 @@ class KernelBuildLogTests(unittest.TestCase):
                 boot.run_make([sys.executable, "-c", "print('success')"], tmp, os.environ, log)
             self.assertEqual(path.read_text(), "success\n")
             self.assertEqual(stderr.getvalue(), "")
-
 
 class TopazDtbTests(unittest.TestCase):
     def setUp(self):
@@ -256,21 +185,6 @@ class TopazDtbTests(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 self.assertIn(reason, dtb.inspect(nodes)["missing"])
 
-    def test_vendor_msm_list_is_consistent_with_the_session(self):
-        script = qt.session.SESSION.read_text().split("dt=/sys/firmware/devicetree/base\n", 1)[1].split("# ST21", 1)[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            tree = Path(tmp)
-            (tree / "qcom,board-id").write_bytes(struct.pack(">II", 0x30022, 0))
-            (tree / "compatible").write_bytes(b"qcom,khaje\0")
-            for ids, wanted in (([518, 65536], True), ([518, 65536, 586, 65536], True),
-                                ([586, 65536, 518, 65536], True), ([586, 65536], False),
-                                ([518, 131072], False), ([518, 65536, 518, 65536], False),
-                                ([518, 65536, 1234, 65536], False), ([], False)):
-                (tree / "qcom,msm-id").write_bytes(struct.pack(">" + "I" * len(ids), *ids))
-                result = subprocess.run(["sh", "-ec", script], env=dict(dt=tmp, PATH=os.environ["PATH"]))
-                with self.subTest(ids=ids):
-                    self.assertEqual(dtb.khaje_ids(ids), wanted)
-                    self.assertEqual(result.returncode == 0, wanted)
 
     def test_memory_intervals(self):
         self.assertEqual(dtb.regions([1, 0, 0, 4096]), [(2**32, 2**32 + 4096)])
@@ -309,111 +223,7 @@ class TopazDtbTests(unittest.TestCase):
                 self.assertIn("touch", dtb.inspect(self.nodes)["missing"])
                 ts[key] = prior
 
-    def test_session_checks_nfc_path_before_granting_device_access(self):
-        script = qt.session.SESSION.read_text().split("stage='Topaz NFC wiring'\n")[1].split("stage='UFS root'")[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            dt = Path(tmp)
-            def accepted():
-                return subprocess.run(["sh", "-ec", script], env=dict(dt=tmp, PATH=os.environ["PATH"])).returncode == 0
-            self.assertFalse(accepted())
-            for name in ("nfc@8", "st_st21nfc@08"):
-                p = dt / "soc/qup/i2c@4a90000" / name
-                p.mkdir(parents=True)
-                (p / "compatible").write_bytes(b"st,st21nfc\0")
-                (p / "reg").write_bytes(struct.pack(">I", 9))
-                self.assertFalse(accepted())
-                (p / "reg").write_bytes(struct.pack(">I", 8))
-                self.assertTrue(accepted())
-                (p / "compatible").write_bytes(b"different\0")
-                self.assertFalse(accepted())
 
-    def test_only_one_expected_touch_controller_and_driver(self):
-        script = qt.session.SESSION.read_text().split("find_touch() {\n")[1].split("\n}")[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            dt = base / "firmware/devicetree/base"
-            bus = base / "bus/i2c/devices/7-0038"
-            event = bus / "input/input1/event3"
-            event.mkdir(parents=True)
-            (base / "dev/input").mkdir(parents=True)
-            for name in ("event3", "event4"):
-                (base / "dev/input" / name).symlink_to("/dev/null")
-            node = dt / "soc/qup/i2c@4a88000/touchscreen@38"
-            node.mkdir(parents=True)
-            (bus / "of_node").symlink_to(node)
-            # All paths except the character-device test are local fixtures.
-            script = script.replace("/sys/bus/", tmp + "/bus/").replace("/dev/input/", tmp + "/dev/input/")
-            script += '\nprintf "%s" "$touch"'
-
-            def find():
-                return subprocess.run(["sh", "-ec", script], capture_output=True, text=True,
-                                      env=dict(dt=str(dt), PATH=os.environ["PATH"]))
-
-            self.assertEqual(find().stdout, "")
-            for name in ("unrelated", "topaz-fts", "edt_ft5x06"):
-                driver = base / "bus/i2c/drivers" / name
-                driver.mkdir(parents=True)
-                link = bus / "driver"
-                link.symlink_to(driver)
-                result = find()
-                self.assertEqual(result.returncode, 0)
-                self.assertEqual(result.stdout, "" if name == "unrelated" else str(base / "dev/input/event3"))
-                if name == "edt_ft5x06":
-                    event.with_name("event4").mkdir()
-                    self.assertNotEqual(find().returncode, 0)
-                link.unlink()
-
-    def test_input_diagnostics_distinguish_each_platform_dependency(self):
-        source = qt.session.SESSION.read_text()
-        definition = source.split("driver_status() {\n", 1)[1].split("\n}", 1)[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            definition = definition.replace("/sys/bus/", tmp + "/bus/")
-            script = "driver_status() {\n" + definition + '\n}\ndriver_status "$ADDRESS"'
-
-            def status(address):
-                result = subprocess.run(["sh", "-ec", script], capture_output=True, text=True,
-                                        env=dict(PATH=os.environ["PATH"], ADDRESS=address))
-                self.assertEqual(result.returncode, 0, result.stderr)
-                return result.stdout.strip()
-
-            for address, driver in (("400000", "khaje-pinctrl"), ("1400000", "gcc-khaje"),
-                                    ("4ac0000", "geni_se_qup"), ("4a88000", "i2c_geni")):
-                self.assertEqual(status(address), "belum ditemukan")
-                device = base / "bus/platform/devices" / (address + ".controller")
-                device.mkdir(parents=True)
-                self.assertEqual(status(address), "belum terikat")
-                target = base / "bus/platform/drivers" / driver
-                target.mkdir(parents=True)
-                (device / "driver").symlink_to(target)
-                self.assertEqual(status(address), driver)
-                self.assertIn("$(driver_status " + address + ")", source)
-
-    def test_input_failure_log_is_filtered_and_bounded(self):
-        source = qt.session.SESSION.read_text()
-        script = source.split("# Keep the short, non-identifying driver messages available in About phone.\n")[1]
-        script = script.split("stage='Qt Quick'")[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            (base / "boot.log").write_text("ORCA test session\n")
-            (base / "input-status").write_text("Touchscreen belum tersedia\n")
-            messages = "unrelated device private data\n"
-            messages += "gcc-khaje 1400000.clock-controller: error -38: first failure\n"
-            messages += "geni_se_qup 4ac0000.qup: Err getting clks -517\n"
-            messages += "i2c_geni 4a88000.i2c: Invalid protocol " + "x" * 200 + "\n"
-            (base / "messages").write_text(messages)
-            script = script.replace("/run/orca/", tmp + "/")
-            script = 'dmesg() { cat "$MESSAGES"; }\n' + script
-            result = subprocess.run(["sh", "-ec", script], capture_output=True, text=True,
-                                    env=dict(PATH=os.environ["PATH"], MESSAGES=str(base / "messages")))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            boot_log = (base / "boot.log").read_text()
-            status = (base / "input-status").read_text().splitlines()
-            self.assertNotIn("private data", boot_log)
-            self.assertEqual(len(status), 3)
-            self.assertIn("Err getting clks", status[1])
-            self.assertEqual(len(status[2]), 128)
-            self.assertLess(len((base / "input-status").read_bytes()), 512)
 
 
 class BootInventoryTests(unittest.TestCase):

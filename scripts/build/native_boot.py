@@ -23,9 +23,10 @@ import native_base
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/boot"))
 import qemu_host
+import host_tools
 
 LOCK = ROOT / "build/native/boot.json"
-SOURCES = [Path(__file__).resolve(), LOCK, Path(qemu_host.__file__), qemu_host.LOCK]
+SOURCES = [Path(__file__).resolve(), LOCK, Path(qemu_host.__file__), qemu_host.LOCK, Path(host_tools.__file__), host_tools.CONFIG]
 MAXIMUM_LOG = 1024 * 1024
 MAXIMUM_RECORD = 256 * 1024
 MAXIMUM_ROOTFS = 512 * 1024 * 1024
@@ -52,7 +53,7 @@ def configuration():
     require(config["schema"] == 1 and config["machine"] == "virt"
             and config["target"] == "aarch64" and config["cold_boots"] == 2,
             "unsupported native boot profile")
-    require(config["target_alpine_packages"] is False and config["guest_network"] is False
+    require(config["target_prebuilt_packages"] is False and config["guest_network"] is False
             and config["guest_disks"] is False and config["guest_image_modification"] is False,
             "different native VM isolation profile")
     require(config["qemu_host_lock"] == str(qemu_host.LOCK.relative_to(ROOT))
@@ -371,11 +372,7 @@ def verify(base_directory, kernel_directory, output):
             and report["inputs"] == inputs and report["args"] == arguments(config),
             "different native boot sources or inputs")
     qemu = report["qemu"]
-    pins = json.loads(qemu_host.LOCK.read_text())
-    version = pins["qemu-system-aarch64"]["version"].split("-r")[0]
-    require(qemu["origin"] == config["qemu_host_origin"] and qemu["package_pins"] == pins
-            and qemu["version"].split()[:4] == ["QEMU", "emulator", "version", version]
-            and qemu["binary_sha256"] == config["qemu_binary_sha256"], "different QEMU host evidence")
+    qemu_host.check_evidence(qemu)
     require(len(report["boots"]) == 2, "native boot count differs")
     for index, boot in enumerate(report["boots"], 1):
         log = (output / f"console-{index}.log").read_bytes()
@@ -398,10 +395,7 @@ def run(base_directory, kernel_directory, output, cache=None):
         with tempfile.TemporaryDirectory(prefix="orca-native-boot-") as temporary:
             work = Path(temporary)
             command, version = qemu_host.prepare(work, cache)
-            qemu = {"origin": config["qemu_host_origin"], "version": version,
-                    "binary_sha256": digest(Path(command[-1])),
-                    "package_pins": json.loads(qemu_host.LOCK.read_text())}
-            require(qemu["binary_sha256"] == config["qemu_binary_sha256"], "different QEMU host binary")
+            qemu = qemu_host.evidence(command, version)
             shutil.copyfile(kernel_directory / "Image", work / "Image")
             shutil.copyfile(base_directory / "rootfs.cpio.gz", work / "rootfs.cpio.gz")
             require(digest(work / "Image") == inputs["image_sha256"]

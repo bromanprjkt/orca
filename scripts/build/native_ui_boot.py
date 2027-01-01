@@ -224,6 +224,7 @@ def verify(base, kernel, output):
             "different native UI verification status")
     console = (output / "console.log").read_bytes()
     boot.check_console(console, inputs["release"], graphical=True)
+    boot.qemu_host.check_evidence(report["qemu"])
     for marker in (b"ORCA_NATIVE_SYSTEM_UI frame=locked", b"ORCA_NATIVE_SYSTEM_UI frame=home",
                    b"ORCA_NATIVE_APP_READY id=org.orca.calculator", b"ORCA_NATIVE_CALCULATOR value=3",
                    b"ORCA_NATIVE_SYSTEM_UI frame=settings"):
@@ -247,8 +248,7 @@ def run(base, kernel, output, cache=None):
         with tempfile.TemporaryDirectory(prefix="orca-native-ui-vm-") as temporary:
             work = Path(temporary)
             command, version = boot.qemu_host.prepare(work, cache)
-            require(boot.digest(work / "qemu/qemu-system-aarch64") == config["qemu_binary_sha256"],
-                    "different QEMU binary")
+            qemu_evidence = boot.qemu_host.evidence(command, version)
             shutil.copyfile(kernel / "Image", work / "Image")
             shutil.copyfile(base / "rootfs.cpio.gz", work / "rootfs.cpio.gz")
             args = arguments(config, work / "qmp.sock")
@@ -260,7 +260,7 @@ def run(base, kernel, output, cache=None):
             require(boot.checked_inputs(base, kernel) == inputs, "native UI inputs changed")
             report = {"project": "ORCA", "verification": "EMULATOR_TESTED", "device": "NOT_TESTED",
                       "native_ui": True, "hardware_acceleration": False, "root_lab_apps": True,
-                      "source_sha256": source_digest(), "inputs": inputs, "qemu": version,
+                      "source_sha256": source_digest(), "inputs": inputs, "qemu": qemu_evidence,
                       "screens": screens, "stop": "host-signal", "guest_network": False, "guest_disks": False}
             (output / "manifest.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
             (output / "SHA256SUMS").write_text(boot.checksums(output))

@@ -28,7 +28,7 @@ class TopazUsbLogTests(unittest.TestCase):
 
     @staticmethod
     def target_functions():
-        source = (ROOT / "system/userdebug/usb-log.sh").read_text()
+        source = (ROOT / "system/native/usb-log.sh").read_text()
         return source.split('\n[ "$(id -u)"', 1)[0]
 
     def hardware_snapshot(self, sysfs, state):
@@ -462,7 +462,7 @@ class TopazUsbLogTests(unittest.TestCase):
                 logs.capture(source, output, duration, limit=limit)
 
     def test_boot_binding_failure_survives_usb_noise_and_kernel_log_rotation(self):
-        source = (ROOT / "system/userdebug/usb-log.sh").read_text()
+        source = (ROOT / "system/native/usb-log.sh").read_text()
         functions = source.split('\n[ "$(id -u)"', 1)[0]
         command = functions + '\ndmesg() { cat "$ring"; }\nring=$1/ring\nusb_kernel_log "$1"\n'
         ring = self.folder / "ring"
@@ -524,7 +524,7 @@ class TopazUsbLogTests(unittest.TestCase):
             link = sysfs / "bus/platform/devices" / node / "driver"
             link.parent.mkdir(parents=True)
             link.symlink_to(sysfs / driver)
-        source = (ROOT / "system/userdebug/usb-log.sh").read_text()
+        source = (ROOT / "system/native/usb-log.sh").read_text()
         function = source.split('\n[ "$(id -u)"', 1)[0]
         command = function + '\nusb_log_snapshot "$1" "$2" "$3"\n'
         result = subprocess.run(["sh", "-c", command, "fixture", sysfs, procfs, state],

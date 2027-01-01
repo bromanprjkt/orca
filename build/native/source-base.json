@@ -24,7 +24,7 @@
   "source_date_epoch": 1798761600,
   "defconfig": "orca_virt_defconfig",
   "package_hashes": "pinned Buildroot archive and ORCA external hash files",
-  "alpine_packages": false,
+  "prebuilt_distribution_packages": false,
   "qt": false,
   "kernel_image": false,
   "native_ui": false,

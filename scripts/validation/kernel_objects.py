@@ -10,8 +10,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
-from alpine_sysroot import require
-from arm64_probe import digest_files, tools
+from source_tools import require
+from toolchain import digest_files, tools
 import kernel
 
 SOURCES = [Path(__file__).resolve(), *kernel.SOURCES]

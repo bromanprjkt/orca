@@ -13,11 +13,11 @@ import tempfile
 from kernel_config import parse_config, report
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "build"))
-from arm64_probe import LOCK, ROOT, digest_files
+from toolchain import LOCK, ROOT, digest_files
 from topaz_sources import DEVICE, FRAGMENT, GKI, MODULES, PINS, materialize
 
-INPUTS = [Path(__file__).resolve(), ROOT / "scripts/build/topaz_sources.py", ROOT / "scripts/build/arm64_probe.py",
-          ROOT / "scripts/validation/kernel_config.py", LOCK, DEVICE / "alpine.config", DEVICE / "sources.json",
+INPUTS = [Path(__file__).resolve(), ROOT / "scripts/build/topaz_sources.py", ROOT / "scripts/build/toolchain.py",
+          ROOT / "scripts/validation/kernel_config.py", LOCK, DEVICE / "userspace.config", DEVICE / "sources.json",
           DEVICE / "khaje-ci.config", DEVICE / "defconfigs.json"]
 IIO = Path("dt-bindings/iio/qti_power_supply_iio.h")
 
@@ -73,12 +73,12 @@ def ci_settings(src, branch):
     if digest(src / GKI) != hashes.get(url):
         raise ValueError(f"unexpected {branch} GKI config")
     fragment = parse_config((src / FRAGMENT).read_text()) if branch == "zepharo" else {}
-    return parse_config((src / GKI).read_text()) | fragment | parse_config((DEVICE / "alpine.config").read_text()) | \
+    return parse_config((src / GKI).read_text()) | fragment | parse_config((DEVICE / "userspace.config").read_text()) | \
         parse_config((DEVICE / "khaje-ci.config").read_text())
 
 
 def check_ci_config(target, branch):
-    expected = parse_config((DEVICE / "khaje-ci.config").read_text()) | parse_config((DEVICE / "alpine.config").read_text())
+    expected = parse_config((DEVICE / "khaje-ci.config").read_text()) | parse_config((DEVICE / "userspace.config").read_text())
     actual = parse_config(target.read_text())
     evidence = report(target.read_bytes())
     expected.update(dict.fromkeys(evidence["flags"]["ram_init"], "y"))
@@ -245,17 +245,17 @@ def config(src, work, fragment, run, output):
               "undeclared": sorted(requested.keys() - keys), "baseline": report(target.read_bytes())}
     (output / f"{src.name}.config").write_bytes(target.read_bytes())
     if src.name in CANDIDATES[1:]:
-        extra = parse_config((DEVICE / "alpine.config").read_text())
+        extra = parse_config((DEVICE / "userspace.config").read_text())
         write_config(target, settings | extra)
         run(*make, "olddefconfig")
         final = parse_config(target.read_text())
         if delta(extra, final):
-            raise ValueError("Alpine fragment did not survive olddefconfig")
-        result["alpine_test"] = report(target.read_bytes())
-        result["changed_for_alpine"] = {
+            raise ValueError("Userspace fragment did not survive olddefconfig")
+        result["userspace_test"] = report(target.read_bytes())
+        result["changed_for_userspace"] = {
             k: {"before": before.get(k, "UNKNOWN"), "after": final.get(k, "UNKNOWN")}
             for k in before.keys() | final.keys() if before.get(k) != final.get(k)}
-        (output / f"{src.name}-alpine.config").write_bytes(target.read_bytes())
+        (output / f"{src.name}-userspace.config").write_bytes(target.read_bytes())
         write_config(target, ci_settings(src, src.name))
         run(*make, "olddefconfig")
         result["ci_probe"] = check_ci_config(target, src.name)

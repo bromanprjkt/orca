@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "architecture": "x86_64-linux-gnu",
+  "buildroot": {
+    "version": "2026.11",
+    "sha256": "55ca95e9c864403ebd87e346110a68d8c079644e9922cd886872674e4797d616"
+  },
+  "openssl": {
+    "version": "3.5.10",
+    "source": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+    "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
+    "license": "Apache-2.0",
+    "target": "host-libopenssl"
+  },
+  "qemu": {
+    "version": "11.0.0",
+    "source": "https://download.qemu.org/qemu-11.0.0.tar.xz",
+    "sha256": "c04ca36012653f32d11c674d370cf52a710e7d3f18c2d8b63e4932052a4854d6",
+    "license": "GPL-2.0, LGPL-2.1, MIT, BSD-3-Clause, BSD-2-Clause, Others/BSD-1c",
+    "target": "host-qemu"
+  },
+  "purpose": "Private source-built CI host tools. No target system or distribution packages are assembled."
+}

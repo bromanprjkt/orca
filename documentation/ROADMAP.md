@@ -2,7 +2,7 @@
 
 ## Platform independen
 
-Arahan 1 Januari 2027 menetapkan [enam lapisan ORCA](ARCHITECTURE.md) dan [migrasi platform](PLATFORM_MIGRATION.md). `alpine` mempertahankan implementasi Alpine. `main` mengembangkan basis independen. Core daya, runtime proses, raster, compositor, UI Toolkit, System UI awal dan Kalkulator terpisah lulus uji host. Build sumber pertama mencapai tahap finalisasi dan gagal karena izin hook yang belum tercatat. Perbaikannya menambah uji eksekusi langsung. Workflow berikutnya menguji ARM64, dua boot konsol dan interaksi UI virtio. Hasil CI serta batas keamanan dan fitur dicatat terpisah. Status perangkat di bawah tetap merujuk pada build transisi Alpine/Qt sampai penggantiannya diuji.
+Main memakai sistem dasar dari sumber, compiler kernel terpisah, API C, compositor, toolkit, runtime dan Kalkulator native. Alur APK serta Qt lama dikeluarkan dari main. QEMU dan OpenSSL host juga dialihkan ke sumber upstream. Uji host lulus pada komponen awal. Kelulusan pipeline ARM64 serta emulasi dicatat di laporan integrasi. Fungsi produksi dan uji fisik masih terpisah.
 
 ## Sistem transisi
 
@@ -12,7 +12,7 @@ Pembaruan 1 Januari 2027. [Laporan fisik terbaru](INTEGRATION.md#uji-fisik-build
 |---|---|---|---|---|
 | 0 | [Kelayakan](FEASIBILITY_REPORT.md) dan identitas | `IMPLEMENTED` | `PHYSICAL_DEVICE_TESTED` | Inventaris Android mengonfirmasi Topaz, Khaje 518 dan sembilan ikatan I²C. |
 | 1 | [Build ARM64](BUILD.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua ELF identik, verifikasi unduhan dan eksekusi QEMU user lulus. |
-| 2 | [Rootfs](BUILD.md#rootfs-alpine) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua rakitan 22 paket identik. Uji arsip dan siklus apk lulus. |
+| 2 | [Rootfs](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/BUILD.md#rootfs-alpine) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Dua rakitan 22 paket identik. Uji arsip dan siklus apk lulus. |
 | 3 | [Kernel dan boot virt](INTEGRATION.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Image `7.3.11-orca` mencapai OpenRC dua kali, reboot dan shutdown. |
 | 3 | [Port kernel Topaz dan Tapas](TOPAZ.md) | `IN_PROGRESS` | `COMPILED` | Dua profil Khaje dengan DTB uji terpisah. Lihat status verifikasi per varian. |
 | 3 | [Rootfs ext4 Topaz](USERDEBUG.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Perakitan konsol dan Qt, pemeriksaan ext4 dan pencocokan input lokal. |

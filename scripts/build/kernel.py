@@ -16,8 +16,8 @@ import urllib.error
 import urllib.request
 import zlib
 
-from alpine_sysroot import require, retryable_download_error
-from arm64_probe import LOCK, ROOT, digest_files, tools
+from source_tools import require, retryable_download_error, sha256
+from toolchain import LOCK, ROOT, digest_files, tools
 
 sys.path.insert(0, str(ROOT / "scripts/validation"))
 from kernel_config import parse_config, report
@@ -77,8 +77,8 @@ PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaj
          "topaz_radio": (TOPAZ_RADIO, "topaz-radio.patch"),
          "topaz_audio": (TOPAZ_AUDIO, "topaz-audio.patch"),
          "audio_pas": (AUDIO_POWER, "audio-pas-khaje.patch")}
-SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
-           ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
+SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/source_tools.py",
+           ROOT / "scripts/build/toolchain.py", ROOT / "scripts/validation/kernel_config.py",
            PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch",
            *(file for files, _ in PORTS.values() for file in files),
            *(KERNEL / patch for _, patch in PORTS.values()),

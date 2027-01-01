@@ -1,5 +1,4 @@
-"""Negative and positive parser fixtures. None of these fixtures boots a VM."""
-
+"""Verify ORCA kernel artifacts and reject mismatched source evidence."""
 import gzip
 import io
 import json
@@ -9,15 +8,9 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / name) for name in ("scripts/build", "tests/boot", "tests/integration")]
+sys.path.insert(0, str(ROOT / "scripts/build"))
 import kernel
-import qemu_preview
-import qemu_preview_test
-import virt_boot
-import virt_init
-import virt_services
 
 
 class KernelArtifactTest(unittest.TestCase):
@@ -146,104 +139,3 @@ class KernelArtifactTest(unittest.TestCase):
                     checksums.write_text(kernel.checksums(output))
                     with self.assertRaisesRegex(ValueError, "wrong board probe DTB"):
                         kernel.verify(output, profile, True)
-
-    def test_preview_rejects_foreign_modules(self):
-        fields = ("build_id", "revision", "source_sha256", "release")
-        info = {k: self.info[k] for k in fields}
-        info.update(origin="orca", image_sha256=self.info["image"]["sha256"])
-        bundle = {"inputs": {"kernel": info}, "modules": []}
-        qemu_preview.check_kernel(bundle, self.image)
-        with self.assertRaisesRegex(ValueError, "modules"):
-            qemu_preview.check_kernel(dict(bundle, modules=["kernel/evdev.ko.gz"]), self.image)
-        info["revision"] = "f" * 40
-        with self.assertRaisesRegex(ValueError, "build ID"):
-            qemu_preview.check_kernel(bundle, self.image)
-
-    def test_preview_reference_is_pinned_and_local(self):
-        prior = "a" * 64
-        self.write(source_sha256=prior)
-        pinned = self.base.parent / (self.base.name + "-pin.json")
-        self.addCleanup(pinned.unlink)
-        fields = ("build_id", "revision", "release")
-        expected = {key: self.info[key] for key in fields} | {
-            "origin": "orca-reference", "source_sha256": prior, "image_sha256": kernel.digest(self.image)}
-        pinned.write_text(json.dumps({
-            "checksums_sha256": kernel.digest(self.base / "SHA256SUMS"),
-            "configs": {name: kernel.digest(kernel.KERNEL / name) for name in ("common.config", "virt.config")},
-            "kernel": expected,
-        }))
-        with patch.object(kernel, "REFERENCE", pinned):
-            with self.assertRaisesRegex(ValueError, "sources"):
-                kernel.verify(self.base, "virt", True)
-            self.assertEqual(kernel.preview_reference(self.base), expected)
-            with patch.dict(os.environ, GITHUB_ACTIONS="true"), self.assertRaisesRegex(ValueError, "local only"):
-                kernel.preview_reference(self.base)
-            self.write(source_sha256=prior, revision="c" * 40)
-            with self.assertRaisesRegex(ValueError, "unrecognized reference"):
-                kernel.preview_reference(self.base)
-
-
-class GuestChecks(unittest.TestCase):
-    def test_preview_network_is_opt_in(self):
-        offline = qemu_preview.command()
-        self.assertIn("-nic", offline)
-        self.assertEqual(offline[offline.index("-nic") + 1], "none")
-        self.assertNotIn("-netdev", offline)
-        self.assertNotIn("orca_preview_net=1", offline[-1])
-        network = qemu_preview.command(network=True)
-        self.assertNotIn("-nic", network)
-        self.assertEqual(network[network.index("-netdev") + 1],
-                         "user,id=orca,restrict=on,ipv6=off,dhcpstart=10.0.2.15")
-        self.assertIn("virtio-net-device,netdev=orca", network)
-        self.assertIn("orca_preview_net=1", network[-1])
-        steps = ["ORCA network: " + step for step in qemu_preview_test.NETWORK_STEPS]
-        lease = qemu_preview_test.DHCP_LEASE + ", lease time 86400"
-        qemu_preview_test.check_network("\r\n".join(steps[:2] + [lease] + steps[2:]), True)
-        qemu_preview_test.check_network("", False)
-        with self.assertRaisesRegex(ValueError, "missing QEMU DHCP lease"):
-            qemu_preview_test.check_network("\n".join(steps + [lease]), True)
-        with self.assertRaisesRegex(ValueError, "state sequence"):
-            qemu_preview_test.check_network("\n".join(steps), False)
-
-    def test_dependency_order_and_rejections(self):
-        dep = "kernel/ui.ko.gz: kernel/base.ko.gz\nkernel/base.ko.gz:\n"
-        self.assertEqual(virt_init.module_paths(dep, ["ui", "base"]), ["kernel/base.ko.gz", "kernel/ui.ko.gz"])
-        for text in (dep + dep, dep + "kernel/alias/ui.ko.gz:", dep.replace("base.ko.gz:", "base.ko.gz: kernel/ui.ko.gz"),
-                     dep.splitlines()[0], dep.replace("kernel/base", "kernel/../base"), dep.replace("kernel/", "/tmp/")):
-            with self.subTest(text=text), self.assertRaises(ValueError):
-                virt_init.module_paths(text, ["ui"])
-
-    def test_service_evidence_requires_both_boots(self):
-        release = "fixture-orca"
-        sample = "virt: read back 12582912 bytes, swap sample 4096 bytes"
-        text = ""
-        for action, end in virt_boot.ACTIONS:
-            text += "\n".join(["Linux version " + release + " (fixture)", *virt_boot.STEPS[:1],
-                               *virt_services.STEPS[:-1], sample, virt_services.STEPS[-1], *virt_boot.STEPS[1:],
-                               "ORCA " + action, end, ""])
-        self.assertEqual(virt_services.check(text, release), [4096, 4096])
-        for wrong in (text.replace(release, "other", 1), text.replace(sample, "", 1), text + "NETDEV WATCHDOG",
-                      text.replace("4096", "0", 1), text.replace("4096", "16777217", 1), text + "Kernel panic",
-                      text.replace(virt_services.STEPS[1], "", 1), text.replace(virt_services.STEPS[2], "", 1)):
-            with self.assertRaises(ValueError):
-                virt_services.check(wrong, release)
-
-    def test_preview_console_rejects_tty_failure(self):
-        steps = qemu_preview_test.BOOT_STEPS
-        self.assertTrue(qemu_preview_test.check_serial("\r\n".join(steps)))
-        self.assertFalse(qemu_preview_test.check_serial("\n".join(steps[:-1])))
-        self.assertFalse(qemu_preview_test.check_serial("\n".join(reversed(steps))))
-        for error in ("Failed to open tty (Permission denied)", "ORCA framebuffer 640,504", "Kernel panic",
-                      "ORCA preview stopped: Memasang SquashFS Qt (exit 1)"):
-            with self.assertRaises(ValueError):
-                qemu_preview_test.check_serial(error)
-
-    def test_preview_preserves_failed_start_log(self):
-        console, log = io.BytesIO(), io.BytesIO()
-        command = [sys.executable, "-c", "import sys; print('booting', flush=True); "
-                   "print('failed', file=sys.stderr); sys.exit(7)"]
-        with tempfile.TemporaryDirectory() as folder:
-            result = qemu_preview.run_logged(command, folder, os.environ, log, console)
-        self.assertEqual(result, 7)
-        self.assertEqual(console.getvalue(), b"booting\nfailed\n")
-        self.assertEqual(log.getvalue(), console.getvalue())

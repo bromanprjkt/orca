@@ -34,7 +34,7 @@ class TopazThermalLogTests(unittest.TestCase):
         return node
 
     def snapshot(self, timeout=5):
-        source = (ROOT / "system/userdebug/usb-log.sh").read_text()
+        source = (ROOT / "system/native/usb-log.sh").read_text()
         functions = source.split('\n[ "$(id -u)"', 1)[0]
         command = functions + '\nusb_thermal_snapshot "$1"\n'
         result = subprocess.run(["sh", "-c", command, "fixture", self.sysfs],

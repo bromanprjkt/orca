@@ -79,13 +79,14 @@ def boot_fixture(output):
     output.mkdir()
     config = boot.configuration()
     pins = json.loads(boot.qemu_host.LOCK.read_text())
-    version = pins["qemu-system-aarch64"]["version"].split("-r")[0]
+    version = pins["qemu"]["version"]
     inputs = {"release": RELEASE, "revision": "a" * 40}
     report = {"fixture": "parser-only, no QEMU execution", "project": "ORCA",
               "target": "aarch64", "machine": "virt", "verification": "EMULATOR_TESTED",
               "device": "NOT_TESTED", "native_ui": False, "source_sha256": boot.source_digest(),
               "profile": config, "inputs": inputs, "args": boot.arguments(config),
-              "qemu": {"origin": config["qemu_host_origin"], "package_pins": pins,
+              "qemu": {"origin": config["qemu_host_origin"], "recipe": pins, "host_source_sha256": boot.host_tools.source_digest(),
+                       "host_manifest_sha256": "b" * 64,
                        "version": "QEMU emulator version " + version + " (parser fixture)",
                        "binary_sha256": config.get("qemu_binary_sha256", "a" * 64)},
               "boots": []}
@@ -108,8 +109,8 @@ class NativeBootTests(unittest.TestCase):
         self.assertEqual(args[args.index("-nic") + 1], "none")
         self.assertIn("-nodefaults", args)
         self.assertFalse(any(option in args for option in ("-drive", "-blockdev", "-netdev", "-fsdev")))
-        self.assertIn("Alpine x86_64", config["qemu_host_origin"])
-        self.assertFalse(config["target_alpine_packages"])
+        self.assertIn("source-built", config["qemu_host_origin"])
+        self.assertFalse(config["target_prebuilt_packages"])
         self.assertEqual(config["cpio_generated"]["init_sha256"],
                          "b2b964a5b67f90fece2c83dad0986ae44189fc1b7128c5ed9a38c0ca38e89c90")
 
@@ -260,7 +261,7 @@ class NativeBootTests(unittest.TestCase):
                              ("inputs", dict(inputs, revision="b" * 40)),
                              ("args", original["args"] + ["-drive", "file=host-disk"]),
                              ("boots", original["boots"][:1]),
-                             ("qemu", dict(original["qemu"], package_pins={})),
+                             ("qemu", dict(original["qemu"], recipe={})),
                              ("qemu", dict(original["qemu"], binary_sha256="0" * 64)),
                              ("qemu", dict(original["qemu"], binary_sha256="unknown"))]
                 for key, value in mutations:

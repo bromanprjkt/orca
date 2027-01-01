@@ -1,3 +1,0 @@
-# Grant the graphical account only the brightness attribute and ALSA mixer.
-ACTION=="add|change", SUBSYSTEM=="backlight", TEST=="brightness", TEST=="max_brightness", RUN+="/bin/chown orca /sys%p/brightness", RUN+="/bin/chmod 0600 /sys%p/brightness"
-ACTION=="add|change", SUBSYSTEM=="sound", KERNEL=="controlC0", OWNER="orca", MODE="0600"

@@ -1,5 +1,7 @@
 # Topaz userdebug
 
+> Bagian yang menyebut shell Qt, APK atau perintah rakitan lama merupakan catatan sistem transisi. Implementasi itu sudah dikeluarkan dari main. Gunakan [build sumber](BUILD.md), [QEMU native](QEMU.md) dan [rencana migrasi](PLATFORM_MIGRATION.md) untuk alur aktif. Hasil terdahulu tetap berlaku pada revisi yang dicatat.
+
 Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 53116858329](INTEGRATION.md#uji-fisik-build-53116858329) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA, input serta telemetri kapasitas dan pengisian tersedia. Adreno FD610 mempresentasikan frame lewat DMA-BUF dan simpledrm, dengan interval median 99–108 ms yang belum lancar. Firefox belum diuji ulang setelah crash sinyal 11 pada build sebelumnya. Radio belum aktif.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
@@ -8,8 +10,8 @@ Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alp
 
 1. [Kontainer v4](BOOT.md#format-boot-topaz) memuat Image ARM64. Bootloader menyediakan DTB. Ramdisk generik hanya berisi penutup CPIO. [Konfigurasi kernel](../build/kernel/topaz-userdebug.config) menonaktifkan `BLK_DEV_INITRD` dan membangun driver UFS, SCSI, GPT serta ext4 langsung ke dalam kernel.
 2. [Adaptor perangkat](TOPAZ.md#penyimpanan-ufs-dan-regulator) memeriksa sambungan UFS dan menyiapkan RPM, suplai PM6125, interconnect serta SMMU pada DTB yang sesuai. Jalur ini berjalan sebelum inisialisasi grafis. Kernel mencari `root=PARTLABEL=userdata` dengan `rootwait=30` lalu memasang ext4 dalam mode baca saja. Jika partisi tidak ditemukan atau sistem berkas rusak, proses boot dapat berhenti sebelum PID 1 berjalan.
-3. [Program init](../system/userdebug/init.sh) memeriksa arsitektur, rilis kernel dan profil. Entri root dalam `/proc/self/mountinfo` menentukan nomor perangkat blok. Nomor itu harus menunjuk ke partisi `userdata` pada pengendali UFS `0x04804000` di sysfs. Setelah cocok, init memasang ulang root dengan `rw,nosuid,nodev` dan menjalankan BusyBox init. Jika pemeriksaan gagal, init mencetak tahap terakhir dan berhenti tanpa membuka shell.
-4. [OpenRC](../system/init/inittab) menjalankan `sysinit`, `boot` dan `default`. [Skrip sesi](../system/userdebug/topaz-session.sh) memeriksa Khaje ID 518, ID board Topaz dan sambungan ST21. [Diagnostik USB ORCA](TESTING.md#log-usb-topaz) dimulai setelah pemeriksaan board dan root, sebelum pencarian firmware GPU serta Qt. Pengendali USB harus sudah terikat. Kegagalan sebelum mount memerlukan log konsol awal.
+3. [Program init](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/init.sh) memeriksa arsitektur, rilis kernel dan profil. Entri root dalam `/proc/self/mountinfo` menentukan nomor perangkat blok. Nomor itu harus menunjuk ke partisi `userdata` pada pengendali UFS `0x04804000` di sysfs. Setelah cocok, init memasang ulang root dengan `rw,nosuid,nodev` dan menjalankan BusyBox init. Jika pemeriksaan gagal, init mencetak tahap terakhir dan berhenti tanpa membuka shell.
+4. [OpenRC](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/init/inittab) menjalankan `sysinit`, `boot` dan `default`. [Skrip sesi](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/topaz-session.sh) memeriksa Khaje ID 518, ID board Topaz dan sambungan ST21. [Diagnostik USB ORCA](TESTING.md#log-usb-topaz) dimulai setelah pemeriksaan board dan root, sebelum pencarian firmware GPU serta Qt. Pengendali USB harus sudah terikat. Kegagalan sebelum mount memerlukan log konsol awal.
 5. Profil grafis menjalankan Qt Quick dengan akun khusus `orca` (UID 1000, login dinonaktifkan). Direktori `/home/orca` menyimpan berkas dan konfigurasi. Direktori `/run/orca` menampung log serta data sementara. [Layar kunci](SECURITY.md#kunci-layar) tampil sebelum Beranda. Penyimpanan belum terenkripsi.
 
 ## Diagnosis sebelum OpenRC
@@ -39,12 +41,12 @@ Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan berikutnya be
 
 ## Layanan profil grafis
 
-[Manifes paket](../build/rootfs/topaz-mobile.json) mengunci 81 paket tambahan untuk target ARM64. [Perakit](../scripts/build/topaz_mobile.py) memeriksa hash, tanda tangan APK, dependensi dan pemuatan biner layanan. Untuk perakitan luring, `ORCA_MOBILE_INPUTS` menunjuk direktori berisi paket tambahan dan alat serta kunci dari [manifes dasar](../build/rootfs/alpine.json). Profil konsol tetap memakai sistem dasar.
+[Manifes paket](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/build/rootfs/topaz-mobile.json) mengunci 81 paket tambahan untuk target ARM64. [Perakit](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/scripts/build/topaz_mobile.py) memeriksa hash, tanda tangan APK, dependensi dan pemuatan biner layanan. Untuk perakitan luring, `ORCA_MOBILE_INPUTS` menunjuk direktori berisi paket tambahan dan alat serta kunci dari [manifes dasar](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/build/rootfs/alpine.json). Profil konsol tetap memakai sistem dasar.
 
 | Fungsi | Jalur dan batas |
 |---|---|
 | Grafis | Server Qt Wayland Compositor berada di proses shell, dengan backend EGLFS Adreno atau linuxfb. [DRM MSM dan Mesa](TOPAZ.md#port-adreno-610v2-dan-rpm) menyediakan jalur akselerasi. Profil menyertakan SQE terkunci beserta lisensinya. Shader ZAP memakai berkas perangkat melalui mount baca saja. Akselerasi baru dinyatakan aktif setelah node render dan renderer perangkat diperiksa. |
-| Firefox | Paket ARM64 dan dependensinya mengikuti [manifes Wayland](../build/qt/topaz-wayland.json). Firefox memakai XDG Shell melalui socket lokal dan sandbox bawaannya. Dua font DejaVu dari runtime terkunci juga tersedia di lokasi font sistem. Pengujian versi executable dan dependensi saat build belum membuktikan navigasi web pada Topaz. |
+| Firefox | Paket ARM64 dan dependensinya mengikuti [manifes Wayland](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/build/qt/topaz-wayland.json). Firefox memakai XDG Shell melalui socket lokal dan sandbox bawaannya. Dua font DejaVu dari runtime terkunci juga tersedia di lokasi font sistem. Pengujian versi executable dan dependensi saat build belum membuktikan navigasi web pada Topaz. |
 | Terminal | Shell mengaktifkan Terminal untuk akun non-root `orca` dengan keyboard sentuh. Setiap perintah memakai proses shell baru dengan batas waktu, keluaran dan riwayat. Sesi interaktif PTY belum tersedia. |
 | CPU | CPUFreq Qualcomm memakai tabel frekuensi firmware untuk dua klaster dan governor `schedutil`. Adaptor memeriksa register, clock serta kedelapan referensi CPU sebelum mengganti binding vendor. Tidak ada tabel overclock atau pengaturan tegangan baru. |
 | Wi-Fi | NetworkManager mengelola antarmuka melalui `wpa_supplicant -u`. Profil terbuka, WPA2 Personal dan SAE bersifat sementara. Kredensial tidak ditulis dalam argumen proses. |
@@ -54,7 +56,7 @@ Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan berikutnya be
 | Sidik jari | `fprintd` dan `libfprint` memerlukan sensor yang kompatibel. Identitas sensor dan dukungan pengandar untuk unit Topaz belum terverifikasi. |
 | Waktu | Qt membaca `tzdata` dan menyimpan pilihan zona per profil. Zona awal UTC. OpenRC `swclock` memakai waktu shutdown tersimpan. Image baru memiliki batas awal 31 Desember 2026 UTC yang hanya perkiraan. Klien BusyBox NTP mencoba menyelaraskan waktu ketika jaringan tersedia. Pemilihan zona dan layanan waktu tidak menulis ulang counter RTC Android. |
 
-OpenRC menjalankan eudev, D-Bus, polkit dan layanan perangkat. [Aturan polkit](../system/userdebug/10-orca.rules) memberi akun grafis izin terbatas untuk radio, profil jaringan sendiri dan sidik jari. Identitas mesin dibuat saat boot. Ketersediaan kontrol bergantung pada perangkat dan jawaban layanan.
+OpenRC menjalankan eudev, D-Bus, polkit dan layanan perangkat. [Aturan polkit](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/10-orca.rules) memberi akun grafis izin terbatas untuk radio, profil jaringan sendiri dan sidik jari. Identitas mesin dibuat saat boot. Ketersediaan kontrol bergantung pada perangkat dan jawaban layanan.
 
 Klien NTP menggunakan akun `ntp` tanpa login dengan kapabilitas pengaturan jam dan port istimewa. NTP standar ini belum menyediakan autentikasi waktu. Tanpa jaringan pada boot pertama, jam dapat meleset. Waktu PMIC yang tercetak pada log awal kernel tetap dapat menunjukkan tahun 1970 sebelum `swclock` berjalan.
 
@@ -76,7 +78,7 @@ Pembersihan melepas mount dan pemetaan milik layanan yang belum menghasilkan sha
 
 ### Radio dan aplikasi Wayland
 
-[Layanan radio](../system/userdebug/radio-firmware.sh) berjalan paralel dengan sesi grafis. Pencarian modem dibatasi 30 detik dan hanya membuka partisi modem pada UFS dalam mode `ro,nosuid,nodev,noexec`. Permintaan start dibatasi 45 detik, tanpa pengulangan atau reset otomatis. Layanan memeriksa binding, nama firmware, status offline, metadata MDT64 dan kelengkapan segmen sebelum meminta remoteproc mulai. Kernel mempertahankan autentikasi PAS. Hasil `running` hanya menyatakan remoteproc berjalan. SIM, QMI, jaringan dan fungsi RF memerlukan verifikasi tersendiri. Firmware Bluetooth serta data board WLAN yang cocok dengan unit belum tersedia sebagai input terverifikasi.
+[Layanan radio](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/radio-firmware.sh) berjalan paralel dengan sesi grafis. Pencarian modem dibatasi 30 detik dan hanya membuka partisi modem pada UFS dalam mode `ro,nosuid,nodev,noexec`. Permintaan start dibatasi 45 detik, tanpa pengulangan atau reset otomatis. Layanan memeriksa binding, nama firmware, status offline, metadata MDT64 dan kelengkapan segmen sebelum meminta remoteproc mulai. Kernel mempertahankan autentikasi PAS. Hasil `running` hanya menyatakan remoteproc berjalan. SIM, QMI, jaringan dan fungsi RF memerlukan verifikasi tersendiri. Firmware Bluetooth serta data board WLAN yang cocok dengan unit belum tersedia sebagai input terverifikasi.
 
 Socket Wayland berada di direktori runtime akun `orca` dengan mode 0700. Shell membatasi permukaan, fokus keyboard, pointer dan sentuh saat layar kunci aktif. Penguncian memutus seluruh klien untuk mencabut clipboard yang sudah ditawarkan. Firefox ditutup dan harus dibuka kembali setelah unlock. Pengaturan ini belum menyediakan pemulihan tab otomatis.
 
@@ -84,7 +86,7 @@ Shell dan aplikasi memakai UID yang sama. Akun tersebut masih memiliki akses lan
 
 ## Perakitan rootfs
 
-Siapkan [rootfs Alpine](BUILD.md#rootfs-alpine) tervalidasi dan toolchain yang dikunci untuk profil host. Gunakan akun biasa, e2fsprogs dan direktori keluaran baru. [Perakit](../scripts/build/topaz_userdebug.py) mengisi berkas ext4 berlabel `ORCA_DEBUG` dengan blok 4 KiB. Profil konsol memakai 512 MiB dan grafis memakai 2 GiB. Ukuran grafis menyediakan ruang untuk dependensi Wayland, Firefox serta setelan dan cache. Ukuran dipilih dari profil, dicatat dalam manifes dan diperiksa ulang pada superblock. Tidak ada perluasan otomatis atau perubahan tabel partisi. Nama partisi GPT dan label filesystem memiliki fungsi terpisah.
+Siapkan [rootfs Alpine](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/BUILD.md#rootfs-alpine) tervalidasi dan toolchain yang dikunci untuk profil host. Gunakan akun biasa, e2fsprogs dan direktori keluaran baru. [Perakit](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/scripts/build/topaz_userdebug.py) mengisi berkas ext4 berlabel `ORCA_DEBUG` dengan blok 4 KiB. Profil konsol memakai 512 MiB dan grafis memakai 2 GiB. Ukuran grafis menyediakan ruang untuk dependensi Wayland, Firefox serta setelan dan cache. Ukuran dipilih dari profil, dicatat dalam manifes dan diperiksa ulang pada superblock. Tidak ada perluasan otomatis atau perubahan tabel partisi. Nama partisi GPT dan label filesystem memiliki fungsi terpisah.
 
 Untuk merakit lalu memeriksa image konsol, jalankan kedua perintah berikut.
 
@@ -93,7 +95,7 @@ python3 -B scripts/build/topaz_userdebug.py out/rootfs out/console/userdebug
 python3 -B scripts/build/topaz_userdebug.py out/rootfs out/console/userdebug --verify
 ```
 
-Untuk profil grafis, [perakit Qt](../scripts/build/topaz_qt.py) mengompilasi silang klien, menguji plugin serta antarmuka ARM64 secara offscreen dan menyimpan bukti terpisah.
+Untuk profil grafis, [perakit Qt](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/scripts/build/topaz_qt.py) mengompilasi silang klien, menguji plugin serta antarmuka ARM64 secara offscreen dan menyimpan bukti terpisah.
 
 ```sh
 python3 -B scripts/build/topaz_qt.py out/rootfs out/graphical/userdebug out/graphical/qt

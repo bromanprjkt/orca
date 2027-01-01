@@ -4,7 +4,7 @@ ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux untuk
 
 ## Batas rilis pertama
 
-Target awal adalah varian `topaz`. Dukungan untuk `tapas` memerlukan identifikasi board dan pengujian tersendiri. Aplikasi native menargetkan API ORCA Framework dan ORCA UI Toolkit. Kompatibilitas aplikasi Linux memakai Wayland/XWayland opsional. Aplikasi Android memakai lingkungan Android Runtime + Framework yang terisolasi. Keduanya perlu dapat dinonaktifkan tanpa menghalangi boot dan aplikasi native. Pada implementasi transisi, userspace ARM64 masih memakai musl dan paket Alpine.
+Target awal adalah varian `topaz`. Dukungan untuk `tapas` memerlukan identifikasi board dan pengujian tersendiri. Aplikasi native menargetkan API ORCA Framework dan ORCA UI Toolkit. Kompatibilitas aplikasi Linux memakai Wayland/XWayland opsional. Aplikasi Android memakai lingkungan Android Runtime + Framework yang terisolasi. Keduanya perlu dapat dinonaktifkan tanpa menghalangi boot dan aplikasi native. Userspace main dibangun dari sumber dengan musl, BusyBox dan OpenRC upstream melalui resep ORCA.
 
 | Kebutuhan | Kriteria penerimaan pada perangkat |
 |---|---|
@@ -44,7 +44,7 @@ Layar kunci, navigasi aplikasi terbaru dan menu daya perlu mempertahankan batas 
 | P2 | Peramban, kalkulator, jam, galeri dan pemutar musik. |
 | P3 | Kamera, telepon, pesan dan kalender setelah subsistem terkait lulus uji. |
 
-Pengelola aplikasi harus membedakan paket Alpine dari APK Android. [Pengujian Android](ANDROID.md) menilai pemasangan, eksekusi, integrasi layanan dan dukungan perangkat secara terpisah. Kompatibilitas universal, layanan Google, DRM dan aplikasi yang memerlukan atestasi berada di luar jaminan rilis pertama.
+Pengelola aplikasi harus membedakan bundle aplikasi ORCA dari APK Android. [Pengujian Android](ANDROID.md) menilai pemasangan, eksekusi, integrasi layanan dan dukungan perangkat secara terpisah. Kompatibilitas universal, layanan Google, DRM dan aplikasi yang memerlukan atestasi berada di luar jaminan rilis pertama.
 
 ## Privasi dan distribusi
 

@@ -9,8 +9,8 @@ import struct
 import subprocess
 import tempfile
 
-import arm64_probe
-from alpine_sysroot import require
+import toolchain
+from source_tools import require
 import kernel
 import topaz_kernel
 
@@ -63,7 +63,7 @@ def check_image(data):
     require(instruction & 0xfc000000 == 0x14000000 and 64 <= branch < len(data) and reserved == 0
             and offset == 0 and memory == len(data) and flags == 10 and not any(data[32:56])
             and not any(data[60:64]), "invalid probe size or flags")
-    return dict(bytes=len(data), sha256=arm64_probe.sha256(data), memory_bytes=memory)
+    return dict(bytes=len(data), sha256=kernel.sha256(data), memory_bytes=memory)
 
 
 def upstream(linux, work):
@@ -80,12 +80,12 @@ def upstream(linux, work):
 
 def build(dest, linux, profile):
     require(not dest.exists(), "use a new output directory")
-    source_hash = arm64_probe.digest_files(ROOT, SOURCES)
-    pins = json.loads(arm64_probe.LOCK.read_text())["profiles"][profile]
+    source_hash = toolchain.digest_files(ROOT, SOURCES)
+    pins = json.loads(toolchain.LOCK.read_text())["profiles"][profile]
     with tempfile.TemporaryDirectory(prefix="orca-topaz-probe-") as temporary:
         work = Path(temporary)
         library = upstream(linux, work)
-        clang, linker, versions = arm64_probe.tools(pins, work)
+        clang, linker, versions = toolchain.tools(pins, work)
         stage = work / "artifact"
         stage.mkdir()
         objects = []
@@ -121,7 +121,7 @@ def build(dest, linux, profile):
         notices = json.loads(LOCK.read_text())["copyright_notices"]
         copyright = "libfdt from Linux " + kernel.SPEC["linux"]["commit"] + "\n" + "\n".join(notices) + "\n"
         (stage / "libfdt-license.txt").write_text(copyright + (library / "BSD-2-Clause").read_text())
-        require(arm64_probe.digest_files(ROOT, SOURCES) == source_hash, "probe sources changed during build")
+        require(toolchain.digest_files(ROOT, SOURCES) == source_hash, "probe sources changed during build")
         info = dict(project="ORCA", profile="topaz-boot-probe", toolchain=profile, tools=versions,
                     source_sha256=source_hash, image=check_image(image.read_bytes()),
                     boot_sha256=kernel.digest(stage / "boot-probe.img"), implementation="IMPLEMENTED",
@@ -141,7 +141,7 @@ def verify(folder):
     require((folder / "SHA256SUMS").read_text() == kernel.checksums(folder), "probe checksums failed")
     info = json.loads((folder / "manifest.json").read_text())
     require(info["project"] == "ORCA" and info["profile"] == "topaz-boot-probe"
-            and info["source_sha256"] == arm64_probe.digest_files(ROOT, SOURCES)
+            and info["source_sha256"] == toolchain.digest_files(ROOT, SOURCES)
             and info["image"] == check_image((folder / "Image").read_bytes())
             and info["boot_sha256"] == kernel.digest(folder / "boot-probe.img")
             and info["reference_boot_sha256"] == kernel.digest(folder / "boot-probe-reference.img")
@@ -150,7 +150,7 @@ def verify(folder):
             and info["native_tests"] == "PASSED"
             and info["storage_access"] == info["slot_operations"] == "NONE"
             and info["framebuffer"] == "DT_RESERVED_ONLY", "wrong probe inputs or status")
-    pins = json.loads(arm64_probe.LOCK.read_text())["profiles"][info["toolchain"]]
+    pins = json.loads(toolchain.LOCK.read_text())["profiles"][info["toolchain"]]
     require(all(info["tools"][key]["sha256"] == pins[key + "_sha256"] for key in ("clang", "lld")),
             "unexpected probe toolchain")
     require((folder / "Image").read_bytes() == image_from_elf((folder / "probe.elf").read_bytes()),

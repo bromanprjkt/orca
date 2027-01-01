@@ -10,10 +10,9 @@
   "settle_seconds": 1,
   "console_maximum_bytes": 1048576,
   "rtc_base": "2027-01-01T00:00:00",
-  "qemu_host_lock": "tests/boot/qemu-linux.json",
-  "qemu_host_lock_sha256": "e3675e58b69aa3f8e6e8c2928a473b45c7ed5de9fe112b69074a0727916dac18",
-  "qemu_binary_sha256": "2856bd446a775479a6cac6472c557b53941e0c7cc18abce6726e3c72823a6cd8",
-  "qemu_host_origin": "Alpine x86_64 APK tools, executed privately on the host",
+  "qemu_host_lock": "build/native/host-tools.json",
+  "qemu_host_lock_sha256": "be0c40ef8e36056b5560c60eaba1e4f7049dec6a1d4c8cfa6ef23ed4760341b3",
+  "qemu_host_origin": "ORCA source-built private host tools",
   "cpio_generated": {
     "buildroot_version": "2026.11",
     "source": "fs/cpio/cpio.mk and fs/cpio/init in the pinned Buildroot archive",
@@ -21,10 +20,10 @@
     "init_mode": 493,
     "console_mode": 402
   },
-  "target_alpine_packages": false,
   "guest_network": false,
   "guest_disks": false,
   "guest_image_modification": false,
   "stop_method": "host signal after native default readiness",
-  "scope": "two independent cold boots, without shutdown or reboot coverage"
+  "scope": "two independent cold boots, without shutdown or reboot coverage",
+  "target_prebuilt_packages": false
 }

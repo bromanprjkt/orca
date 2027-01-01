@@ -1,15 +1,35 @@
 #!/usr/bin/env python3
-"""Run the ORCA ARM64 preview from this checkout."""
+"""Test verified ORCA source-built ARM64 artifacts in an isolated QEMU VM."""
 
+import argparse
+import os
 from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts/build"))
-from qemu_preview import launch
+import native_boot
+import native_ui_boot
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", type=Path, help="verified source-built native rootfs directory")
+    parser.add_argument("kernel", type=Path, help="matching ORCA virt kernel directory")
+    parser.add_argument("output", type=Path, help="new output directory for console or UI evidence")
+    parser.add_argument("--ui", action="store_true", help="test native UI with virtual display and touch")
+    parser.add_argument("--host-tools", type=Path, help="verified source-built private host tool installation")
+    parser.add_argument("--verify", action="store_true", help="verify saved evidence without booting")
+    args = parser.parse_args()
+    module = native_ui_boot if args.ui else native_boot
+    if args.verify:
+        module.verify(args.base, args.kernel, args.output)
+    else:
+        module.run(args.base, args.kernel, args.output, args.host_tools)
+
 
 if __name__ == "__main__":
     try:
-        launch()
-    except (OSError, ValueError) as exc:
-        sys.exit(f"ORCA QEMU — {exc}")
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit("ORCA QEMU failed. " + str(error))

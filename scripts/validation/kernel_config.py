@@ -58,7 +58,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.sources:
         sys.path.insert(0, str(ROOT / "scripts/build"))
-        from alpine_sysroot import fetch
+        from source_tools import fetch
         results = {source["url"]: report(fetch(source)) for source in json.loads(SOURCES.read_text())}
     else:
         if not args.config.is_file() or args.config.stat().st_size > 2_000_000:
