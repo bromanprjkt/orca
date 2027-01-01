@@ -101,6 +101,9 @@
 			/* Lowest common Khaje OPP in all three documented speed bins. */
 			opp-320000000 {
 				opp-hz = /bits/ 64 <320000000>;
+				/* Khaje DDR index 2 at this OPP, with KGSL's 25% AB vote. */
+				opp-peak-kBps = <4273437>;
+				opp-avg-kBps = <1068000>;
 				required-opps = <&topaz_low_svs>;
 				opp-supported-hw = <0x7>;
 			};

@@ -18,6 +18,7 @@ ApplicationWindow {
     property var screenLock: null
     property var appServices: null
     property var waylandHost: null
+    readonly property bool nativeApplication: !!waylandHost && shownPage === "Firefox"
     readonly property bool externalInput: !!waylandHost && page === "Firefox" && foreground && !locked && !panel
     onExternalInputChanged: if (waylandHost) waylandHost.inputActive = externalInput
     property var frameTiming: null
@@ -548,12 +549,13 @@ ApplicationWindow {
             radius: progress < 1 || edges.slide || shell.lift ? 32 : 0
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: shell.gutter
-                anchors.rightMargin: shell.gutter
+                anchors.leftMargin: shell.nativeApplication ? 0 : shell.gutter
+                anchors.rightMargin: shell.nativeApplication ? 0 : shell.gutter
                 anchors.topMargin: 48
-                anchors.bottomMargin: 38
-                spacing: 10
+                anchors.bottomMargin: shell.nativeApplication ? 34 : 38
+                spacing: shell.nativeApplication ? 0 : 10
                 RowLayout {
+                    visible: !shell.nativeApplication
                     Layout.fillWidth: true
                     spacing: 4
                     Layout.preferredHeight: 44
@@ -594,7 +596,7 @@ ApplicationWindow {
                     opacity: appearance
                     transform: Translate { x: Math.round((1 - body.appearance) * 28) }
                     onLoaded: {
-                        if (shell.reveal === 1 && !shell.reduced && !shell.restoringRecent) detailMotion.restart()
+                        if (!shell.nativeApplication && shell.reveal === 1 && !shell.reduced && !shell.restoringRecent) detailMotion.restart()
                     }
                     NumberAnimation {
                         id: detailMotion

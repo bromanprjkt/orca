@@ -6,13 +6,16 @@ Item {
     id: panel
     objectName: "keyboardPanel"
     required property var host
-    required property TextField field
+    property TextField field: null
+    property bool inputEnabled: !!field && field.enabled && !field.readOnly
     property bool active: false
     property real panelHeight: 244
     property string actionText: "Selesai"
     property real progress: active ? 1 : 0
     signal done()
     signal dismissed()
+    signal textEntered(string text)
+    signal backspace()
     implicitHeight: Math.round(panelHeight * progress)
     height: implicitHeight
     visible: progress > 0
@@ -35,9 +38,12 @@ Item {
         sourceComponent: SearchKeys {
             host: panel.host
             field: panel.field
+            inputEnabled: panel.inputEnabled
             actionText: panel.actionText
             onDone: panel.done()
             onDismissed: panel.dismissed()
+            onTextEntered: text => panel.textEntered(text)
+            onBackspace: panel.backspace()
         }
     }
 }

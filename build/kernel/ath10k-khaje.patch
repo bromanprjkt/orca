@@ -25,7 +25,15 @@
  };
  
  #define WCN3990_SRC_WR_IDX_OFFSET 0x3C
-@@ -1722,6 +1730,7 @@
+@@ -1393,6 +1401,7 @@
+ 			return ret;
+ 		}
+ 		set_bit(ATH10K_SNOC_FLAG_REGISTERED, &ar_snoc->flags);
++		ath10k_info(ar, "ORCA WLAN firmware ready, core registration queued\n");
+ 		break;
+ 	case ATH10K_QMI_EVENT_FW_DOWN_IND:
+ 		set_bit(ATH10K_SNOC_FLAG_RECOVERY, &ar_snoc->flags);
+@@ -1722,6 +1731,7 @@
  }
  
  static const struct of_device_id ath10k_snoc_dt_match[] = {
@@ -33,7 +41,76 @@
  	{ .compatible = "qcom,wcn3990-wifi",
  	 .data = &drv_priv,
  	},
-@@ -1808,7 +1817,7 @@
+@@ -1732,6 +1742,7 @@
+ static int ath10k_snoc_probe(struct platform_device *pdev)
+ {
+ 	const struct ath10k_snoc_drv_priv *drv_data;
++	const char *stage;
+ 	struct ath10k_snoc *ar_snoc;
+ 	struct device *dev;
+ 	struct ath10k *ar;
+@@ -1741,23 +1752,19 @@
+ 
+ 	dev = &pdev->dev;
+ 	drv_data = device_get_match_data(dev);
+-	if (!drv_data) {
+-		dev_err(dev, "failed to find matching device tree id\n");
+-		return -EINVAL;
+-	}
++	if (!drv_data)
++		return dev_err_probe(dev, -EINVAL,
++				     "ORCA WLAN probe descriptor failed: %d\n", -EINVAL);
+ 
+ 	ret = dma_set_mask_and_coherent(dev, drv_data->dma_mask);
+-	if (ret) {
+-		dev_err(dev, "failed to set dma mask: %d\n", ret);
+-		return ret;
+-	}
++	if (ret)
++		return dev_err_probe(dev, ret, "ORCA WLAN probe DMA mask failed: %d\n", ret);
+ 
+ 	ar = ath10k_core_create(sizeof(*ar_snoc), dev, ATH10K_BUS_SNOC,
+ 				drv_data->hw_rev, &ath10k_snoc_hif_ops);
+-	if (!ar) {
+-		dev_err(dev, "failed to allocate core\n");
+-		return -ENOMEM;
+-	}
++	if (!ar)
++		return dev_err_probe(dev, -ENOMEM,
++				     "ORCA WLAN probe core allocation failed: %d\n", -ENOMEM);
+ 
+ 	ar_snoc = ath10k_snoc_priv(ar);
+ 	ar_snoc->dev = pdev;
+@@ -1769,17 +1776,20 @@
+ 
+ 	ath10k_snoc_quirks_init(ar);
+ 
++	stage = "resources";
+ 	ret = ath10k_snoc_resource_init(ar);
+ 	if (ret) {
+ 		ath10k_warn(ar, "failed to initialize resource: %d\n", ret);
+ 		goto err_core_destroy;
+ 	}
+ 
++	stage = "copy engines";
+ 	ret = ath10k_snoc_setup_resource(ar);
+ 	if (ret) {
+ 		ath10k_warn(ar, "failed to setup resource: %d\n", ret);
+ 		goto err_core_destroy;
+ 	}
++	stage = "IRQs";
+ 	ret = ath10k_snoc_request_irq(ar);
+ 	if (ret) {
+ 		ath10k_warn(ar, "failed to request irqs: %d\n", ret);
+@@ -1801,6 +1811,7 @@
+ 	 * rather than using the PMU device, ignore the defer error from
+ 	 * pwrseq.
+ 	 */
++	stage = "power sequence";
+ 	ar_snoc->pwrseq = devm_pwrseq_get(&pdev->dev, "wlan");
+ 	if (IS_ERR(ar_snoc->pwrseq)) {
+ 		ret = PTR_ERR(ar_snoc->pwrseq);
+@@ -1808,7 +1819,7 @@
  		if (ret != -EPROBE_DEFER)
  			goto err_free_irq;
  
@@ -42,6 +119,78 @@
  	} else {
  		/*
  		 * The first regulator (vdd-0.8-cx-mx) is used to power on part
+@@ -1818,6 +1829,7 @@
+ 		ar_snoc->num_vregs = 1;
+ 	}
+ 
++	stage = "regulator allocation";
+ 	ar_snoc->vregs = devm_kcalloc(&pdev->dev, ar_snoc->num_vregs,
+ 				      sizeof(*ar_snoc->vregs), GFP_KERNEL);
+ 	if (!ar_snoc->vregs) {
+@@ -1827,12 +1839,14 @@
+ 	for (i = 0; i < ar_snoc->num_vregs; i++)
+ 		ar_snoc->vregs[i].supply = ath10k_regulators[i];
+ 
++	stage = "regulators";
+ 	ret = devm_regulator_bulk_get(&pdev->dev, ar_snoc->num_vregs,
+ 				      ar_snoc->vregs);
+ 	if (ret < 0)
+ 		goto err_free_irq;
+ 
+ 	ar_snoc->num_clks = ARRAY_SIZE(ath10k_clocks);
++	stage = "clock allocation";
+ 	ar_snoc->clks = devm_kcalloc(&pdev->dev, ar_snoc->num_clks,
+ 				     sizeof(*ar_snoc->clks), GFP_KERNEL);
+ 	if (!ar_snoc->clks) {
+@@ -1843,33 +1857,39 @@
+ 	for (i = 0; i < ar_snoc->num_clks; i++)
+ 		ar_snoc->clks[i].id = ath10k_clocks[i];
+ 
++	stage = "clocks";
+ 	ret = devm_clk_bulk_get_optional(&pdev->dev, ar_snoc->num_clks,
+ 					 ar_snoc->clks);
+ 	if (ret)
+ 		goto err_free_irq;
+ 
++	stage = "MSA memory region";
+ 	ret = ath10k_setup_msa_resources(ar, msa_size);
+ 	if (ret) {
+ 		ath10k_warn(ar, "failed to setup msa resources: %d\n", ret);
+ 		goto err_free_irq;
+ 	}
+ 
++	stage = "firmware";
+ 	ret = ath10k_fw_init(ar);
+ 	if (ret) {
+ 		ath10k_err(ar, "failed to initialize firmware: %d\n", ret);
+ 		goto err_free_irq;
+ 	}
+ 
++	stage = "QMI client";
+ 	ret = ath10k_qmi_init(ar, msa_size);
+ 	if (ret) {
+ 		ath10k_warn(ar, "failed to register wlfw qmi client: %d\n", ret);
+ 		goto err_fw_deinit;
+ 	}
+ 
++	stage = "modem notifier";
+ 	ret = ath10k_modem_init(ar);
+ 	if (ret)
+ 		goto err_qmi_deinit;
+ 
++	ath10k_info(ar, "ORCA WLAN probe complete, QMI WLFW lookup active\n");
+ 	ath10k_dbg(ar, ATH10K_DBG_SNOC, "snoc probe\n");
+ 
+ 	return 0;
+@@ -1889,7 +1909,7 @@
+ err_core_destroy:
+ 	ath10k_core_destroy(ar);
+ 
+-	return ret;
++	return dev_err_probe(dev, ret, "ORCA WLAN probe %s failed: %d\n", stage, ret);
+ }
+ 
+ static int ath10k_snoc_free_resources(struct ath10k *ar)
 --- a/Documentation/devicetree/bindings/net/wireless/qcom,ath10k.yaml
 +++ b/Documentation/devicetree/bindings/net/wireless/qcom,ath10k.yaml
 @@ -17,6 +17,7 @@

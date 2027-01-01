@@ -40,3 +40,13 @@
 		};
 	};
 };
+
+/* Prepared only after validation of the ABL reservation and Linux suppliers. */
+&{/soc/remoteproc-adsp@ab00000} {
+	compatible = "qcom,sm6225-adsp-pas";
+	clocks = <0 0>;
+	power-domains = <0 6>, <0 7>;
+	power-domain-names = "lcx", "lmx";
+	interrupts-extended = <0 0 282 1>, <0 0 1>, <0 1 1>, <0 2 1>, <0 3 1>;
+	interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack";
+};

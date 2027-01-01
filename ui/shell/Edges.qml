@@ -23,7 +23,7 @@ Item {
     // Only claim the edges. The middle of the screen stays available to lists and text fields.
     MouseArea {
         id: leftEdge
-        enabled: !!edges.host.page && !edges.host.panel
+        enabled: !!edges.host.page && !edges.host.panel && !edges.host.nativeApplication
         width: 14
         anchors.top: parent.top
         anchors.topMargin: 60

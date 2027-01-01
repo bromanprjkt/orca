@@ -2,7 +2,7 @@
 
 ## Ruang lingkup
 
-ORCA menargetkan Linux ARM64 pada Redmi Note 12 4G NFC (`topaz`, SM6225). Profil `virt` menguji sistem di QEMU. Profil `topaz` menguji kompilasi driver dan device tree. Keduanya memakai Linux dengan konfigurasi ORCA. Userspace memakai Alpine, musl, BusyBox, OpenRC dan apk. Shell memakai Qt Quick. Pemilihan compositor produksi dan integrasi Android masih terbuka.
+ORCA menargetkan sistem operasi seluler independen berbasis Linux ARM64 pada Redmi Note 12 4G NFC (`topaz`, SM6225). Enam lapisan target adalah ORCA Kernel, Core, Framework, UI System, Runtime dan Applications. Cabang `alpine` mempertahankan jalur Alpine, sedangkan `main` mengembangkan platform independen. Implementasi transisi masih memakai paket Alpine dan Qt Quick. OpenRC dipertahankan pada tahap awal. Wayland/XWayland serta lingkungan Android menjadi kompatibilitas opsional. Baca [rencana migrasi](documentation/PLATFORM_MIGRATION.md) untuk membedakan implementasi yang tersedia dari target. Profil `virt` menguji sistem di QEMU dan profil `topaz` menguji driver serta device tree.
 
 Baca [persyaratan produk](documentation/PRD.md), [spesifikasi teknis](documentation/TECHNICAL_SPECIFICATION.md) dan [lingkungan pengembangan](documentation/DEVELOPMENT_ENVIRONMENT.md) sebelum mengubah berkas. Periksa [status komponen](documentation/ROADMAP.md) dan [keputusan arsitektur](documentation/DECISIONS.md) untuk konteks perubahan. [Hasil integrasi](documentation/INTEGRATION.md) mencatat bukti terakhir.
 

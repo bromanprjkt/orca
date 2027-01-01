@@ -42,6 +42,66 @@ class TopazUsbLogTests(unittest.TestCase):
         return subprocess.run(["sh", "-c", command, "fixture", sysfs], check=True,
                               capture_output=True, text=True, timeout=5).stdout
 
+    def gpu_snapshot(self, sysfs):
+        command = self.target_functions() + '\nusb_gpu_snapshot "$1"\n'
+        return subprocess.run(["sh", "-c", command, "fixture", sysfs], check=True,
+                              capture_output=True, text=True, timeout=5).stdout
+
+    def test_gpu_snapshot_only_reads_the_bound_adreno_at_the_board_address(self):
+        sysfs = self.folder / "sys"
+        sysfs.mkdir()
+        self.assertIn("gpu_binding=absent\n", self.gpu_snapshot(sysfs))
+        gpu = sysfs / "bus/platform/devices/5900000.private-gpu"
+        gpu.mkdir(parents=True)
+        self.assertIn("gpu_binding=unbound\n", self.gpu_snapshot(sysfs))
+        driver = sysfs / "drivers/adreno"
+        driver.mkdir(parents=True)
+        (gpu / "driver").symlink_to(driver)
+        (gpu / "power").mkdir()
+        (gpu / "power/runtime_status").write_text("active\n")
+        freq = gpu / "devfreq/private-unit"
+        freq.mkdir(parents=True)
+        for name, value in {"cur_freq": "320000000", "min_freq": "320000000",
+                            "max_freq": "1260000000", "governor": "simple_ondemand"}.items():
+            (freq / name).write_text(value + "\n")
+        os.mkfifo(freq / "trans_stat")
+        other = sysfs / "bus/platform/devices/5910000.other-gpu/devfreq/private"
+        other.mkdir(parents=True)
+        os.mkfifo(other / "cur_freq")
+        snapshot = self.gpu_snapshot(sysfs)
+        for expected in ("gpu_binding=bound", "gpu_runtime=active", "gpu_devfreq=available",
+                         "gpu_cur_freq_hz=320000000", "gpu_max_freq_hz=1260000000",
+                         "gpu_governor=simple_ondemand"):
+            self.assertIn(expected + "\n", snapshot)
+        self.assertNotIn("private", snapshot)
+
+    def test_gpu_snapshot_rejects_ambiguous_devices_and_non_numeric_attributes(self):
+        sysfs = self.folder / "sys"
+        gpu = sysfs / "bus/platform/devices/5900000.gpu"
+        gpu.mkdir(parents=True)
+        driver = sysfs / "drivers/adreno"
+        driver.mkdir(parents=True)
+        (gpu / "driver").symlink_to(driver)
+        (gpu / "power").mkdir()
+        (gpu / "power/runtime_status").write_text("private-runtime\n")
+        self.assertIn("gpu_devfreq=absent\n", self.gpu_snapshot(sysfs))
+        freq = gpu / "devfreq/private"
+        freq.mkdir(parents=True)
+        for name, value in {"cur_freq": "-1", "min_freq": "320000000\nprivate",
+                            "max_freq": "12345678901", "governor": "private-governor"}.items():
+            (freq / name).write_text(value + "\n")
+        snapshot = self.gpu_snapshot(sysfs)
+        self.assertIn("gpu_runtime=unknown\n", snapshot)
+        self.assertIn("gpu_governor=unknown\n", snapshot)
+        self.assertNotIn("_hz=", snapshot)
+        self.assertNotIn("private", snapshot)
+        (gpu / "devfreq/second").mkdir()
+        self.assertIn("gpu_devfreq=ambiguous\n", self.gpu_snapshot(sysfs))
+        (sysfs / "bus/platform/devices/5900000.second").mkdir()
+        snapshot = self.gpu_snapshot(sysfs)
+        self.assertIn("gpu_binding=ambiguous\n", snapshot)
+        self.assertNotIn("gpu_devfreq=", snapshot)
+
     def test_power_snapshot_distinguishes_absent_unbound_and_failed_readings(self):
         sysfs = self.folder / "sys"
         sysfs.mkdir()
@@ -108,6 +168,10 @@ class TopazUsbLogTests(unittest.TestCase):
             self.assertIn(f"{name}=0\n{name}_driver_bound=0\n{name}_limited=0\n", snapshot)
         self.assertIn("binding_spmi=absent\n", snapshot)
         self.assertIn("binding_adsp=absent\n", snapshot)
+        self.assertIn("binding_wlan=absent\n", snapshot)
+        self.assertIn("binding_bluetooth_uart=absent\n", snapshot)
+        self.assertIn("wlan_qmi_lookup=unknown\n", snapshot)
+        self.assertIn("wlan_fw_ready=unknown\n", snapshot)
         self.assertIn("hardware_firmware_errors=unknown\n", snapshot)
         self.assertNotIn("_millidegrees=", snapshot)
 
@@ -149,16 +213,18 @@ class TopazUsbLogTests(unittest.TestCase):
         bind(sysfs / "class/sound/card0", "private-audio-driver")
         write(sysfs / "class/sound/card0/id", "private-card\n")
         (sysfs / "class/sound/controlC0").mkdir()
-        for address in ("1c40000", "ab00000"):
+        for address in ("1c40000", "ab00000", "c800000"):
             node = sysfs / "bus/platform/devices" / (address + ".private-device")
             node.mkdir(parents=True)
             (node / "driver").symlink_to(sysfs / "drivers/private-driver")
         (sysfs / "bus/platform/devices/6080000.private-modem").mkdir()
+        (sysfs / "bus/platform/devices/4a8c000.private-uart").mkdir()
         write(state / "kernel-debug.log", "hardware_wifi_errors=2\nhardware_audio_errors=17\n"
               "hardware_firmware_errors=3\n/private-unit/firmware.mdt\n"
               "hardware_probe=remoteproc reason=clock errno=-22\n"
               "hardware_probe=wifi reason=private-unit errno=-19\n"
-              "hardware_probe=bluetooth reason=firmware errno=private-unit\n")
+              "hardware_probe=bluetooth reason=firmware errno=private-unit\n"
+              "wlan_qmi_lookup=observed\nwlan_fw_ready=private-unit\n")
         snapshot = self.hardware_snapshot(sysfs, state)
         for expected in ("ieee80211_driver_bound=1", "bluetooth_driver_bound=1", "remoteproc=2",
                          "remoteproc0_state=running", "remoteproc1_state=unknown", "rpmsg_driver_bound=1",
@@ -166,6 +232,8 @@ class TopazUsbLogTests(unittest.TestCase):
                          "thermal3_millidegrees=-1000", "iio_devices=1", "iio_devices_driver_bound=1",
                          "sound_cards=1", "sound_cards_driver_bound=1", "sound_control_devices=1",
                          "binding_spmi=bound", "binding_adsp=bound", "binding_modem=unbound",
+                         "binding_wlan=bound", "binding_bluetooth_uart=unbound",
+                         "wlan_qmi_lookup=observed", "wlan_fw_ready=unknown",
                          "binding_cdsp=absent", "hardware_wifi_errors=2", "hardware_audio_errors=unknown",
                          "hardware_firmware_errors=3",
                          "hardware_probe=remoteproc reason=clock errno=-22"):
@@ -174,6 +242,25 @@ class TopazUsbLogTests(unittest.TestCase):
         self.assertNotIn("thermal2_millidegrees", snapshot)
         self.assertNotIn("private", snapshot)
         self.assertLess(len(snapshot), 4096)
+
+    def test_radio_events_only_report_fixed_driver_readiness_messages(self):
+        command = self.target_functions() + "\nusb_radio_events\n"
+
+        def events(messages):
+            return subprocess.run(["sh", "-c", command], input=messages, check=True,
+                                  capture_output=True, text=True, timeout=5).stdout
+
+        empty = "wlan_qmi_lookup=unknown\nwlan_fw_ready=unknown\n"
+        self.assertEqual(events(""), empty)
+        self.assertEqual(events(
+            "ath10k_snoc c900000.private: ORCA WLAN probe complete, QMI WLFW lookup active\n"
+            "ath10k_snoc c800000.private: ORCA WLAN firmware ready, core registration queued private-unit\n"
+            "private-unit wlan_qmi_lookup=observed\n"), empty)
+        lookup = "[   2.000000] ath10k_snoc c800000.private-device: ORCA WLAN probe complete, QMI WLFW lookup active\n"
+        ready = "[   3.000000] ath10k_snoc c800000.private-device: ORCA WLAN firmware ready, core registration queued\n"
+        self.assertEqual(events(lookup), "wlan_qmi_lookup=observed\nwlan_fw_ready=unknown\n")
+        self.assertEqual(events((lookup + ready) * 100),
+                         "wlan_qmi_lookup=observed\nwlan_fw_ready=observed\n")
 
     def test_hardware_snapshot_limits_each_sysfs_collection(self):
         sysfs, state = self.folder / "sys", self.folder / "state"

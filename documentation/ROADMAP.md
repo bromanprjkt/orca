@@ -1,6 +1,12 @@
 # Status pengembangan
 
-Pembaruan 1 Januari 2027. [Laporan fisik terbaru](INTEGRATION.md#uji-fisik-build-53108406709) pada run `53108406709` menunjukkan OpenRC, root ext4 baca-tulis dan sesi Qt. Driver Adreno terikat dan Mesa membuat konteks OpenGL FD610. Presentasi DMA-BUF gagal, sehingga sesi kembali ke CPU. Kapasitas baterai 100 persen, tegangan, jumlah siklus serta status pengisian terbaca. CPUFreq dua klaster dan sentuhan tersedia. Firefox berhenti dengan sinyal 11. Audio serta radio belum aktif. Median interval frame sesudah fallback sekitar 46–55 ms belum memenuhi target 60 Hz. Sesi multi-aplikasi memakai Wayland dengan Qt Quick sebagai antarmuka. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+## Platform independen
+
+Arahan 1 Januari 2027 menetapkan [enam lapisan ORCA](ARCHITECTURE.md) dan [migrasi platform](PLATFORM_MIGRATION.md). `alpine` mempertahankan implementasi Alpine. `main` mengembangkan basis independen. Resep awal sistem dasar dari sumber tersedia dengan verifikasi konfigurasi. Core daya dan raster referensi C beserta header Framework lulus pengujian host. Workflow mengatur kompilasi ARM64 dan dua cold boot konsol, yang hasilnya dicatat setelah eksekusi CI. Runtime, UI Toolkit serta compositor native ORCA masih memerlukan implementasi. Status perangkat di bawah tetap merujuk pada build transisi Alpine/Qt sampai penggantiannya diuji.
+
+## Sistem transisi
+
+Pembaruan 1 Januari 2027. [Laporan fisik terbaru](INTEGRATION.md#uji-fisik-build-53116858329) pada run `53116858329` mengonfirmasi presentasi frame GPU Adreno FD610 melalui DMA-BUF dan simpledrm. Interval median 99–108 ms masih sekitar 9–10 frame per detik. OpenRC, root ext4 baca-tulis, USB, CPUFreq, sentuhan serta telemetri baterai dan pengisian tersedia. Bluetooth ditolak pada compatible dan modem gagal pada clock dengan errno `-2`. Wi-Fi serta audio belum aktif. Firefox belum diuji ulang sesudah crash sinyal 11 pada build sebelumnya. Sesi multi-aplikasi memakai Wayland dengan Qt Quick sebagai antarmuka. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -32,13 +38,13 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
-| GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53108406709 mengikat GPUCC, SMMU GPU dan Adreno. Mesa membuat konteks FD610. Vote rail lengkap, interconnect, proteksi termal dan kestabilan GPU masih perlu diuji. |
-| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53108406709 membuat konteks FD610, lalu impor DMA-BUF gagal dengan 12291 dan Qt kembali ke CPU. Koreksi pitch 4352 byte lulus tujuh uji presenter beserta ASan dan UBSan pada batas DRM/EGL yang dimock. Presentasi fisik revisi ini belum diuji. |
+| GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53116858329 mengikat GPUCC, SMMU GPU dan Adreno serta menampilkan frame FD610. Vote rail lengkap, interconnect, proteksi termal dan kestabilan GPU masih perlu diuji. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53116858329 menampilkan frame melalui DMA-BUF dan simpledrm tanpa fallback pada laporan. Interval median 99–108 ms gagal memenuhi sasaran 60 Hz. Koreksi bandwidth serta pemisahan waktu presentasi masih memerlukan uji fisik berikutnya. |
 | Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
-| Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Port modem MDT64, WLAN dan Bluetooth memiliki fixture resource serta objek AArch64. Firmware lokal diperiksa sebelum start modem. Firmware WLAN/BT khusus unit dan fungsi RF/SIM belum terverifikasi. |
-| Audio, kamera dan sensor | `IN_PROGRESS` | `COMPILED` | Adaptor GPR dan descriptor ADSP tersedia. Startup DSP, DMA APM, backend DAI dan rantai kamera Khaje belum lengkap. Model serta sambungan sensor fisik masih perlu diverifikasi. |
-| Baterai dan pengisian | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53108406709 melaporkan kapasitas 100 persen, tegangan 4.455.000 µV, 83 siklus, USB online dan Charging. Akurasi kapasitas, kontrol arus serta proteksi termal belum teruji. |
-| CPUFreq dan pengukuran frame | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengaktifkan dua kebijakan qcom-cpufreq-hw dengan schedutil. Snapshot median interval 29–35 ms. Target 60 Hz belum tercapai. |
+| Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Port modem MDT64, WLAN dan Bluetooth memiliki fixture resource serta objek AArch64. Firmware lokal diperiksa sebelum start modem. Run 53116858329 ditolak pada compatible BT dan clock PAS dengan errno -2. Koreksi binding belum diuji secara fisik. Fungsi RF/SIM belum terverifikasi. |
+| Audio, kamera dan sensor | `IN_PROGRESS` | `COMPILED` | Adaptor GPR, descriptor serta adaptor resource PAS ADSP tersedia. Objek adaptor AArch64 dan fixture supplier lulus. Firmware DSP belum dipilih atau dijalankan. DMA APM, backend DAI, codec, machine-card dan rantai kamera Khaje belum lengkap. Playback serta rekaman belum tersedia. Model dan sambungan sensor fisik masih perlu diverifikasi. |
+| Baterai dan pengisian | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53116858329 melaporkan kapasitas 98 persen, tegangan sekitar 4.434.000 µV, 83 siklus, USB online dan Charging. Akurasi kapasitas, kontrol arus serta proteksi termal belum teruji. |
+| CPUFreq dan pengukuran frame | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 53116858329 memakai dua kebijakan qcom-cpufreq-hw dengan schedutil. Interval median pada jalur GPU 99–108 ms. Error pengikatan cooling CPU0 masih memerlukan pemeriksaan max_state. |
 | Tombol PM6125 dan penguncian layar | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengikat power, resin dan gpio-keys. Power berfungsi pada uji manual. Volume belum memberi efek yang diharapkan. |
 | PHY USB Femto v2 dan protokol ORCA | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Laporan lengkap run 52957689787 diterima lewat protokol ORCA. UDC configured pada laporan berikutnya. Koneksi masih memerlukan penyambungan ulang. |
 | Presentasi DRM dumb buffer | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Backend aktif pada run 52742104726. Kelancaran masih gagal. Rasterisasi tetap CPU, scanout fisik belum diukur. |

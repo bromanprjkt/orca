@@ -14,7 +14,7 @@
 		compatible = "qcom,rpm-sm6225", "qcom,glink-smd-rpm";
 		qcom,glink-channels = "rpm_requests";
 
-		clock-controller {
+		topaz_ufs_rpmcc: clock-controller {
 			compatible = "qcom,rpmcc-sm6225", "qcom,rpmcc";
 			#clock-cells = <1>;
 			clocks = <0>;
@@ -38,7 +38,7 @@
 			};
 
 			/* Enabled only for a verified primary DSI VDDIO supply. */
-			l9 {
+			topaz_ufs_l9: l9 {
 				status = "disabled";
 				regulator-name = "pm6125_l9";
 				regulator-min-microvolt = <1800000>;

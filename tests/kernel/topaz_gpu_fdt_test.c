@@ -264,6 +264,15 @@ int main(int argc, char **argv)
 	assert(topaz_fdt_u32(tree, gpu, "#cooling-cells", 2));
 	assert(topaz_input_cells(tree, gpu, "iommus", (unsigned int[]){ mmu, 0, 1 }, 3));
 	assert(topaz_input_cells(tree, gpu, "interconnects", (unsigned int[]){ 100, 4, 100, 512 }, 4));
+	{
+		const fdt32_t *value = fdt_getprop(tree, gpu, "operating-points-v2", NULL);
+		int table = fdt_node_offset_by_phandle(tree, fdt32_to_cpu(*value));
+		int opp = fdt_subnode_offset(tree, table, "opp-320000000");
+
+		assert(opp >= 0);
+		assert(topaz_fdt_u32(tree, opp, "opp-peak-kBps", 4273437));
+		assert(topaz_fdt_u32(tree, opp, "opp-avg-kBps", 1068000));
+	}
 	assert(cc == fdt_get_phandle(tree, node("/soc/clock-controller@5990000")));
 	assert(!topaz_input_available(tree, node("/soc/qcom,kgsl-iommu@59a0000")));
 	assert(!topaz_input_available(tree, node("/soc/qcom,kgsl-iommu@59a0000/gfx3d_user")));

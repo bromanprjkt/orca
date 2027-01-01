@@ -21,11 +21,19 @@ SOURCES = [Path(__file__).resolve(), Path(kernel.__file__), LOCK, PHONE]
 APK_LIMIT = 256 * 1024 ** 2
 RECORD = "usr/share/orca/wayland-packages.json"
 FILES = ("usr/bin/firefox", "usr/lib/firefox/firefox", "usr/lib/firefox/libxul.so", "usr/lib/firefox/omni.ja",
+         "usr/lib/dri/libdril_dri.so",
+         "usr/share/glib-2.0/schemas/gschemas.compiled",
+         "usr/lib/gtk-3.0/3.0.0/immodules.cache",
+         "usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache",
          "usr/share/fonts/TTF/DejaVuSans.ttf", "usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
          "opt/orca/lib/libQt6WaylandCompositor.so.6",
          "opt/orca/lib/qt6/qml/QtWayland/Compositor/qmldir",
          "opt/orca/lib/qt6/qml/QtWayland/Compositor/XdgShell/qmldir")
 FONTS = ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")
+DRIVER_LINKS = {"usr/lib/dri/" + name + "_dri.so": "libdril_dri.so" for name in ("msm", "swrast")}
+GTK_CACHES = ("usr/share/glib-2.0/schemas/gschemas.compiled",
+              "usr/lib/gtk-3.0/3.0.0/immodules.cache",
+              "usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache")
 
 
 def check_firefox_version(text):
@@ -36,7 +44,7 @@ def check_firefox_version(text):
 
 def specification():
     spec = json.loads(LOCK.read_text())
-    require(spec["target"] == "aarch64-linux-musl" and spec["world"] == ["firefox"],
+    require(spec["target"] == "aarch64-linux-musl" and spec["world"] == ["firefox", "mesa-dri-gallium"],
             "unexpected Topaz Wayland profile")
     existing = json.loads(rootfs.LOCK.read_text())["packages"] | topaz_mobile.specification()["packages"]
     require(not spec["packages"].keys() & existing.keys(), "Wayland layer overlaps installed packages")
@@ -94,6 +102,11 @@ def layout_record(tree):
         require(original.is_file() and not original.is_symlink()
                 and digest(original) == files["usr/share/fonts/TTF/" + name]["sha256"],
                 "system font differs from the pinned Qt runtime")
+    for name, target in DRIVER_LINKS.items():
+        path = tree / name
+        require(path.is_symlink() and path.readlink() == Path(target)
+                and path.resolve() == (tree / "usr/lib/dri/libdril_dri.so").resolve(),
+                "missing system Mesa driver link")
     firefox = tree / "usr/bin/firefox"
     require(firefox.is_file() and not firefox.is_symlink() and os.access(firefox, os.X_OK)
             and firefox.read_text() == '#!/bin/sh\nexec /usr/lib/firefox/firefox "$@"\n',
@@ -115,6 +128,12 @@ def verify_ext4(image, tool):
             and record["sandbox"] == "Firefox default" and record["device"] == "NOT_TESTED"
             and set(record["files"]) == set(FILES), "different Wayland image package record")
     check_database(tool("debugfs", "-R", "cat /lib/apk/db/installed", image))
+    for name, target in DRIVER_LINKS.items():
+        status = tool("debugfs", "-R", "stat /" + name, image)
+        require(re.search(r"Type:\s+symlink\s+Mode:\s+0*777\b", status)
+                and re.search(r"User:\s+0\s+Group:\s+0\b", status)
+                and re.search(r'Fast link dest:\s*"' + re.escape(target) + r'"', status),
+                "wrong system Mesa driver link")
     with tempfile.TemporaryDirectory(prefix="orca-wayland-ext4-") as temporary:
         for name, meta in record["files"].items():
             require(meta.keys() == {"sha256", "bytes", "mode"}
@@ -131,6 +150,38 @@ def verify_ext4(image, tool):
                     and digest(target) == meta["sha256"], f"corrupt Wayland image file {name}")
             target.unlink()
     return record
+
+
+def compile_gtk_caches(work, tree, qemu):
+    # apk maintainer scripts stay disabled. Run only the three pinned cache
+    # compilers in an offline root, so their data and paths cannot come from the host.
+    cache = work / "gtk-cache"
+    cache.mkdir(mode=0o700)
+    command = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+               "--clearenv", "--ro-bind", tree.resolve(), "/", "--proc", "/proc",
+               "--dev", "/dev", "--tmpfs", "/tmp",
+               "--ro-bind", qemu.resolve(), "/tmp/qemu-aarch64",
+               "--bind", cache.resolve(), "/tmp/cache",
+               "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "LC_ALL", "C",
+               "/tmp/qemu-aarch64", "/lib/ld-musl-aarch64.so.1", "--library-path", "/lib:/usr/lib"]
+    rootfs.run(*command, "/usr/bin/glib-compile-schemas", "--strict", "--targetdir", "/tmp/cache",
+               "/usr/share/glib-2.0/schemas")
+    schemas = cache / "gschemas.compiled"
+    require(schemas.is_file() and not schemas.is_symlink() and 0 < schemas.stat().st_size <= 1024 ** 2,
+            "missing compiled GTK schemas")
+    targets = {GTK_CACHES[0]: schemas.read_bytes()}
+    for name, executable, marker in ((GTK_CACHES[1], "gtk-query-immodules-3.0", "im-wayland.so"),
+                                     (GTK_CACHES[2], "gdk-pixbuf-query-loaders", "libpixbufloader-xpm.so")):
+        text = rootfs.run(*command, "/usr/bin/" + executable)
+        require(0 < len(text) <= 1024 ** 2 and marker in text and str(tree.resolve()) not in text,
+                "invalid generated GTK cache")
+        targets[name] = (text + "\n").encode()
+    for name, data in targets.items():
+        target = tree / name
+        require(not target.exists() and not target.is_symlink(), "GTK cache already exists")
+        with target.open("xb") as stream:
+            stream.write(data)
+        target.chmod(0o644)
 
 
 def install(work, tree):
@@ -168,6 +219,7 @@ def install(work, tree):
     world = base["world"] + topaz_mobile.specification()["world"] + spec["world"]
     (tree / "etc/apk/world").write_text("".join(name + "\n" for name in world))
     rootfs.run(*args, "add", "--simulate", *world)
+    compile_gtk_caches(work, tree, qemu)
     fonts = tree / "usr/share/fonts/TTF"
     fonts.mkdir(parents=True, exist_ok=True)
     for name in FONTS:
@@ -177,7 +229,7 @@ def install(work, tree):
         with source.open("rb") as original, destination.open("xb") as output:
             shutil.copyfileobj(original, output)
         destination.chmod(0o644)
-    for name in ("usr/lib/firefox/firefox", "usr/lib/firefox/libxul.so"):
+    for name in ("usr/lib/firefox/firefox", "usr/lib/firefox/libxul.so", "usr/lib/dri/libdril_dri.so"):
         rootfs.run(qemu, "-L", tree, tree / "lib/ld-musl-aarch64.so.1", "--library-path",
                    f"{tree}/lib:{tree}/usr/lib:{tree}/usr/lib/firefox", "--list", tree / name)
     version = rootfs.run(qemu, "-L", tree, "-E",

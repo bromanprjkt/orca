@@ -1,0 +1,18 @@
+ORCA_GRAPHICS_VERSION = 1
+ORCA_GRAPHICS_SITE = $(ORCA_CORE_SOURCE)
+ORCA_GRAPHICS_SITE_METHOD = local
+ORCA_GRAPHICS_LICENSE = NOASSERTION
+ORCA_GRAPHICS_INSTALL_STAGING = YES
+ORCA_GRAPHICS_INSTALL_TARGET = NO
+
+define ORCA_GRAPHICS_BUILD_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D)/graphics \
+		BUILD_DIR=$(@D)/build CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
+endef
+
+define ORCA_GRAPHICS_INSTALL_STAGING_CMDS
+	$(INSTALL) -D -m 0644 $(@D)/build/liborca-graphics.a $(STAGING_DIR)/usr/lib/liborca-graphics.a
+	$(INSTALL) -D -m 0644 $(@D)/framework/include/orca/graphics.h $(STAGING_DIR)/usr/include/orca/graphics.h
+endef
+
+$(eval $(generic-package))

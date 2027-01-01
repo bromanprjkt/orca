@@ -22,9 +22,10 @@
 
 struct Failure { std::string stage; };
 static std::string failure;
-static unsigned allocations, imports, closes, flips, finishes;
+static unsigned allocations, imports, closes, flips, finishes, completions, samples;
 static std::vector<unsigned> pitches;
 static bool shortAllocation, unalignedPitch, narrowPitch, paddedPitch, oversizedPitch, failImport;
+static bool failFlip, failCompletion;
 
 extern "C" {
 int open(const char *, int, ...) { return 9; }
@@ -60,8 +61,11 @@ int ioctl(int fd, unsigned long op, ...) {
         static_cast<drm_prime_handle *>(arg)->fd = 10; break;
     case DRM_IOCTL_MODE_PAGE_FLIP: {
         auto *r = static_cast<drm_mode_crtc_page_flip *>(arg);
-        assert(r->crtc_id == 1 && r->fb_id == 1 && r->flags == DRM_MODE_PAGE_FLIP_EVENT);
-        ++flips; break;
+        assert(r->crtc_id == 1 && r->fb_id == flips % 2 + 1 && r->flags == DRM_MODE_PAGE_FLIP_EVENT);
+        ++flips;
+        assert(finishes == flips && completions == flips - 1);
+        if (failFlip && flips == 3) { errno = EIO; return -1; }
+        break;
     }
     default: assert(false);
     }
@@ -72,8 +76,10 @@ int poll(pollfd *fds, nfds_t count, int timeout) {
 }
 ssize_t read(int fd, void *out, size_t bytes) {
     assert(fd == 9 && bytes == sizeof(drm_event_vblank));
+    ++completions;
     auto *event = static_cast<drm_event_vblank *>(out);
-    event->base.type = DRM_EVENT_FLIP_COMPLETE; return bytes;
+    event->base.type = failCompletion && flips == 3 ? 0 : DRM_EVENT_FLIP_COMPLETE;
+    return bytes;
 }
 unsigned alarm(unsigned value) { assert(value == 0); return 0; }
 const GLubyte *glGetString(GLenum name) {
@@ -124,7 +130,7 @@ void glBlitFramebuffer(GLint x0, GLint y0, GLint x1, GLint y1,
     assert(u0 == 0 && v0 == 2400 && u1 == 1080 && v1 == 0);
     assert(bits == GL_COLOR_BUFFER_BIT && filter == GL_NEAREST);
 }
-void glFinish() { ++finishes; }
+void glFinish() { assert(finishes == flips); ++finishes; }
 GLenum glGetError() { return GL_NO_ERROR; }
 }
 
@@ -143,18 +149,34 @@ int main(int argc, char **argv)
     narrowPitch = scenario == "narrow";
     paddedPitch = scenario == "padded";
     oversizedPitch = scenario == "oversized";
+    failFlip = scenario == "flip";
+    failCompletion = scenario == "completion";
     TopazDisplay display;
     QQuickWindow window;
-    try { display.attach(&window); }
+    try {
+        display.attach(&window, [](qint64 blit, qint64 gpu, qint64 kms, qint64 complete) {
+            assert(blit >= 0 && gpu >= 0 && kms >= 0 && complete >= 0);
+            assert(completions == flips && finishes == flips && flips == samples + 2);
+            ++samples;
+        });
+        for (int frame = 0; frame < 3; ++frame) window.render();
+    }
     catch (const Failure &e) {
         if (scenario == "good" || scenario == "padded") { fprintf(stderr, "unexpected stage %s", e.stage.c_str()); return 1; }
+        if (failFlip || failCompletion) {
+            assert(e.stage == (failFlip ? "page flip" : "page flip completion"));
+            assert(allocations == 2 && imports == 2 && closes == 2 && flips == 3 && finishes == 3);
+            assert(completions == (failFlip ? 2u : 3u) && samples == 1);
+            return 0;
+        }
         assert(e.stage == (failImport ? "import DMA-BUF" : "scanout layout"));
         assert(imports == (failImport ? 1u : 0u));
-        assert(closes == imports && flips == 0);
+        assert(closes == imports && flips == 0 && samples == 0);
         return 0;
     }
     assert(scenario == "good" || scenario == "padded");
-    assert(allocations == 2 && imports == 2 && closes == 2 && flips == 1 && finishes == 1);
+    assert(allocations == 2 && imports == 2 && closes == 2 && flips == 3 && finishes == 3);
+    assert(completions == 3 && samples == 2);
     assert(pitches[0] == (paddedPitch ? 4416u : 4352u) && pitches[1] == pitches[0]);
-    puts("production Adreno presenter layout and first frame passed mocked boundaries");
+    puts("production Adreno presenter layout, synchronization and stage sampling passed mocked boundaries");
 }

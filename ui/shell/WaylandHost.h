@@ -2,6 +2,7 @@
 
 #include "ScreenLock.h"
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QPointer>
 #include <QQuickWindow>
@@ -12,10 +13,15 @@
 #include <QtWaylandCompositor/QWaylandPointer>
 #include <QtWaylandCompositor/QWaylandQuickCompositor>
 #include <QtWaylandCompositor/QWaylandQuickItem>
+#include <QtWaylandCompositor/QWaylandQuickOutput>
+#include <QtWaylandCompositor/QWaylandInputMethodControl>
 #include <QtWaylandCompositor/QWaylandSeat>
 #include <QtWaylandCompositor/QWaylandTextInputManagerV3>
 #include <QtWaylandCompositor/QWaylandTouch>
 #include <QtWaylandCompositor/QWaylandXdgShell>
+#include <QtWaylandCompositor/QWaylandXdgDecorationManagerV1>
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <utility>
 #include <sys/stat.h>
@@ -89,8 +95,8 @@ private:
 class SessionTouch final : public QWaylandTouch
 {
 public:
-    SessionTouch(QWaylandSeat *seat, std::function<bool()> allowed)
-        : QWaylandTouch(seat), allowed(std::move(allowed)) {}
+    SessionTouch(QWaylandSeat *seat, std::function<bool()> allowed, std::function<void()> released)
+        : QWaylandTouch(seat), allowed(std::move(allowed)), released(std::move(released)) {}
     uint sendTouchPointEvent(QWaylandSurface *surface, int id, const QPointF &position,
                              Qt::TouchPointState state) override
     {
@@ -98,12 +104,15 @@ public:
         if (state == Qt::TouchPointPressed) contacts.insert(id);
         else if (!contacts.contains(id)) return 0;
         if (state == Qt::TouchPointReleased) contacts.remove(id);
-        return QWaylandTouch::sendTouchPointEvent(surface, id, position, state);
+        const auto serial = QWaylandTouch::sendTouchPointEvent(surface, id, position, state);
+        if (state == Qt::TouchPointReleased && contacts.isEmpty()) released();
+        return serial;
     }
     void sendFullTouchEvent(QWaylandSurface *surface, QTouchEvent *event) override
     {
         if (!allowed()) return;
         QWaylandTouch::sendFullTouchEvent(surface, event);
+        if (event->type() == QEvent::TouchEnd) released();
     }
     void cancelAll(const QList<QWaylandClient *> &clients)
     {
@@ -112,6 +121,7 @@ public:
     }
 private:
     const std::function<bool()> allowed;
+    const std::function<void()> released;
     QSet<int> contacts;
 };
 
@@ -123,6 +133,7 @@ class WaylandHost final : public QWaylandQuickCompositor
     Q_PROPERTY(bool inputActive READ inputActive WRITE setInputActive NOTIFY inputChanged)
     Q_PROPERTY(bool inputAllowed READ inputAllowed NOTIFY inputChanged)
     Q_PROPERTY(bool secure READ secure NOTIFY inputChanged)
+    Q_PROPERTY(bool keyboardRequested READ keyboardRequested NOTIFY keyboardChanged)
     Q_PROPERTY(QSize viewportSize READ viewportSize WRITE setViewportSize NOTIFY viewportChanged)
 
 public:
@@ -135,6 +146,10 @@ public:
             emit inputChanged();
         });
         connect(this, &QWaylandCompositor::surfaceCreated, this, [this](QWaylandSurface *surface) {
+            // Qt exposes this control's property and signal through QObject.
+            // Its C++ class has no exported metaobject in the shared library.
+            if (QObject *control = surface->inputMethodControl())
+                connect(control, SIGNAL(enabledChanged(bool)), this, SLOT(updateKeyboard()));
             if (!secure()) return;
             const QPointer<QWaylandClient> client(surface->client());
             QTimer::singleShot(0, this, [this, client] {
@@ -149,6 +164,10 @@ public:
         });
         auto *xdg = new QWaylandXdgShell(this);
         new QWaylandTextInputManagerV3(this);
+        auto *decorations = new QWaylandXdgDecorationManagerV1;
+        decorations->setParent(this);
+        decorations->setExtensionContainer(this);
+        decorations->setPreferredMode(QWaylandXdgToplevel::ServerSideDecoration);
         connect(xdg, &QWaylandXdgShell::toplevelCreated, this,
                 [this](QWaylandXdgToplevel *toplevel, QWaylandXdgSurface *surface) {
             surfaces.append(surface);
@@ -156,9 +175,11 @@ public:
             configure(toplevel);
             connect(toplevel, &QWaylandXdgToplevel::setMaximized, this, [this, toplevel] { configure(toplevel); });
             connect(toplevel, &QWaylandXdgToplevel::setFullscreen, this, [this, toplevel] { configure(toplevel); });
+            connect(toplevel, &QWaylandXdgToplevel::minSizeChanged, this, [this, toplevel] { configure(toplevel); });
             connect(surface, &QObject::destroyed, this, [this, surface] {
                 surfaces.removeAll(surface);
                 if (!active || active == surface) active = surfaces.isEmpty() ? nullptr : surfaces.last();
+                setKeyboardRequested(false);
                 emit surfacesChanged();
             });
             emit surfacesChanged();
@@ -183,6 +204,7 @@ public:
 
     bool secure() const { return lock.locked() || lock.screenOff() || !live; }
     bool inputActive() const { return foreground; }
+    bool keyboardRequested() const { return keyboard && inputAllowed(); }
     bool inputAllowed() const { return foreground && !secure() && isCreated(); }
     QVariantList toplevels() const
     {
@@ -209,7 +231,8 @@ public:
     }
     void setOutputWindow(QQuickWindow *window)
     {
-        auto *output = new QWaylandOutput(this, window);
+        auto *output = new QWaylandQuickOutput(this, window);
+        output->setScaleFactor(qMax(1, qRound(window->devicePixelRatio())));
         output->setSizeFollowsWindow(true);
     }
     Q_INVOKABLE void activate(QWaylandXdgSurface *surface)
@@ -222,6 +245,12 @@ public:
     {
         if (!inputAllowed() || !active || text.size() > 4096 || text.contains(QChar::Null)) return false;
         activate(active);
+        auto *item = qobject_cast<QWaylandQuickItem *>(QGuiApplication::focusObject());
+        if (item && item->surface() == active->surface() && item->inputMethodQuery(Qt::ImEnabled).toBool()) {
+            QInputMethodEvent event;
+            event.setCommitString(text);
+            return QCoreApplication::sendEvent(item, &event);
+        }
         const auto codes = text.toUcs4();
         const bool textInput = active->surface()->client()->textInputProtocols() != QWaylandClient::NoProtocol;
         const auto basicKey = [](uint code) {
@@ -260,16 +289,26 @@ public:
     }
     void revokeInput()
     {
+        setKeyboardRequested(false);
         if (keys) keys->releaseAll();
         if (pointer) pointer->releaseAll();
         if (touch) touch->cancelAll(clients());
         if (defaultSeat()) defaultSeat()->setKeyboardFocus(nullptr);
     }
+    Q_INVOKABLE void dismissKeyboard() { setKeyboardRequested(false); }
 
 signals:
     void surfacesChanged();
     void inputChanged();
     void viewportChanged();
+    void keyboardChanged();
+
+public slots:
+    void updateKeyboard()
+    {
+        const QObject *control = active && active->surface() ? active->surface()->inputMethodControl() : nullptr;
+        setKeyboardRequested(inputAllowed() && control && control->property("enabled").toBool());
+    }
 
 protected:
     QWaylandKeyboard *createKeyboardDevice(QWaylandSeat *seat) override
@@ -284,11 +323,19 @@ protected:
     }
     QWaylandTouch *createTouchDevice(QWaylandSeat *seat) override
     {
-        touch = new SessionTouch(seat, [this] { return inputAllowed(); });
+        touch = new SessionTouch(seat, [this] { return inputAllowed(); }, [this] {
+            QTimer::singleShot(0, this, &WaylandHost::updateKeyboard);
+        });
         return touch;
     }
 
 private:
+    void setKeyboardRequested(bool enabled)
+    {
+        if (keyboard == enabled) return;
+        keyboard = enabled;
+        emit keyboardChanged();
+    }
     void disconnectClients()
     {
         // Closing clients also revokes data offers and text-input objects.
@@ -296,7 +343,11 @@ private:
     }
     void configure(QWaylandXdgToplevel *toplevel)
     {
-        if (toplevel) toplevel->sendMaximized(viewport);
+        if (!toplevel) return;
+        const auto minimum = toplevel->minSize().boundedTo(QSize(8192, 8192));
+        const qreal factor = qMin(8192.0 / qMax(viewport.width(), viewport.height()),
+            std::max({1.0, qreal(minimum.width()) / viewport.width(), qreal(minimum.height()) / viewport.height()}));
+        toplevel->sendMaximized(QSize(int(std::ceil(viewport.width() * factor)), int(std::ceil(viewport.height() * factor))));
     }
     ScreenLock &lock;
     QList<QWaylandXdgSurface *> surfaces;
@@ -306,4 +357,5 @@ private:
     SessionTouch *touch = nullptr;
     QSize viewport{360, 640};
     bool foreground = false, live = true;
+    bool keyboard = false;
 };

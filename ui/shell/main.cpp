@@ -129,10 +129,14 @@ int main(int argc, char **argv)
         return 1;
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
         if (wayland) wayland->setOutputWindow(window);
+        // End Qt recording timing before the presenter's afterRendering slot.
+        auto *timing = new FrameTiming(window);
+        window->setProperty("frameTiming", QVariant::fromValue(timing));
 #ifdef ORCA_TOPAZ_GPU
-        if (adreno) display.attach(window);
+        if (adreno) display.attach(window, [timing](qint64 blit, qint64 gpu, qint64 kms, qint64 flip) {
+            timing->recordPresentation(blit, gpu, kms, flip);
+        });
 #endif
-        window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
         SystemInfo::observeGraphics(window);
     }
     if (parser.isSet("boot"))

@@ -2,6 +2,14 @@
 
 [Shell Qt Quick](../ui/shell/Main.qml) menyediakan Beranda, Berkas, Setelan dan Kamera. Firefox tersedia pada profil aplikasi dengan Wayland. [Pratinjau QEMU](QEMU.md) menjalankan klien ARM64 melalui linuxfb. Uji native menggunakan Qt offscreen atau Wayland dengan Weston.
 
+## Jendela aplikasi
+
+Sesi memakai compositor Wayland ORCA sesuai [D4](DECISIONS.md#d4-grafis). Firefox berjalan dalam proses terpisah dan menempati seluruh area di antara status sistem serta gestur bawah. Toolbar ORCA untuk judul Firefox, kembali, teks perantara, Enter dan Hapus dihapus agar hanya antarmuka aplikasi yang mengisi area tersebut. Gestur bawah membuka Beranda dan aplikasi terbaru. Permintaan dekorasi server mencegah bingkai desktop tambahan pada klien yang mendukung protokol itu.
+
+Saat klien mengaktifkan text-input-v3, papan ketik ORCA membuka ruang di bawah jendela dan mengirim karakter langsung ke kolom aktif. Tidak ada kolom teks kedua untuk menyalin masukan. Beranda, panel sistem serta penguncian mencabut fokus klien. Mengunci layar tetap memutus klien sesuai batas sesi pengembangan.
+
+Jendela mengikuti ukuran area kerja. Jika aplikasi desktop meminta ukuran minimum yang lebih besar, compositor mempertahankan rasio serta memetakan seluruh jendela agar kendali tidak terpotong. Antarmuka desktop Firefox tetap mempunyai batas penggunaan pada layar kecil. Kesiapan browser ARM64 serta kelancaran fisik mengikuti [hasil integrasi](INTEGRATION.md), terpisah dari pengujian compositor native.
+
 ## Tampilan
 
 Beranda memakai grid empat kolom, atau tiga kolom pada jendela sempit, serta dock untuk aplikasi yang tersedia. Pencarian hanya menampilkan aplikasi yang terdaftar. Terminal dan pengelola paket memerlukan opsi pengembangan. Tidak ada ikon untuk aplikasi yang belum diimplementasikan.

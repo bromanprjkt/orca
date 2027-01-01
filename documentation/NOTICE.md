@@ -1,5 +1,11 @@
 # Asal dan lisensi komponen
 
+## Bootstrap platform native
+
+[Profil sumber ORCA](../build/native/source-base.json) memakai Buildroot 2026.11 sebagai alat build berlisensi GPL-2.0-or-later. Arsip terkunci mencakup resep, hash sumber serta lisensi masing-masing komponen. Target konsol membangun compiler dan userspace dari sumber dengan external tree ORCA, tanpa paket target Alpine. OpenRC 0.64.3 berlisensi BSD-2-Clause dikunci terpisah. Patch sysctl BusyBox disalin utuh dari paket OpenRC dalam arsip Buildroot tersebut dengan identitas pembuat dan riwayat patch dipertahankan.
+
+Manifes Core memakai `NOASSERTION` karena lisensi umum userspace ORCA belum ditetapkan. Penambahan API C dan alat telemetri tidak mengubah lisensi proyek secara keseluruhan. Paket sumber, teks lisensi dan kewajiban distribusi perlu ditinjau sebelum rilis. Verifikasi signature rilis Buildroot mengikat daftar checksum bertanda tangan, kemudian SHA-256 arsip dicocokkan secara terpisah. Pemeriksaan ini tidak memakai kebijakan tanda tangan update ORCA sebagai pengganti.
+
 ## Compositor Wayland userdebug
 
 Pengembangan sesi Wayland memakai Qt Wayland Compositor dengan API XDG Shell dan integrasi Qt Quick. Modul tersebut tersedia menurut GPLv3 atau lisensi komersial Qt. Pemakaian paket sumber terbuka pada image laboratorium memerlukan pemenuhan ketentuan GPLv3 saat hasil didistribusikan. Ketentuan ini berlaku pada modul dan hasil gabungan yang terkait sesuai lisensinya. Penetapan lisensi umum sumber ORCA tetap terbuka dan tidak berubah melalui pemilihan komponen ini.

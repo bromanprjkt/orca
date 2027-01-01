@@ -125,6 +125,9 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
     include = [cxx, cxx / "aarch64-alpine-linux-musl", cxx / "backward", resource / "include", inc, inc / "qt6"]
     include.extend(inc / "qt6" / ("Qt" + mod) for mod in MODULES)
     flags = [arg for directory in include for arg in ("-isystem", directory)]
+    run(clang, "--no-default-config", "--target=" + tc["target"], "--sysroot=" + str(work / "sdk"),
+        "-nostdinc", "-std=c11", "-fPIC", "-Os", "-isystem", resource / "include", "-isystem", inc,
+        "-c", ROOT / "core/power/power_supply.c", "-o", "orca-power.o")
     for name, entry in (("orca-shell", qt / "main.cpp"), ("orca-shell-test", shell_host.TEST)):
         # Compile the resource and meta-object definitions with each entry point to limit compiler runs.
         (work / "unit.cpp").write_bytes(f'#include "{entry.name}"\n'.encode() + code)
@@ -136,7 +139,7 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
         modules = MODULES if entry == shell_host.TEST else MODULES[:-1]
         # Qt Quick is imported from QML. Keep it in DT_NEEDED even without a C++ reference.
         run(linker, "-m", "aarch64elf", "-pie", "-z", "relro", "-z", "now",
-            "--dynamic-linker=/lib/ld-musl-aarch64.so.1", "-o", program, crt / "Scrt1.o", crt / "crti.o", "unit.o",
+            "--dynamic-linker=/lib/ld-musl-aarch64.so.1", "-o", program, crt / "Scrt1.o", crt / "crti.o", "unit.o", "orca-power.o",
             *(lib / f"libQt6{mod}.so.6" for mod in reversed(modules)), lib / "libstdc++.so.6", lib / "libgcc_s.so.1",
             lib / "libEGL.so.1", lib / "libGLESv2.so.2", runtime / "lib/libc.musl-aarch64.so.1", crt / "crtn.o")
         elf = run("readelf", "-hldW", program).decode()

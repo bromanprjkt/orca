@@ -4,21 +4,17 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtWayland.Compositor
 
-ColumnLayout {
+Item {
     id: clients
     required property var host
     required property var compositor
-    property bool keyboardOpen: false
-    property string inputMessage: ""
     readonly property bool showing: !!compositor && host.page === "Firefox"
         && host.foreground && !host.locked && !host.panel
-    spacing: 6
-    onShowingChanged: if (!showing) keyboardOpen = false
     Item {
         id: viewport
         objectName: "waylandViewport"
-        Layout.fillWidth: true
-        Layout.fillHeight: true
+        width: parent.width
+        height: parent.height - keyboard.implicitHeight
         clip: true
         function resizeClients(): void {
             if (clients.compositor) clients.compositor.viewportSize = Qt.size(Math.round(width), Math.round(height))
@@ -36,12 +32,18 @@ ColumnLayout {
                 autoCreatePopupItems: true
                 focusOnClick: true
                 touchEventsEnabled: true
+                // Keep desktop clients with a larger minimum width completely visible.
+                scale: Math.min(viewport.width / Math.max(1, width), viewport.height / Math.max(1, height))
+                transformOrigin: Item.TopLeft
+                x: Math.round((viewport.width - width * scale) / 2)
+                y: Math.round((viewport.height - height * scale) / 2)
                 visible: clients.showing && !clients.compositor.secure
                     && clients.compositor.activeSurface === modelData
                 paintEnabled: visible
                 inputEventsEnabled: visible && clients.compositor.inputAllowed
+                onMouseRelease: clients.compositor.updateKeyboard()
                 function focusClient(): void {
-                    if (visible && clients.compositor.inputAllowed && !clients.keyboardOpen
+                    if (visible && clients.compositor.inputAllowed
                         && surface && surface.hasContent) {
                         clients.compositor.activate(client.modelData)
                         client.takeFocus()
@@ -59,68 +61,42 @@ ColumnLayout {
                 }
             }
         }
-        Label {
-            objectName: "browserStatus"
+        ColumnLayout {
             anchors.centerIn: parent
-            width: parent.width - 24
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: clients.host.muted
-            text: clients.host.appServices?.browserMessage || "Menunggu jendela Firefox…"
+            width: Math.min(320, parent.width - 44)
+            spacing: 20
             visible: !clients.compositor || clients.compositor.toplevels.length === 0
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        Button {
-            objectName: "browserKeyboard"
-            text: clients.keyboardOpen ? "Sembunyikan" : "Papan ketik"
-            Layout.minimumHeight: 44
-            onClicked: {
-                clients.keyboardOpen = !clients.keyboardOpen
-                if (clients.keyboardOpen) browserText.forceActiveFocus()
+            Label {
+                objectName: "browserStatus"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                color: clients.host.muted
+                text: clients.host.appServices?.browserMessage || "Membuka Firefox…"
+            }
+            Button {
+                objectName: "browserRetry"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.minimumHeight: 44
+                text: "Coba lagi"
+                visible: !!clients.host.appServices && !clients.host.appServices.browserRunning
+                onClicked: clients.host.appServices.openBrowser()
             }
         }
-        Item { Layout.fillWidth: true }
-        Button {
-            objectName: "browserBackspace"
-            text: "Hapus"
-            Layout.minimumHeight: 44
-            onClicked: clients.compositor.sendKey(Qt.Key_Backspace)
-        }
-        Button {
-            objectName: "browserEnter"
-            text: "Enter"
-            Layout.minimumHeight: 44
-            onClicked: clients.compositor.sendKey(Qt.Key_Return)
-        }
-    }
-    TextField {
-        id: browserText
-        objectName: "browserText"
-        Layout.fillWidth: true
-        Layout.minimumHeight: 44
-        visible: clients.keyboardOpen
-        maximumLength: 4096
-        placeholderText: clients.inputMessage || "Teks untuk bidang aktif di Firefox"
-        Accessible.name: "Teks untuk Firefox"
-        inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
-        function commit(): void {
-            if (clients.compositor.sendText(text)) { clear(); clients.inputMessage = "" }
-            else clients.inputMessage = "Bidang aktif belum menerima teks ini."
-            forceActiveFocus()
-        }
-        onAccepted: commit()
     }
     KeyboardPanel {
+        id: keyboard
         host: clients.host
-        field: browserText
-        Layout.fillWidth: true
-        Layout.preferredHeight: implicitHeight
-        active: clients.keyboardOpen && clients.showing
-        actionText: "Kirim"
-        panelHeight: Math.min(244, Math.max(176, clients.host.height * 0.3))
-        onDone: browserText.commit()
-        onDismissed: clients.keyboardOpen = false
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        active: clients.showing && clients.compositor.keyboardRequested
+        inputEnabled: active
+        actionText: "Enter"
+        panelHeight: Math.min(244, Math.max(220, clients.host.height * 0.3))
+        onTextEntered: text => clients.compositor.sendText(text)
+        onBackspace: clients.compositor.sendKey(Qt.Key_Backspace)
+        onDone: clients.compositor.sendKey(Qt.Key_Return)
+        onDismissed: clients.compositor.dismissKeyboard()
     }
 }

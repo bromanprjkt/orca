@@ -2,6 +2,31 @@
 
 Setiap hasil menyebutkan target, revisi sumber, versi alat, konfigurasi dan jenis uji. [Laporan integrasi](INTEGRATION.md) memisahkan hasil kompilasi, emulasi dan observasi perangkat.
 
+## Fondasi native
+
+Uji ini membedakan Core serta raster referensi dari UI Qt transisi. Jalankan sebagai pengguna biasa.
+
+```sh
+python3 -B -m unittest discover -s tests/unit -p test_orca_power.py
+python3 -B -m unittest discover -s tests/unit -p test_orca_graphics.py
+python3 -B -m unittest discover -s tests/unit -p 'test_native_*.py'
+make -C core
+make -C graphics
+python3 -B scripts/build/native_base.py out/native-config --configure-only
+python3 -B scripts/build/native_base.py out/native-config --verify
+```
+
+Konfigurasi saja tidak mengompilasi toolchain atau program ARM64. Kompilasi penuh berada pada [workflow native](../.github/workflows/native-platform.yml). Pemeriksaan artefak menilai ELF PIE ARM64, loader serta closure musl, akun root terkunci, runlevel, header dan simbol pustaka Framework. Fixture ELF unit hanya menguji struktur parser dan tidak dieksekusi.
+
+Setelah artefak sumber serta kernel dari revisi yang sama tersedia, uji boot memakai dua cold boot `virt` tanpa disk atau jaringan.
+
+```sh
+python3 -B scripts/build/native_boot.py out/native out/kernel out/native-boot
+python3 -B scripts/build/native_boot.py out/native out/kernel out/native-boot --verify
+```
+
+Harness memeriksa keterikatan isi tar/CPIO dan menunggu eksekusi Core serta penanda OpenRC `default`. VM dihentikan dari host. Hasil ini belum menilai reboot/shutdown tamu, UI, akselerasi GPU atau driver ponsel. Log gagal tetap disimpan. `framework.tar` belum menjadi SDK lengkap dan `rootfs.cpio.gz` merupakan media uji sementara, dengan root produksi UFS masih memerlukan integrasi.
+
 ## Status
 
 Laporkan satu status implementasi dan satu status verifikasi untuk setiap fungsi. Gunakan `NOT_STARTED` saat pekerjaan belum dimulai, `IN_PROGRESS` selama pengembangan, `IMPLEMENTED` saat lingkup kode terpenuhi, atau `BLOCKED` bila suatu prasyarat menghalangi pekerjaan.
@@ -63,6 +88,8 @@ python3 -B tests/integration/qemu_boot_failure.py out/qemu-orca out/failure-test
 Halaman Tentang ponsel membaca CPU online dari sysfs dan API rendering dari Qt. Setelah navigasi, gestur tepi dan scroll, periksa jumlah sampel, median, P95 serta jumlah interval melebihi 16,67 ms. Pengumpul menyimpan maksimal 240 interval `frameSwapped` dan 240 durasi fase render Qt. Scroll yang masih bergerak sesudah jari dilepas tetap diukur. Jeda antargerakan tidak masuk ke sampel. Data hilang ketika shell berakhir.
 
 Durasi render memakai sinyal `beforeRendering` sampai `afterRendering`. Pemakaian CPU proses membandingkan waktu CPU dengan waktu nyata selama pengumpulan. Nilai 100% berarti pemakaian satu inti penuh dan dapat melebihi 100% bila beberapa thread berjalan. Waktu salin framebuffer, scanout panel, frekuensi CPU dan suhu perlu dinilai melalui bukti tersendiri.
+
+Pada jalur Adreno, pengumpul fase Qt dipasang sebelum callback presenter. Dua baris `ORCA present` melaporkan median serta P95 untuk penyerahan GL, tunggu GPU, ioctl KMS dan tunggu event flip. Sampel pertama yang mengalokasikan buffer tidak masuk statistik. Penyerahan GL mencakup eksekusi perintah scene Qt yang tertunda. Tunggu GPU mencakup scene serta blit, dan tunggu flip dapat mencakup penyalinan simpledrm. Masing-masing fase dibatasi 240 sampel saat gerakan aktif. Angka ini belum mengukur scanout panel. Pada build 53116858329, urutan callback lama membuat nilai render turut mencakup seluruh presenter.
 
 Sesi Topaz mengaktifkan `--performance-cores`. Pemilihan membaca `cpu_capacity` untuk setiap CPU dalam affinity yang diizinkan scheduler. Hanya CPU berkapasitas tertinggi yang dipilih ketika seluruh nilai tersedia dan heterogen. Data hilang, kapasitas seragam atau penolakan scheduler mempertahankan affinity semula. Bandingkan sesi dengan dan tanpa opsi ini pada image yang sama sebelum menyimpulkan perbaikan. Tidak ada perubahan governor, frekuensi atau tegangan oleh opsi tersebut.
 
@@ -144,6 +171,10 @@ Uji libfdt GPU memakai clock KGSL dari referensi Khaje dan menolak indeks GCC ya
 Uji tambahan memeriksa opsi tanpa sinkronisasi udev pada alat privat, tenggat perintah, pembersihan resource milik layanan dan urutan USB sebelum pencarian firmware. Uji hanya melepaskan mount serta pemetaan buatan fixture. Untuk kasus boot tertahan, cocokkan penanda `USB diagnostics started`, `Device firmware discovery started` dan hasil pencarian dalam bagian Boot laporan USB. Pembacaan kernel saja belum membuktikan OpenRC atau Qt telah dimulai.
 
 Snapshot mencatat jumlah antarmuka termal, IIO, ALSA, radio, RPMsg serta SoundWire, status remoteproc yang diizinkan dan ikatan supplier pada alamat board tetap. Setiap kategori dibatasi 16 entri dan penanda `limited` menunjukkan daftar yang dibatasi. Suhu hanya dibaca dari driver termal yang diizinkan. Penghitung kesalahan kernel dibatasi 16 per kategori dan bernilai `unknown` jika sumber log tidak dapat dibaca. Jumlah tersebut menggambarkan pesan yang masih tersimpan dalam ring buffer. Baris `hardware_probe` meneruskan kategori, alasan dari daftar tetap dan errno numerik. Duplikat dihapus dengan batas empat kombinasi per subsistem. Baris ring buffer mentah, jalur firmware, kalibrasi, nama perangkat radio dan pengenal unit tidak disertakan.
+
+Bagian `GPU frequency` membaca devfreq hanya dari Adreno pada alamat board `5900000`, dengan pemeriksaan supplier tunggal. Frekuensi saat ini, batas minimum/maksimum, governor dan status runtime dibaca tanpa menulis kebijakan. Supplier hilang, tidak terikat atau ambigu dilaporkan terpisah. Atribut yang memuat teks bebas atau angka di luar format ditolak.
+
+Bagian `Thermal control` membaca zona virtual berdasarkan daftar nama Khaje, Bengal dan PM6125 yang dikunci. Suhu, trip, hysteresis serta pemetaan ke cooling device hanya menerima nilai teknis terbatas. Maksimum 16 zona, 16 trip dan 16 pemetaan per zona, dengan anggaran keseluruhan 32 trip dan 32 pemetaan, menjaga ukuran balasan protokol. State hanya dibaca dari cooling CPU0 dan CPU4. Fixture maksimum memeriksa keluaran di bawah 12 KiB, dan fixture FIFO memastikan atribut selain berkas sysfs biasa dilewati. Referensi vendor meminta state 7 untuk CPU0 pada trip 0 PM6125. Error fisik `-22` masih memerlukan pencocokan `max_state` pada perangkat sebelum batas cooling diubah. Tidak ada suhu trip atau proteksi yang dinonaktifkan.
 
 Supervisor menjalankan daemon sebelum pekerja snapshot tunggal. Uji fixture memblokir pekerja pada FIFO, memastikan `HELLO` tetap menerima balasan dan `SNAPSHOT` melaporkan `UNAVAILABLE`, serta memeriksa tidak ada daemon atau pekerja ganda pada beberapa putaran supervisor. Bukti ini berlaku pada proses native uji dan belum membuktikan stabilitas transport USB fisik.
 

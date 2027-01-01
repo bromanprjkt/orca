@@ -55,3 +55,9 @@ class TopazPresenterTests(unittest.TestCase):
 
     def test_import_failure_closes_the_exported_fd_and_never_flips(self):
         self.check("import")
+
+    def test_flip_failure_does_not_record_an_incomplete_frame(self):
+        self.check("flip")
+
+    def test_completion_failure_does_not_record_an_incomplete_frame(self):
+        self.check("completion")

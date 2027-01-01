@@ -1,7 +1,10 @@
 #pragma once
 #include <cerrno>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <vector>
+using qint64 = int64_t;
 class QByteArray {
     std::string value;
 public:
@@ -20,15 +23,17 @@ namespace Qt { enum ConnectionType { DirectConnection }; }
 class QQuickWindow {
     QSGRendererInterface renderer;
 public:
+    std::vector<std::function<void()>> renderSlots;
     void afterRendering() {}
     void sceneGraphInvalidated() {}
+    void render() { for (const auto &slot : renderSlots) slot(); }
     QSGRendererInterface *rendererInterface() { return &renderer; }
     void beginExternalCommands() {}
     void endExternalCommands() {}
 };
 struct QObject {
     template<class W, class S, class F>
-    static void connect(W *, S signal, W *, F slot, Qt::ConnectionType) {
-        if (signal == &QQuickWindow::afterRendering) slot();
+    static void connect(W *window, S signal, W *, F slot, Qt::ConnectionType) {
+        if (signal == &QQuickWindow::afterRendering) window->renderSlots.emplace_back(slot);
     }
 };

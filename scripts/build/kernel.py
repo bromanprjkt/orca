@@ -364,8 +364,13 @@ def build(output, image, profile):
     requested = inputs(profile)
     targets = list(object_targets(profile))
     revision = os.environ.get("GITHUB_SHA", "")
-    require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and re.fullmatch("[0-9a-f]{40}", revision),
-            "run this job manually in GitHub Actions")
+    native_ci = (os.environ.get("GITHUB_ACTIONS") == "true"
+                 and os.environ.get("GITHUB_WORKFLOW") == "ORCA native platform"
+                 and os.environ.get("GITHUB_REF") == "refs/heads/main"
+                 and os.environ.get("GITHUB_EVENT_NAME") == "push"
+                 and profile == "virt")
+    require((os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" or native_ci)
+            and re.fullmatch("[0-9a-f]{40}", revision), "run in an authorized GitHub Actions build")
     output.mkdir(parents=True)
     source = digest_files(ROOT, SOURCES)
     with tempfile.TemporaryDirectory(prefix="orca-kernel-") as tmp:

@@ -2,6 +2,76 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Fondasi platform independen, 1 Januari 2027
+
+Cabang remote `alpine` terkonfirmasi pada `a043f16076121aa2b01f9563ec28094a80a3af32`. Nama `userland` sudah tidak ada pada pemeriksaan remote tersebut. Tidak ada rename atau force push yang dilakukan dari sesi pengembangan ini. `main` memperoleh jalur sistem sumber, sementara workflow APK dibatasi ke `alpine`. Sumber transisi tetap dipertahankan untuk regresi.
+
+Core daya C serta header Framework eksperimental menyediakan inventaris sysfs dengan validitas bidang eksplisit. Adaptor Qt memakai modul C yang sama. Dua belas uji daya dan konsumen C++ lulus. Alat `orca-power` serta `liborca-core.a` dapat dibangun tanpa Qt. Raster referensi C lulus 15 uji, 2.000 kasus geometri serta 65.536 pasangan pembulatan pada fixture ASan/UBSan. Hasil Graphics berlaku untuk raster CPU host dan belum mencakup compositor, toolkit atau akselerasi perangkat.
+
+Resep Buildroot 2026.11 serta OpenRC 0.64.3 dikunci berdasarkan arsip upstream. Konfigurasi ARM64 sumber lulus pada host. Audit memperbaiki seri patch OpenRC yang tidak cocok, hook keymap, entri SysV menggantung, izin set-id BusyBox dan tabel izin profil. Verifier menolak ABI, loader, dependensi, akun, tautan runtime serta artefak yang berubah. ELF sintetis pada uji parser tidak dieksekusi sebagai program.
+
+Putaran integrasi lokal terakhir meluluskan seluruh 386 uji Python tanpa kasus dilewati. Uji Qt transisi terakhir mencatat 62 hasil lulus tanpa kasus dilewati. Percobaan awal Qt gagal karena direktori capture belum tersedia, lalu pengulangan dengan direktori nyata lulus. Kegagalan awal tetap disimpan bersama bukti uji.
+
+Kompilasi penuh sistem sumber dan uji dua cold boot disiapkan pada workflow native. Status konfigurasi tidak membuktikan boot ARM64. Fondasi baru belum menyediakan rootfs grafis atau kontainer boot Topaz dan belum menggantikan sistem fisik. Lisensi umum userspace ORCA belum dipilih. Inventaris mencatat `NOASSERTION` dan hasil laboratorium belum menyatakan kesiapan rilis.
+
+## Presentasi GPU dan tindak lanjut radio, 1 Januari 2027
+
+### Uji fisik build 53116858329
+
+Run `53116858329`, percobaan pertama, pada revisi `c238534ce981102d4942146c944cd05c161e8e02` meluluskan keempat job Topaz. Verifikasi setelah unduhan menerima digest arsip, manifes, konfigurasi kernel, konsistensi ext4 serta pasangan kernel dan rootfs. Kontainer boot sepanjang 26.750.976 byte memiliki SHA-256 `8af503b8d33fc374c23ef622354a13cd113a17d34c0f051bb8d1c9851ff8533e`. Rootfs grafis 2.147.483.648 byte memiliki SHA-256 `a79bc063d59a27060b2012ef95c085f070ab1afbbf2202310ad5e755cf3b5026`. Log Kbuild tidak memuat warning, error atau section mismatch.
+
+**`PHYSICAL_DEVICE_TESTED` dengan presentasi GPU berhasil dan performa gagal.** Laporan penguji serta pembacaan langsung protokol USB ORCA mengonfirmasi identitas `topaz-userdebug-f9ac94b54bd2-qt-arm64-d5a8103588c3`. OpenRC mencapai runlevel `default` dengan root ext4 baca-tulis.
+
+| Subsistem | Hasil fisik | Batas |
+|---|---|---|
+| Adreno | Qt Quick memakai OpenGL ES 3.2, Mesa 26.3.2 dan Freedreno FD610. Dua buffer 1080 × 2400 memakai pitch 4352 byte. Penanda frame pertama melalui DMA-BUF dan simpledrm muncul, lalu statistik frame terus bertambah tanpa fallback linuxfb pada laporan ini. | Presentasi GPU bekerja. Median interval 99–108 ms, sekitar 9–10 frame per detik, dengan P95 sekitar 132–149 ms belum memenuhi sasaran 60 Hz. CPU proses sekitar 21–29 persen. simpledrm tetap menyalin ke framebuffer ABL. |
+| Bluetooth | Pemeriksa mengisolasi penolakan ke `Bluetooth compatible`. Register, clock, IRQ dan pinctrl UART dilaporkan terpisah. | HCI belum tersedia. Nilai kesalahan Bluetooth nol tidak menyatakan adaptor bekerja. |
+| Modem | Tahap probe clock gagal dengan errno `-2`. Start ditolak karena remoteproc belum tersedia. | WWAN, SIM dan data seluler belum aktif. |
+| Daya dan input | Kapasitas 98 persen, tegangan sekitar 4.434.000 µV, 83 siklus serta status USB `Charging` terbaca. Laporan FTS tidak mencatat kesalahan dan event volume bawah diterima. | Arus pengisian, akurasi gauge serta fungsi setiap tombol tetap memerlukan pengujian tersendiri. |
+| Termal dan periferal lain | Lima zona termal dan satu IIO tersedia. Pengikatan cooling CPU0 ke trip 0 gagal dengan errno `-22`. | Wi-Fi, audio dan remoteproc belum terdaftar. Keberadaan antarmuka termal/IIO belum membuktikan seluruh sensor bekerja. Firefox belum diuji ulang dalam laporan ini. |
+
+Pada revisi ini, callback presenter terhubung sebelum pengumpul `afterRendering`. Akibatnya nilai render sekitar 93–107 ms turut mencakup penyerahan perintah GL, penantian GPU, ioctl presentasi dan penantian event. Data tersebut belum mengisolasi biaya shader atau rasterisasi Qt. Angka refresh 60 Hz yang dilaporkan Qt tidak mengukur frame per detik atau scanout panel.
+
+### Koreksi bandwidth dan binding
+
+OPP GPU 320 MHz sebelumnya tidak memiliki `opp-peak-kBps`. Kode OPP Linux yang dikunci tidak memasang jalur interconnect OPP bila properti itu tidak tersedia. Referensi Khaje menempatkan OPP 320 MHz di indeks DDR 2 pada ketiga speed bin. Terjemahan kini memakai peak 4.273.437 kB/s dari tabel tersebut dan average 1.068.000 kB/s mengikuti perhitungan default KGSL 25 persen. Frekuensi GPU, level tegangan, mode panel dan batas suhu dipertahankan. Dampak pada kelancaran serta konsumsi daya belum diuji secara fisik.
+
+Pengukuran presenter dipisah menjadi penyerahan perintah GL, tunggu GPU, ioctl KMS dan tunggu event flip. `glFinish` tetap mendahului pembacaan buffer oleh simpledrm. Sampel hanya dikumpulkan saat navigasi atau scrolling aktif, maksimal 240 per tahap. Alokasi frame awal dikeluarkan. Durasi penyerahan GL mencakup eksekusi perintah Qt yang tertunda dalam `beginExternalCommands`. Tunggu GPU mencakup pekerjaan scene dan blit, sedangkan event flip bukan ukuran scanout panel. Snapshot USB juga membaca frekuensi devfreq dan status runtime Adreno tanpa mengubah kebijakannya.
+
+Overlay Bluetooth Khaje terkunci mengganti compatible menjadi `qcom,wcn3990` dan memakai properti `qcom,bt-*`. Validator kini menerima varian tepat itu dengan pemeriksaan GPIO 87, empat suplai PM6125 dan konfigurasi tegangan. Jalur `qca,wcn3990` mempertahankan pemeriksaan semula.
+
+Provider clock RPM baru dalam overlay UFS sebelumnya tidak diberi label sehingga tidak memiliki phandle awal. Overlay radio kemudian mencoba menambah phandle pada node yang sudah ada. Implementasi overlay Linux melewati penggantian properti phandle pada target yang sudah ada, berbeda dengan fixture libfdt. Provider sekarang diberi label saat pertama dibuat dan pemakai supplier wajib mendapatkan phandle nonzero. Audit kelima rail radio menemukan pola yang sama pada L9, sehingga label awal dan pemeriksaan phandle juga diterapkan pada rail tersebut. Rentang suplai, autentikasi PAS serta sumber clock dipertahankan. Pengikatan dan fungsi RF masih memerlukan build serta pengujian perangkat baru.
+
+### Diagnosis termal
+
+Referensi vendor PM6125 meminta cooling CPU0 pada state 7 untuk trip 95 °C. Kernel upstream menolak pengikatan bila batas itu melampaui max_state aktual. Nilai max_state perangkat belum tersedia pada laporan ini, sehingga penyebab tersebut masih memerlukan konfirmasi. Batas trip, cooling dan kebijakan CPUFreq dipertahankan. Snapshot berikutnya membaca tipe zona, suhu, trip, pemetaan dan state CPU0/CPU4 yang dibatasi. Tujuh fixture diagnosis lulus, termasuk keluaran maksimum 10.191 byte dengan anggaran keseluruhan 32 trip dan 32 pemetaan. Fixture FIFO tetap memakai tenggat lima detik. Kasus maksimum memerlukan tenggat 15 detik pada host uji setelah timeout awal dipertahankan sebagai bukti.
+
+### Pengujian koreksi
+
+Sembilan skenario presenter lulus pada native serta ASan/UBSan. Fixture overlay GPU memeriksa peak dan average bandwidth setelah penggabungan DTBO produksi, lalu lulus native serta ASan/UBSan. Regresi terisolasi pada sumber OPP sebelumnya menolak ketiadaan bandwidth. Pengujian helper supplier serta overlay UFS mereproduksi phandle nol pada RPMCC dan L9 sebelum koreksi, lalu lulus setelah koreksi. Validator Bluetooth menerima kedua varian yang dikenal serta menolak mutasi suplai, konfigurasi dan compatible. Kompilasi sanitizer radio dengan optimasi O2 sempat melewati tenggat 90 detik, sedangkan pengulangan O0 lulus. Seluruh 21 port diterapkan ulang tanpa fuzz dan seluruh hash keluaran yang dikunci cocok.
+
+Seluruh 311 uji unit Python lulus tanpa kasus yang dilewati pada sumber final, termasuk pemeriksaan helper supplier L9. Pemeriksaan workflow, sintaks shell dan whitespace lulus. Satu ResourceWarning dari fixture HTTPError negatif pada Python 3.14 masih tercatat. ShellCheck tidak tersedia pada host ini. Hasil tersebut berlaku untuk verifikasi lokal dan belum membuktikan perbaikan performa atau radio pada ponsel.
+
+Seluruh 61 hasil Qt native offscreen pada tahap pengukuran GPU lulus tanpa kasus yang dilewati. Pengulangan awal kehilangan variabel `ORCA_DATABASE` dan gagal pada dua pemeriksaan paket. Pengulangan dengan fixture 22 paket terkunci lulus tanpa mengubah ekspektasi. Catatan kegagalan awal dipertahankan.
+
+### Aplikasi layar penuh dan runtime Firefox
+
+Jendela XDG Shell kini memakai lebar area kerja penuh. Header ORCA, tombol kembali, toolbar masukan serta kolom teks perantara Firefox dihapus. Browser mempertahankan kendalinya sendiri dan memakai gestur bawah untuk Beranda serta aplikasi terbaru. Tepi kiri diteruskan ke aplikasi. Jendela desktop yang meminta ukuran minimum lebih besar dipetakan utuh dengan rasio tetap, sehingga UI desktop tetap dapat mempunyai ukuran kendali yang lebih kecil. Perubahan ini belum menjadi antarmuka Firefox khusus ponsel.
+
+Audit sumber Qt 6.12.1 menemukan bahwa `QWaylandOutput` dasar tidak memasang callback frame Qt Quick secara otomatis. Output diganti ke `QWaylandQuickOutput`. Pengujian klien memerlukan beberapa frame berurutan agar tampilan pertama tidak dianggap cukup. Skala output mengikuti device pixel ratio jendela. Override skala privat compositor dihapus dari lingkungan klien untuk menghindari pengalian skala kedua.
+
+Masukan dikirim ke `QWaylandQuickItem` melalui event input method. Status enabled pada control permukaan mengatur kemunculan papan ketik. Percobaan memakai kelas C++ text-input-v3 secara langsung gagal pada link karena simbol tersebut tidak diekspor oleh pustaka Qt. Implementasi final memakai properti serta sinyal QObject yang disediakan control permukaan dan event input method item. API privat Qt tidak ditautkan.
+
+Driver Gallium sebelumnya hanya tersedia pada jalur privat shell. Lapisan aplikasi kini memasang APK `mesa-dri-gallium` yang sama pada jalur sistem, sehingga closure Firefox menjadi 214 paket. Compiler ARM64 terkunci menghasilkan cache schema GLib, modul input GTK dan GdkPixbuf dalam sandbox offline. Dua pengulangan cache menghasilkan byte identik. Modul input GTK diarahkan ke Wayland. Loader ELF AArch64 untuk Firefox, libxul dan libdril serta 13 berkas layout lulus pemeriksaan. Sandbox Firefox tetap aktif. Penyebab sinyal 11 sebelumnya belum direproduksi atau dipastikan. Peluncuran dan navigasi browser pada Topaz masih memerlukan pengujian ulang.
+
+### Diagnosis WLAN dan tahap audio
+
+Port ath10k SNOC kini mencatat tahap probe, errno, pendaftaran lookup QMI dan penerimaan `FW_READY` memakai pesan tetap. Snapshot USB membedakan binding WLAN serta UART Bluetooth dari jumlah adaptor yang sudah muncul. `observed` menunjukkan penanda pernah tercatat pada boot itu. `unknown` tidak menyatakan tahap pasti gagal. Referensi resource WLAN tetap cocok dengan Khaje yang dikunci. Pemetaan firmware WLAN/BDF serta firmware Bluetooth spesifik ROM belum terbukti, sehingga tidak ada berkas firmware baru yang diambil atau disalin ke host. Tes injeksi kegagalan, sanitizer dan penerapan patch tanpa fuzz lulus.
+
+Audio sebelumnya hanya menerjemahkan layanan GPR. Adaptor tambahan memvalidasi resource PAS ADSP, clock, LPI, SMP2P, IRQ dan reservasi Linux no-map 30 MiB sebelum menyiapkan binding upstream. GPR tetap tersedia bila pemeriksaan ADSP gagal. Sembilan uji unit, 10.811 pemeriksaan FDT serta 24 kasus helper supplier lulus native dan ASan/UBSan. Objek produksi AArch64 lulus tanpa diagnostik dan checkpatch mencatat nol error serta warning.
+
+Firmware ADSP belum dipilih atau dijalankan. DMA, backend DAI, codec dan machine-card tetap belum lengkap. Perubahan ini belum menghasilkan kartu suara, playback atau rekaman. Startup otomatis DSP serta penulisan clock, regulator dan MMIO tidak ditambahkan. Tahap tersebut tetap diperlukan sebelum audio dapat dinyatakan tersedia.
+
 ## Integrasi Wayland dan perluasan driver, 1 Januari 2027
 
 ### Uji fisik build 53108406709

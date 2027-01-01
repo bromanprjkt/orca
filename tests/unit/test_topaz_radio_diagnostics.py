@@ -1,4 +1,4 @@
-"""Compile the production radio rejection reporters with bounded fake properties."""
+"""Compile production radio diagnostics with fake suppliers and firmware events."""
 
 from pathlib import Path
 import os
@@ -12,6 +12,29 @@ DRIVERS = ROOT / "device/xiaomi/redmi-note-12-4g/kernel/drivers/firmware/qcom"
 
 
 class RadioDiagnosticsTests(unittest.TestCase):
+    def test_snoc_probe_preserves_suppliers_and_waits_for_firmware_readiness(self):
+        location = os.environ.get("ORCA_ATH10K_SNOC_TREE")
+        if not location:
+            self.skipTest("ORCA_ATH10K_SNOC_TREE supplies the patched SNOC source")
+        source = (Path(location) / "drivers/net/wireless/ath/ath10k/snoc.c").read_text()
+        sections = []
+        for first, last in (
+                ("static const char * const ath10k_regulators[]", "static void ath10k_snoc_htc_tx_cb"),
+                ("int ath10k_snoc_fw_indication(", "static int ath10k_snoc_setup_resource("),
+                ("static int ath10k_snoc_probe(", "static int ath10k_snoc_free_resources(")):
+            begin = source.index(first)
+            sections.append(source[begin:source.index(last, begin)])
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "radio-snoc-production.h").write_text("\n".join(sections))
+            binary = folder / "radio-snoc"
+            subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
+                            "-I", folder, Path(__file__).with_name("topaz_radio_snoc_test.c"),
+                            "-o", binary], check=True, timeout=15)
+            result = subprocess.run([binary], capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("SNOC supplier failures and firmware readiness passed", result.stdout)
+
     def test_pas_probe_reports_failed_stage_and_preserves_unwind(self):
         location = os.environ.get("ORCA_ADSP_PAS_TREE")
         if not location:

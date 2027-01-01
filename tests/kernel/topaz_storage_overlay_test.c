@@ -65,6 +65,8 @@ int main(int argc, char **argv)
 	assert(topaz_input_available(tree, node(sde)));
 	assert(topaz_storage_overlay(overlay, size, 3, 50, 22));
 	assert(!fdt_overlay_apply(tree, overlay));
+	assert(fdt_get_phandle(tree, node("/soc/rpm-glink/rpm-requests/clock-controller")));
+	assert(fdt_get_phandle(tree, node("/soc/rpm-glink/rpm-requests/regulators/l9")));
 	assert(!topaz_input_available(tree, node(sde)));
 	assert(topaz_input_cells(tree, node(sde), "iommus",
 				 (unsigned int[]){ 24, 0x420, 2 }, 3));

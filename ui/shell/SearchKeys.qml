@@ -6,14 +6,17 @@ import QtQuick.Layouts
 Item {
     id: keys
     required property var host
-    required property TextField field
+    property TextField field: null
+    property bool inputEnabled: !!field && field.enabled && !field.readOnly
     signal done()
     signal dismissed()
+    signal textEntered(string text)
+    signal backspace()
     objectName: "searchKeys"
     property bool numbers: false
     property bool shift: false
     property string actionText: "Selesai"
-    readonly property bool editable: field.enabled && !field.readOnly
+    readonly property bool editable: inputEnabled
     readonly property int toolbarHeight: height >= 220 ? 44 : 0
     readonly property real unit: (width - 4) / 10
     readonly property real rowHeight: (height - toolbarHeight) / 4
@@ -24,6 +27,12 @@ Item {
         if (!editable) return
         if (key === "123" || key === "ABC") { numbers = !numbers; shift = false; return }
         if (key === "Shift" || key === "#+=" || key === "123+") { shift = !shift; return }
+        if (!field) {
+            if (key === "Hapus") backspace()
+            else textEntered(key === "Spasi" ? " " : key)
+            if (!numbers && key !== "Hapus" && key !== "Spasi") shift = false
+            return
+        }
         field.forceActiveFocus()
         const erase = key === "Hapus"
         if (field.selectionStart !== field.selectionEnd) {
@@ -64,7 +73,8 @@ Item {
             Layout.fillHeight: true
             focusPolicy: Qt.NoFocus
             text: "Pilih semua"
-            enabled: keys.editable && keys.field.length > 0
+            visible: !!keys.field
+            enabled: keys.editable && !!keys.field && keys.field.length > 0
             font.pixelSize: 13
             palette.buttonText: enabled ? keys.host.ink : keys.host.muted
             background: Rectangle { radius: 10; color: selectAll.down ? keys.host.pressed : "transparent" }
@@ -77,7 +87,8 @@ Item {
             Layout.fillHeight: true
             focusPolicy: Qt.NoFocus
             text: "Tempel"
-            enabled: keys.editable && keys.field.canPaste
+            visible: !!keys.field
+            enabled: keys.editable && !!keys.field && keys.field.canPaste
             font.pixelSize: 13
             palette.buttonText: enabled ? keys.host.ink : keys.host.muted
             background: Rectangle { radius: 10; color: paste.down ? keys.host.pressed : "transparent" }

@@ -1,13 +1,17 @@
 # Spesifikasi teknis
 
-## Target dan antarmuka
+## Arah platform
+
+Target platform terdiri dari [enam lapisan ORCA](ARCHITECTURE.md#enam-lapisan). Sistem dasar produksi dibangun dari sumber dengan resep ORCA, OpenRC menjadi pengelola layanan awal, dan API native tidak bergantung pada Qt atau basis data apk. Wayland/XWayland serta Android Runtime + Framework menjadi kompatibilitas opsional. [Manifes platform](../build/platform/orca.json) dan [tahapan migrasi](PLATFORM_MIGRATION.md) membedakan target tersebut dari kontrak build transisi di bawah.
+
+## Antarmuka implementasi transisi
 
 | Lapisan | Kontrak |
 |---|---|
 | CPU dan ABI | ARM64 little-endian. Program userspace dinamis memakai `aarch64-linux-musl` dan loader `/lib/ld-musl-aarch64.so.1`. |
 | Kernel | Linux `7.3.11-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` dan `tapas` menguji driver dan DTB. Profil [topaz-userdebug](USERDEBUG.md) memuat driver UFS, GPT dan ext4 langsung di kernel. |
 | Sistem dasar | Alpine ARM64. Pada Topaz, `/sbin/orca-init` memeriksa root UFS lalu menjalankan BusyBox init sebagai PID 1. OpenRC mengatur runlevel dan apk mengelola paket. |
-| Tampilan | Profil Topaz grafis menjalankan server Qt Wayland Compositor di proses shell. Aplikasi XDG Shell memakai koneksi Wayland terpisah. Backend layar server mencoba EGLFS melalui Mesa Freedreno, DMA-BUF dan simpledrm, lalu linuxfb melalui DRM atau fbdev jika prasyarat gagal. QEMU juga menyediakan pengujian Wayland dengan Weston. [Uji fisik](INTEGRATION.md#uji-fisik-build-53108406709) membuat konteks FD610, lalu gagal impor DMA-BUF dan kembali ke CPU. Presentasi GPU serta kelancaran revisi koreksi masih memerlukan pengujian. |
+| Tampilan | Profil Topaz grafis menjalankan server Qt Wayland Compositor di proses shell. Aplikasi XDG Shell memakai koneksi Wayland terpisah. Backend layar server mencoba EGLFS melalui Mesa Freedreno, DMA-BUF dan simpledrm, lalu linuxfb melalui DRM atau fbdev jika prasyarat gagal. QEMU juga menyediakan pengujian Wayland dengan Weston. [Uji fisik](INTEGRATION.md#uji-fisik-build-53116858329) menampilkan frame FD610 melalui DMA-BUF dan simpledrm. Interval median 99–108 ms masih gagal memenuhi sasaran 60 Hz. |
 | Layanan perangkat | [Profil grafis](USERDEBUG.md#layanan-profil-grafis) memakai D-Bus untuk NetworkManager, BlueZ dan fprintd. ModemManager menyediakan data SIM melalui `mmcli`. Telemetri daya berasal dari `power_supply`. |
 | Aplikasi | Shell membaca basis data apk, direktori yang dipilih dan antarmuka Linux. Fitur eksperimental memerlukan opsi peluncuran khusus. |
 
@@ -18,6 +22,9 @@
 | `build/` | Versi, hash, konfigurasi, patch dan asal dependensi. |
 | `device/xiaomi/redmi-note-12-4g/` | Sumber driver, deskripsi perangkat dan referensi kernel Android. |
 | `system/` | Konfigurasi init serta inventaris perangkat keras. |
+| `core/` | Implementasi layanan dan akses perangkat native. Modul daya C dapat dibangun tanpa Qt. |
+| `framework/include/orca/` | Header API native ORCA yang masih eksperimental. |
+| `build/platform/` | Arah arsitektur, lapisan, batas kompatibilitas dan status migrasi. |
 | `ui/shell/` | Klien C++, komponen QML dan aset visual. |
 | `scripts/build/` | Perakitan sysroot, rootfs, kernel, klien dan paket QEMU. |
 | `scripts/validation/` | Pemeriksaan konfigurasi, sumber, artefak dan bukti boot. |

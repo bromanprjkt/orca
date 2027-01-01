@@ -2,7 +2,7 @@ name: ORCA ARM64 Linux kernel
 
 on:
   push:
-    branches: [main]
+    branches: [alpine]
     paths:
       - .github/workflows/build-kernel.yml
       - build/kernel/**
@@ -32,7 +32,7 @@ on:
         type: boolean
         default: false
       qt:
-        description: Include the Qt shell in the Topaz userdebug ext4 image (main, image enabled).
+        description: Include the Qt shell in the Topaz userdebug ext4 image (alpine, image enabled).
         type: boolean
         default: false
 
@@ -43,13 +43,13 @@ env:
   TOPAZ_QT: ${{ inputs.qt || contains(github.event.head_commit.message, '[build-topaz-qt]') }}
 
 concurrency:
-  group: orca-kernel
+  group: orca-kernel-${{ github.ref_name }}
   cancel-in-progress: ${{ github.event_name == 'push' && (contains(github.event.head_commit.message, '[build-topaz-console]') != contains(github.event.head_commit.message, '[build-topaz-qt]')) }}
 
 jobs:
   topaz-rootfs:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/alpine' &&
       ((github.event_name == 'workflow_dispatch' && inputs.target == 'topaz' && inputs.image) ||
        (github.event_name == 'push' &&
         (contains(github.event.head_commit.message, '[build-topaz-console]') !=
@@ -184,7 +184,7 @@ jobs:
           if-no-files-found: error
 
   compile:
-    if: github.event_name == 'workflow_dispatch' && (github.ref != 'refs/heads/main' || inputs.target != 'topaz' || !inputs.image)
+    if: github.event_name == 'workflow_dispatch' && (github.ref != 'refs/heads/alpine' || inputs.target != 'topaz' || !inputs.image)
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -227,7 +227,7 @@ jobs:
 
   boot:
     needs: compile
-    if: inputs.target == 'virt' && inputs.image
+    if: github.ref == 'refs/heads/alpine' && inputs.target == 'virt' && inputs.image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

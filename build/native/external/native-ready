@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+trap 'echo ORCA_NATIVE_DEFAULT_FAILED' EXIT
+[ "$(rc-status --runlevel)" = default ]
+for service in devfs sysfs hostname orca-native-check; do
+    rc-service "$service" status
+done
+[ "$(readlink /proc/1/exe)" = /usr/bin/busybox ]
+[ "$(hostname)" = orca ]
+printf 'ORCA_NATIVE_DEFAULT_READY kernel=%s\n' "$(uname -r)"
+trap - EXIT

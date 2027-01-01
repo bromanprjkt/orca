@@ -10,7 +10,10 @@ static unsigned char tree[65536] __attribute__((aligned(8)));
 static unsigned char original[65536] __attribute__((aligned(8)));
 static unsigned char overlay[65536] __attribute__((aligned(8)));
 static unsigned char overlay_original[65536] __attribute__((aligned(8)));
+static unsigned char pas_original[65536] __attribute__((aligned(8)));
 static unsigned int checks;
+static const char *pas_path = "edge case", *pas_property = "none";
+static int pas_byte = -1, pas_bit = -1;
 
 static int node(const char *path)
 {
@@ -313,6 +316,13 @@ static void overlay_mutations(void)
 		{ "/fragment@0/__overlay__/service@1/bedais", "compatible" },
 		{ "/fragment@0/__overlay__/service@1/bedais", "status" },
 		{ "/fragment@0/__overlay__/service@1/bedais", "#sound-dai-cells" },
+		{ "/fragment@1", "target-path" },
+		{ "/fragment@1/__overlay__", "compatible" },
+		{ "/fragment@1/__overlay__", "clocks" },
+		{ "/fragment@1/__overlay__", "power-domains" },
+		{ "/fragment@1/__overlay__", "power-domain-names" },
+		{ "/fragment@1/__overlay__", "interrupts-extended" },
+		{ "/fragment@1/__overlay__", "interrupt-names" },
 	};
 	struct topaz_audio_fdt board = { .iommu = 0x45 }, empty = {};
 	unsigned char bytes[128], *value;
@@ -400,6 +410,276 @@ static void apply_overlay(void)
 	checks += 14;
 }
 
+static void pas_valid(void)
+{
+	struct topaz_audio_fdt board = {};
+	const char *reason = topaz_audio_pas_check(tree, &board);
+
+	if (reason)
+		fprintf(stderr, "ADSP PAS fixture rejected (%s)\n", reason);
+	assert(!reason && board.pas_memory == 0x52 && board.pas_gic == 0x50 &&
+	       board.pas_input == 0x53 && board.pas_output == 0x54 && !board.rpmcc && !board.rpmpd);
+	checks++;
+}
+
+static void pas_invalid(void)
+{
+	struct topaz_audio_fdt board = {};
+
+	if (!topaz_audio_pas_check(tree, &board)) {
+		fprintf(stderr, "ADSP mutation accepted at %s %s byte %d bit %d\n",
+			pas_path, pas_property, pas_byte, pas_bit);
+		abort();
+	}
+	assert(!board.pas_memory && !board.pas_input && !board.pas_gic);
+	checks++;
+}
+
+static void pas_fixture(void)
+{
+	const unsigned int memory[] = { 0, 0x53800000, 0, 0x1e00000 };
+	const unsigned int smem[] = { 443, 429 }, irq[] = { 0, 279, 1 };
+	const unsigned int mbox[] = { 0x51, 10 }, edge_mbox[] = { 0x51, 8 };
+	const unsigned int edge_irq[] = { 0, 277, 1 }, vote[] = { 384, 0 };
+	const unsigned int extended[] = { 0x50, 0, 282, 1, 0x53, 0, 0,
+					0x53, 2, 0, 0x53, 1, 0, 0x53, 3, 0 };
+	const unsigned int states[] = { 0x54, 0 };
+	const char names[] = "wdog\0fatal\0handover\0ready\0stop-ack";
+	const char rail_names[] = "cx\0mx";
+	const char *smp2p = "/soc/qcom,smp2p-adsp";
+	const char *resources[] = { "/soc/regulator-ldoa3", "/soc/regulator-ldoa2" };
+	const char *rails[] = { "/soc/regulator-ldoa3/level", "/soc/regulator-ldoa2/level" };
+	unsigned int i;
+
+	restore();
+	add("/soc/gic");
+	string("/soc/gic", "compatible", "arm,gic-v3");
+	scalar("/soc/gic", "phandle", 0x50);
+	scalar("/soc/gic", "#interrupt-cells", 3);
+	scalar("/soc", "interrupt-parent", 0x50);
+	add("/soc/apcs");
+	string("/soc/apcs", "compatible", "qcom,bengal-apcs-hmss-global");
+	scalar("/soc/apcs", "phandle", 0x51);
+	scalar("/soc/apcs", "#mbox-cells", 1);
+	add("/soc/rpmcc");
+	string("/soc/rpmcc", "compatible", "qcom,rpmcc-khaje");
+	scalar("/soc/rpmcc", "phandle", 0x46);
+	scalar("/soc/rpmcc", "#clock-cells", 1);
+	add("/reserved-memory/adsp");
+	scalar("/reserved-memory/adsp", "phandle", 0x52);
+	assert(!fdt_setprop(tree, node("/reserved-memory/adsp"), "no-map", NULL, 0));
+	cells("/reserved-memory/adsp", "reg", memory, 4);
+	scalar(TOPAZ_AUDIO_PAS_PATH, "memory-region", 0x52);
+	add(smp2p);
+	string(smp2p, "compatible", "qcom,smp2p");
+	cells(smp2p, "qcom,smem", smem, 2);
+	cells(smp2p, "interrupts", irq, 3);
+	cells(smp2p, "mboxes", mbox, 2);
+	scalar(smp2p, "qcom,local-pid", 0);
+	scalar(smp2p, "qcom,remote-pid", 2);
+	add("/soc/qcom,smp2p-adsp/slave-kernel");
+	string("/soc/qcom,smp2p-adsp/slave-kernel", "qcom,entry-name", "slave-kernel");
+	scalar("/soc/qcom,smp2p-adsp/slave-kernel", "phandle", 0x53);
+	scalar("/soc/qcom,smp2p-adsp/slave-kernel", "#interrupt-cells", 2);
+	assert(!fdt_setprop(tree, node("/soc/qcom,smp2p-adsp/slave-kernel"),
+			   "interrupt-controller", NULL, 0));
+	add("/soc/qcom,smp2p-adsp/master-kernel");
+	string("/soc/qcom,smp2p-adsp/master-kernel", "qcom,entry-name", "master-kernel");
+	scalar("/soc/qcom,smp2p-adsp/master-kernel", "phandle", 0x54);
+	scalar("/soc/qcom,smp2p-adsp/master-kernel", "#qcom,smem-state-cells", 1);
+	cells(TOPAZ_AUDIO_PAS_PATH, "interrupts-extended", extended, 16);
+	assert(!fdt_setprop(tree, node(TOPAZ_AUDIO_PAS_PATH), "interrupt-names", names, sizeof(names)));
+	cells(TOPAZ_AUDIO_PAS_PATH, "qcom,smem-states", states, 2);
+	string(TOPAZ_AUDIO_PAS_PATH, "qcom,smem-state-names", "stop");
+	cells(TOPAZ_AUDIO_PAS_PATH, "qcom,vdd_lpi_cx-uV-uA", vote, 2);
+	cells(TOPAZ_AUDIO_PAS_PATH, "mx-uV-uA", vote, 2);
+	assert(!fdt_setprop(tree, node(TOPAZ_AUDIO_PAS_PATH), "reg-names", rail_names, sizeof(rail_names)));
+	cells(TOPAZ_AUDIO_EDGE_PATH, "mboxes", edge_mbox, 2);
+	cells(TOPAZ_AUDIO_EDGE_PATH, "interrupts", edge_irq, 3);
+	for (i = 0; i < 2; i++) {
+		add(resources[i]);
+		string(resources[i], "compatible", "qcom,rpm-smd-regulator-resource");
+		string(resources[i], "qcom,resource-name", i ? "rwlm" : "rwlc");
+		scalar(resources[i], "qcom,resource-id", 0);
+		add(rails[i]);
+		string(rails[i], "compatible", "qcom,rpm-smd-regulator");
+		string(rails[i], "regulator-name", i ? "pm6125_l2_level" : "pm6125_l3_level");
+		scalar(rails[i], "phandle", 0x47 + i);
+		scalar(rails[i], "qcom,set", 3);
+		scalar(rails[i], "regulator-min-microvolt", 16);
+		scalar(rails[i], "regulator-max-microvolt", 512);
+		assert(!fdt_setprop(tree, node(rails[i]), "qcom,use-voltage-level", NULL, 0));
+	}
+	memcpy(pas_original, tree, sizeof(tree));
+	pas_valid();
+}
+
+static void pas_mutations(void)
+{
+	static const struct { const char *path, *name; } properties[] = {
+		{ TOPAZ_AUDIO_PAS_PATH, "compatible" }, { TOPAZ_AUDIO_PAS_PATH, "reg" },
+		{ TOPAZ_AUDIO_PAS_PATH, "reg-names" }, { TOPAZ_AUDIO_PAS_PATH, "cx-supply" },
+		{ TOPAZ_AUDIO_PAS_PATH, "mx-supply" }, { TOPAZ_AUDIO_PAS_PATH, "qcom,vdd_lpi_cx-uV-uA" },
+		{ TOPAZ_AUDIO_PAS_PATH, "mx-uV-uA" }, { TOPAZ_AUDIO_PAS_PATH, "memory-region" },
+		{ TOPAZ_AUDIO_PAS_PATH, "clocks" }, { TOPAZ_AUDIO_PAS_PATH, "clock-names" },
+		{ TOPAZ_AUDIO_PAS_PATH, "interrupts-extended" }, { TOPAZ_AUDIO_PAS_PATH, "interrupt-names" },
+		{ TOPAZ_AUDIO_PAS_PATH, "qcom,smem-states" }, { TOPAZ_AUDIO_PAS_PATH, "qcom,smem-state-names" },
+		{ TOPAZ_AUDIO_EDGE_PATH, "label" }, { TOPAZ_AUDIO_EDGE_PATH, "qcom,remote-pid" },
+		{ TOPAZ_AUDIO_EDGE_PATH, "interrupts" }, { TOPAZ_AUDIO_EDGE_PATH, "mboxes" },
+		{ "/soc/gic", "#interrupt-cells" }, { "/soc/apcs", "#mbox-cells" },
+		{ "/soc/rpmcc", "#clock-cells" },
+		{ "/soc/qcom,smp2p-adsp", "compatible" }, { "/soc/qcom,smp2p-adsp", "qcom,smem" },
+		{ "/soc/qcom,smp2p-adsp", "interrupts" }, { "/soc/qcom,smp2p-adsp", "mboxes" },
+		{ "/soc/qcom,smp2p-adsp", "qcom,local-pid" }, { "/soc/qcom,smp2p-adsp", "qcom,remote-pid" },
+		{ "/soc/qcom,smp2p-adsp/slave-kernel", "phandle" },
+		{ "/soc/qcom,smp2p-adsp/slave-kernel", "#interrupt-cells" },
+		{ "/soc/qcom,smp2p-adsp/slave-kernel", "qcom,entry-name" },
+		{ "/soc/qcom,smp2p-adsp/master-kernel", "phandle" },
+		{ "/soc/qcom,smp2p-adsp/master-kernel", "#qcom,smem-state-cells" },
+		{ "/soc/qcom,smp2p-adsp/master-kernel", "qcom,entry-name" },
+		{ "/soc/regulator-ldoa3", "compatible" }, { "/soc/regulator-ldoa3", "qcom,resource-name" },
+		{ "/soc/regulator-ldoa3", "qcom,resource-id" },
+		{ "/soc/regulator-ldoa2", "compatible" }, { "/soc/regulator-ldoa2", "qcom,resource-name" },
+		{ "/soc/regulator-ldoa2", "qcom,resource-id" },
+		{ "/soc/regulator-ldoa3/level", "compatible" }, { "/soc/regulator-ldoa3/level", "regulator-name" },
+		{ "/soc/regulator-ldoa3/level", "qcom,set" },
+		{ "/soc/regulator-ldoa3/level", "regulator-min-microvolt" },
+		{ "/soc/regulator-ldoa3/level", "regulator-max-microvolt" },
+		{ "/soc/regulator-ldoa2/level", "compatible" }, { "/soc/regulator-ldoa2/level", "regulator-name" },
+		{ "/soc/regulator-ldoa2/level", "qcom,set" },
+		{ "/soc/regulator-ldoa2/level", "regulator-min-microvolt" },
+		{ "/soc/regulator-ldoa2/level", "regulator-max-microvolt" },
+	};
+	const char *unavailable[] = { TOPAZ_AUDIO_PAS_PATH, TOPAZ_AUDIO_EDGE_PATH,
+		"/soc/gic", "/soc/apcs", "/soc/rpmcc", "/soc/qcom,smp2p-adsp",
+		"/soc/qcom,smp2p-adsp/master-kernel", "/soc/qcom,smp2p-adsp/slave-kernel",
+		"/soc/regulator-ldoa3", "/soc/regulator-ldoa3/level",
+		"/soc/regulator-ldoa2", "/soc/regulator-ldoa2/level", "/reserved-memory/adsp" };
+	const char *booleans[] = { "/reserved-memory/adsp", "/soc/qcom,smp2p-adsp/slave-kernel",
+		"/soc/regulator-ldoa3/level", "/soc/regulator-ldoa2/level" };
+	const char *boolean_names[] = { "no-map", "interrupt-controller", "qcom,use-voltage-level", "qcom,use-voltage-level" };
+	const char *forbidden[] = { "power-domains", "iommus", "firmware-name" };
+	const unsigned int moved[] = { 1, 0x23800000, 0, 0x1e00000 };
+	const unsigned int overlap[] = { 0, 0x54000000, 0, 0x1000 };
+	const unsigned int malformed[] = { 0, 0x23800001, 0, 0x1e00000 };
+	unsigned char bytes[128], *value;
+	unsigned int i, bit;
+	int length, j;
+
+	for (i = 0; i < sizeof(properties) / sizeof(properties[0]); i++) {
+		pas_path = properties[i].path;
+		pas_property = properties[i].name;
+		memcpy(tree, pas_original, sizeof(tree));
+		value = fdt_getprop_w(tree, node(properties[i].path), properties[i].name, &length);
+		assert(value && length > 0 && length + 4 < (int)sizeof(bytes));
+		memset(bytes, 0, sizeof(bytes));
+		memcpy(bytes, value, length);
+		for (j = 0; j < length; j++) {
+			for (bit = 0; bit < 8; bit++) {
+				pas_byte = j;
+				pas_bit = bit;
+				value[j] ^= 1U << bit;
+				pas_invalid();
+				value[j] ^= 1U << bit;
+			}
+		}
+		for (j = 0; j <= length + 4; j++) {
+			if (j == length)
+				continue;
+			memcpy(tree, pas_original, sizeof(tree));
+			assert(!fdt_setprop(tree, node(properties[i].path), properties[i].name, bytes, j));
+			pas_invalid();
+		}
+		memcpy(tree, pas_original, sizeof(tree));
+		assert(!fdt_delprop(tree, node(properties[i].path), properties[i].name));
+		pas_invalid();
+	}
+	for (i = 0; i < sizeof(unavailable) / sizeof(unavailable[0]); i++) {
+		memcpy(tree, pas_original, sizeof(tree));
+		string(unavailable[i], "status", "disabled");
+		pas_invalid();
+	}
+	for (i = 0; i < sizeof(booleans) / sizeof(booleans[0]); i++) {
+		memcpy(tree, pas_original, sizeof(tree));
+		assert(!fdt_delprop(tree, node(booleans[i]), boolean_names[i]));
+		pas_invalid();
+		memcpy(tree, pas_original, sizeof(tree));
+		scalar(booleans[i], boolean_names[i], 1);
+		pas_invalid();
+	}
+	for (i = 0; i < sizeof(forbidden) / sizeof(forbidden[0]); i++) {
+		memcpy(tree, pas_original, sizeof(tree));
+		scalar(TOPAZ_AUDIO_PAS_PATH, forbidden[i], 1);
+		pas_invalid();
+	}
+	memcpy(tree, pas_original, sizeof(tree));
+	cells("/reserved-memory/adsp", "reg", moved, 4);
+	pas_valid();
+	memcpy(tree, pas_original, sizeof(tree));
+	cells("/reserved-memory/adsp", "reg", malformed, 4);
+	pas_invalid();
+	memcpy(tree, pas_original, sizeof(tree));
+	add("/reserved-memory/overlap");
+	cells("/reserved-memory/overlap", "reg", overlap, 4);
+	pas_invalid();
+	memcpy(tree, pas_original, sizeof(tree));
+	assert(!fdt_setprop(tree, node("/reserved-memory/adsp"), "reusable", NULL, 0));
+	pas_invalid();
+	memcpy(tree, pas_original, sizeof(tree));
+	assert(!topaz_audio_pas_check(tree, &(struct topaz_audio_fdt){}));
+	assert(topaz_audio_pas_check(tree, NULL));
+	checks += 2;
+}
+
+static void pas_apply_overlay(void)
+{
+	struct topaz_audio_fdt board = {}, partial;
+	const unsigned int clocks[] = { 0x60, 0 }, domains[] = { 0x61, 6, 0x61, 7 };
+	const unsigned int extended[] = { 0x50, 0, 282, 1, 0x53, 0, 1, 0x53, 1, 1,
+					0x53, 2, 1, 0x53, 3, 1 };
+	const unsigned int state[] = { 0x54, 0 }, memory[] = { 0, 0x53800000, 0, 0x1e00000 };
+	const char *removed[] = { "cx-supply", "mx-supply", "reg-names", "qcom,vdd_lpi_cx-uV-uA", "mx-uV-uA" };
+	char path[200];
+	unsigned int i;
+	int owner;
+
+	memcpy(tree, pas_original, sizeof(tree));
+	assert(!topaz_audio_check(tree, &board));
+	assert(!topaz_audio_pas_check(tree, &board));
+	partial = board;
+	memcpy(overlay, overlay_original, sizeof(overlay));
+	assert(!topaz_audio_overlay(overlay, &partial));
+	board.rpmcc = 0x60;
+	board.rpmpd = 0x61;
+	memcpy(overlay, overlay_original, sizeof(overlay));
+	assert(topaz_audio_overlay(overlay, &board));
+	assert(!memcmp(tree, pas_original, sizeof(tree)));
+	for (i = 0; i < 3; i++) {
+		assert(snprintf(path, sizeof(path), "%s/%s", TOPAZ_AUDIO_GPR_PATH,
+				topaz_audio_legacy_child(i)) < (int)sizeof(path));
+		assert(!fdt_del_node(tree, node(path)));
+	}
+	assert(!fdt_delprop(tree, node(TOPAZ_AUDIO_GPR_PATH), "reg"));
+	for (i = 0; i < sizeof(removed) / sizeof(removed[0]); i++)
+		assert(!fdt_delprop(tree, node(TOPAZ_AUDIO_PAS_PATH), removed[i]));
+	assert(!fdt_overlay_apply(tree, overlay));
+	owner = node(TOPAZ_AUDIO_PAS_PATH);
+	assert(topaz_audio_string(tree, owner, "compatible", "qcom,sm6225-adsp-pas"));
+	assert(topaz_input_cells(tree, owner, "clocks", clocks, 2));
+	assert(topaz_input_cells(tree, owner, "power-domains", domains, 4));
+	assert(topaz_input_cells(tree, owner, "interrupts-extended", extended, 16));
+	assert(topaz_input_cells(tree, owner, "qcom,smem-states", state, 2));
+	assert(topaz_fdt_u32(tree, owner, "memory-region", 0x52));
+	assert(topaz_input_cells(tree, node("/reserved-memory/adsp"), "reg", memory, 4));
+	assert(!fdt_getprop(tree, owner, "firmware-name", NULL));
+	for (i = 0; i < sizeof(removed) / sizeof(removed[0]); i++)
+		assert(!fdt_getprop(tree, owner, removed[i], NULL));
+	assert(topaz_audio_string(tree, node(TOPAZ_AUDIO_GPR_PATH "/service@1/dais"), "status", "disabled"));
+	assert(topaz_audio_string(tree, node(TOPAZ_AUDIO_GPR_PATH "/service@1/bedais"), "status", "disabled"));
+	assert(topaz_fdt_u32(tree, node("/soc/wcd937x-codec"), "qcom,cdc-micbias1-mv", 2700));
+	checks += 18;
+}
+
 int main(int argc, char **argv)
 {
 	FILE *file;
@@ -417,6 +697,9 @@ int main(int argc, char **argv)
 		assert(fwrite(tree, 1, fdt_totalsize(tree), file) == fdt_totalsize(tree));
 		assert(!fclose(file));
 	}
+	pas_fixture();
+	pas_mutations();
+	pas_apply_overlay();
 	printf("GPR fixture passed %u checks\n", checks);
 	return 0;
 }

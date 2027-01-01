@@ -1,49 +1,70 @@
 # Arsitektur ORCA
 
-ORCA menjalankan Linux ARM64 dengan userspace Alpine. Kernel menyediakan akses perangkat, penjadwalan, memori dan isolasi proses. BusyBox menjalankan PID 1, OpenRC mengatur layanan, dan apk mengelola paket. Klien Qt Quick menyediakan antarmuka pengguna.
+ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux. Arsitektur target ditetapkan pada 1 Januari 2027 dan terdiri dari enam lapisan. ORCA memelihara integrasi kernel, sistem dasar, kontrak aplikasi, antarmuka dan rilisnya sendiri. [Rencana migrasi](PLATFORM_MIGRATION.md) memisahkan target tersebut dari komponen yang sudah berjalan.
 
-## Profil eksekusi
+## Enam lapisan
 
-| Lingkungan | Jalur eksekusi | Cakupan |
+| Lapisan | Tanggung jawab | Batas dependensi |
 |---|---|---|
-| QEMU user | Program ARM64, loader musl dan pustaka target pada kernel host | Uji program, transaksi apk dan klien Qt dengan Weston. |
-| QEMU system `virt` | Image ORCA, initramfs Alpine, BusyBox init dan OpenRC | Boot penuh, driver virtio, layanan, diagnostik dan pratinjau linuxfb. |
-| Topaz | Kernel ORCA dengan konfigurasi Khaje dan DTS uji | Kompilasi objek dan DTB. Integrasi bootloader dan periferal masih terbuka. |
-| [Topaz userdebug](USERDEBUG.md) | Kernel ORCA, DTB firmware, rootfs ext4 pada UFS dan OpenRC | Pemeriksaan image lokal. Boot fisik dari UFS belum diuji. |
+| 01 ORCA Kernel | Kernel Linux yang dipelihara ORCA, driver, device tree, penjadwalan, memori dan isolasi. | API kernel Linux serta sumber upstream dan patch yang dikunci. |
+| 02 ORCA Core | Layanan sistem, proses, kebijakan keamanan, daya dan akses perangkat keras. OpenRC mengatur layanan pada tahap awal. | Antarmuka Linux dan pustaka sistem. Tidak memerlukan shell grafis. |
+| 03 ORCA Framework | API aplikasi, identitas, izin, siklus hidup dan akses layanan Core. | Kontrak milik ORCA dengan versi eksplisit. API awal tersedia untuk telemetri daya. |
+| 04 ORCA UI System | ORCA UI Toolkit, ORCA Graphics, compositor, input, teks, tata letak dan animasi. ORCA System UI menyediakan layar kunci, Beranda, status dan navigasi. | Framework serta backend grafis dan input Linux. Implementasi target masih memerlukan migrasi dari Qt. |
+| 05 ORCA Runtime | Eksekusi aplikasi native dan lingkungan kompatibilitas Android Runtime + Framework. | Siklus hidup serta izin ORCA. Lingkungan Android terisolasi dari Core dan System UI. |
+| 06 ORCA Applications | Aplikasi bawaan dan aplikasi pihak ketiga dengan paket serta metadata ORCA. | API publik Framework dan UI Toolkit. Aplikasi terpisah dari proses System UI. |
 
-[Keputusan arsitektur](DECISIONS.md) mencatat batas setiap profil. [Spesifikasi teknis](TECHNICAL_SPECIFICATION.md) memetakan direktori dan format artefak.
+```text
+ORCA Applications
+    ORCA UI Toolkit + ORCA Framework
+    ORCA Runtime
+    ORCA Core
+    ORCA Kernel
 
-## Init dan perangkat
+ORCA System UI → ORCA Graphics + compositor → DRM/KMS → panel
+Linux applications → optional Wayland/XWayland compatibility
+Android applications → isolated Android Runtime + Framework environment
+```
 
-[Inittab](../system/init/inittab) memanggil OpenRC untuk `sysinit`, `boot`, `default` dan `shutdown`. [Rootfs dasar](../build/rootfs/alpine.json) menjalankan `devfs` dan `sysfs` pada `sysinit`, `hostname` pada `boot` dan `killprocs` pada `shutdown`. Runlevel `default` awalnya kosong. Profil uji menambahkan layanan sesuai kebutuhan.
+Wayland dan XWayland menjadi jalur kompatibilitas opsional pada arsitektur target. Core, kontrak aplikasi native dan logika UI Toolkit perlu dapat dibangun serta diuji tanpa keduanya. Protokol transport permukaan native, format paket produksi dan ABI aplikasi stabil belum ditetapkan oleh implementasi saat ini. Definisi enam lapisan tidak menyatakan ketiga kontrak itu telah tersedia.
 
-Pada Topaz, kernel memasang ext4 dan devtmpfs sebelum memulai `/sbin/orca-init`. PID 1 memeriksa jenis filesystem, perangkat blok dan partisi lalu menjalankan BusyBox init. Pada QEMU, initramfs menyediakan konsol dan node perangkat. [Kconfig](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/drivers/base/Kconfig) menjelaskan batas `DEVTMPFS_MOUNT` saat memakai initramfs. Periksa pemasangan devtmpfs sejak awal dan uji event sambung serta lepas setelah sistem aktif. [Skrip mdev Alpine](ALPINE_PACKAGES.md#isi-paket-dasar) memakai antarmuka hotplug yang bergantung pada [UEVENT_HELPER](https://github.com/MiCode/Xiaomi_Kernel_OpenSource/blob/345999da0be9cd37afdf87b15449d30b585a7091/kernel/sysctl.c). Aktivasi hotplug dan pemilihan pengelola perangkat produksi masih terbuka.
+## Implementasi yang tersedia
 
-Gunakan sysfs, netlink, evdev, ALSA dan D-Bus sesuai kebutuhan. Bila compositor memerlukan udev dan pengelolaan seat, evaluasi eudev dan seatd. Hindari dua pengelola yang mengubah node perangkat yang sama.
+| Bagian | Implementasi saat ini |
+|---|---|
+| Kernel | Linux `7.3.11-orca`, patch dan konfigurasi ORCA, referensi driver Android terkunci. |
+| Sistem dasar | Profil native merakit toolchain, musl, BusyBox dan OpenRC dari sumber melalui external tree ORCA. Rakitan APK tetap tersedia untuk regresi sistem transisi. |
+| Core dan Framework awal | [Modul daya C](../core/power/power_supply.c) dan [header API](../framework/include/orca/power.h) berdiri terpisah dari Qt. Adaptor `Battery.h` memanggil modul ini melalui worker. Layanan lain masih banyak berada di shell. |
+| UI dan compositor | Qt Quick dan Qt Wayland Compositor menjadi implementasi transisi. Klien Linux memakai XDG Shell. XWayland belum terintegrasi. |
+| Graphics awal | Pustaka C referensi menyediakan surface RGBA8, clipping, fill dan blit dengan uji piksel serta batas memori. Integrasi compositor dan akselerasi perangkat belum tersedia pada pustaka ini. |
+| Runtime | Peluncuran Firefox dan alat pengujian Android masih berada di adaptor shell. Runtime native ORCA yang lengkap serta lingkungan Android belum tersedia. |
+| Aplikasi | Berkas, Setelan dan Terminal masih menyatu dengan shell. Pemisahan proses serta pemindahan ke API native merupakan pekerjaan migrasi. |
 
-## ABI dan kompilasi silang
+Daftar target tersimpan dalam [manifes platform](../build/platform/orca.json). [Roadmap](ROADMAP.md) dan [hasil integrasi](INTEGRATION.md) mencatat verifikasi yang sudah dilakukan. Paket dan lisensi upstream tetap dicatat selama maupun sesudah migrasi. Identitas sistem, nama pustaka atau tampilan saja belum memenuhi kriteria migrasi.
 
-Alat build berjalan pada x86_64. Header, objek awal, pustaka dan plugin target berasal dari sysroot `aarch64-linux-musl`. [Aturan kompilasi silang Qt](https://doc.qt.io/qt-6/cross-compiling-qt.html) mengharuskan alat host sesuai versi target. Periksa interpreter ELF, dependensi dan impor QML sebelum menjalankan klien. Pustaka host glibc dan HAL Android berbasis Bionic memakai ABI berbeda dari musl.
+## Core dan API native pertama
+
+`orca_power_read()` membaca Linux `power_supply` secara sinkron dan hanya membaca data. API C versi eksperimental 1 mengembalikan validitas setiap bidang, kondisi baterai tunggal atau ambigu, persentase, tegangan, siklus dan status pengisian. Data yang gagal dibaca tetap tidak tersedia. Fungsi ini tidak mengestimasi persentase, tidak mengubah register dan tidak mengendalikan pengisian.
+
+Implementasi C11 hanya memakai libc dan antarmuka Linux/POSIX. Header dapat dipakai dari C atau C++. Qt bertanggung jawab atas worker, sinyal dan terjemahan pada adaptor transisi. API ini belum menjadi layanan IPC dengan kontrol izin dan belum menjadi ABI aplikasi produksi.
+
+```sh
+make -C core BUILD_DIR=/var/tmp/orca-core-build
+/var/tmp/orca-core-build/orca-power
+python3 -B -m unittest discover -s tests/unit -p test_orca_power.py
+```
+
+Perintah tersebut membangun pustaka statis dan alat baca telemetri pada host. Hasil host tidak membuktikan fungsi perangkat Topaz.
+
+## Boot dan sistem dasar transisi
+
+[Inittab](../system/init/inittab) menjalankan BusyBox init sebagai PID 1 dan memanggil OpenRC untuk `sysinit`, `boot`, `default` serta `shutdown`. Pada Topaz, kernel memasang ext4 di UFS lalu menjalankan `/sbin/orca-init`. Pemeriksa init memverifikasi asal root sebelum meminta akses tulis. Kontrak itu dipertahankan selama bootstrap sistem dasar baru.
+
+Profil sistem dasar berbasis sumber akan dibangun paralel untuk konsol QEMU terlebih dahulu. Profil ini perlu menyediakan musl, BusyBox, OpenRC beserta dependensinya, tata letak sistem, akun, layanan awal dan inventaris sumber ORCA. Kontrak ELF serta jalur loader harus diperiksa secara terpisah dari konvensi paket Alpine. Resep awal source-base dan pemeriksaan konfigurasi tersedia. Kompilasi penuh serta uji boot sistem dasar baru masih diperlukan.
 
 ## Tampilan dan input
 
-[Pratinjau QEMU](QEMU.md) menggunakan framebuffer virtio, tablet virtual dan rendering perangkat lunak. Pengujian Wayland memakai klien Qt dan Weston headless. Pada perangkat fisik, jalur yang perlu divalidasi adalah sebagai berikut.
+ORCA Graphics memiliki tanggung jawab buffer, sinkronisasi, presentasi dan integrasi compositor. Backend memanfaatkan DRM/KMS, DMA-BUF dan driver Mesa yang cocok dengan perangkat. ORCA UI Toolkit akan memiliki API widget, teks, tata letak dan input sendiri. Pemakaian pustaka grafis upstream tetap memerlukan asal, versi serta lisensi yang jelas.
 
-```text
-Layar sentuh → evdev → libinput → compositor → klien Qt Quick
-Klien Qt Quick → buffer Wayland → compositor → DRM/KMS → panel
-```
+Jalur Topaz saat ini memakai Mesa Freedreno untuk merender dan simpledrm untuk presentasi ke framebuffer ABL pada panel IPS pengganti. Run `53116858329` menampilkan frame FD610 melalui DMA-BUF. Interval median 99–108 ms masih gagal memenuhi sasaran 60 Hz. Pemisahan arsitektur tidak menggantikan pekerjaan bandwidth, proteksi termal, input, daya dan suspend/resume.
 
-[Qt Wayland](https://doc.qt.io/qt-6/wayland-and-qt.html) memisahkan plugin klien dari compositor. [Mesa Alpine](https://github.com/alpinelinux/aports/blob/4948897631db1d0bc16932000e0a3c4eda7a99bc/main/mesa/APKBUILD) menyertakan Freedreno dengan backend `msm,virtio`. [Modul Android](https://github.com/xiaomi-topaz-dev/android_device_xiaomi_topaz-kernel/blob/87390d084636abd5ef6185a80cbd0ac8b445df27/modules/vendor_dlkm/modules.load) mencantumkan `msm_drm` dan `msm_kgsl`. Bila rendering hanya tersedia melalui KGSL, dukungan paket Mesa tersebut belum mencukupi.
-
-Uji [DRM/KMS](https://docs.kernel.org/gpu/drm-kms.html), node render, ABI, format dan modifier DMA-BUF, sinkronisasi, GBM, EGL serta renderer aktif. Catat scanout panel, rendering perangkat lunak dan akselerasi GPU secara terpisah. [Katalog Adreno](https://github.com/torvalds/linux/blob/87b69755cfd30f028f8f8822a7f1ea88036f7d88/drivers/gpu/drm/msm/adreno/a6xx_catalog.c) mencantumkan A610 dengan catatan khusus speedbin Khaje.
-
-### Pemilihan compositor
-
-| Kandidat | Pertimbangan |
-|---|---|
-| [Weston](https://wayland.pages.freedesktop.org/weston/toc/running-weston.html) | Acuan untuk menguji akses seat, DRM/KMS dan [libinput](https://wayland.freedesktop.org/libinput/doc/latest/what-is-libinput.html) secara terpisah dari antarmuka Qt. |
-| [wlroots](https://github.com/alpinelinux/aports/blob/6d0151845e85b8f94ce241e94250459f4a18f794/community/wlroots0.20/APKBUILD) | Menyediakan komponen untuk compositor khusus. Proyek perlu memelihara integrasi dan kebijakan jendela. |
-| [Qt Wayland Compositor](https://doc.qt.io/qt-6/qtwaylandcompositor-index.html) | Memungkinkan integrasi QML. Tinjau beban rendering serta ketentuan lisensi modul compositor. |
-
-Pemilihan produksi menunggu pengukuran latensi sentuhan, waktu antarbingkai, penggunaan memori, daya diam dan resume pada Topaz. [Layanan Android](ANDROID.md) tetap opsional dan terpisah dari sesi native.
+Adapter kompatibilitas Linux perlu memetakan jendela, fokus, clipboard, papan ketik, izin dan siklus aplikasi ke model ORCA. Integrasi XWayland memerlukan XWM pada compositor. Lingkungan Android memerlukan Binder, isolasi, pasangan image yang sah serta pemetaan layanan dan permukaan ke ORCA. Ketersediaan protokol atau paket belum membuktikan kompatibilitas aplikasi.

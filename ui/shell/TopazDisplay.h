@@ -8,6 +8,8 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
+#include <chrono>
+#include <functional>
 #include <limits>
 #include <drm/drm.h>
 #include <drm/drm_fourcc.h>
@@ -130,11 +132,15 @@ class TopazDisplay final
     }
 
 public:
-    void attach(QQuickWindow *window)
+    using PresentationSample = std::function<void(qint64, qint64, qint64, qint64)>;
+
+    void attach(QQuickWindow *window, const PresentationSample &sample = {})
     {
-        QObject::connect(window, &QQuickWindow::afterRendering, window, [this, window] {
+        QObject::connect(window, &QQuickWindow::afterRendering, window, [this, window, sample] {
             if (window->rendererInterface()->graphicsApi() != QSGRendererInterface::OpenGL)
                 fail("Qt graphics API");
+            using Clock = std::chrono::steady_clock;
+            const auto start = Clock::now();
             window->beginExternalCommands();
             const bool first = fd < 0;
             if (first) initialize();
@@ -145,8 +151,11 @@ public:
             // GLES window coordinates start at the bottom, KMS starts at the top.
             glBlitFramebuffer(0, 0, width, height, 0, height, width, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            const auto submitted = Clock::now();
             // simpledrm copies from shmem. Finish GPU writes before CPU scanout.
+            // This wait includes both the Qt scene and the blit.
             glFinish();
+            const auto finished = Clock::now();
             if (const auto error = glGetError()) fail("GL blit", error);
             window->endExternalCommands();
 
@@ -154,16 +163,27 @@ public:
             flip.crtc_id = crtc;
             flip.fb_id = buffer.fb;
             flip.flags = DRM_MODE_PAGE_FLIP_EVENT;
+            const auto commitStart = Clock::now();
             request(DRM_IOCTL_MODE_PAGE_FLIP, flip, "page flip");
+            const auto committed = Clock::now();
             pollfd pending{fd, POLLIN, 0};
             drm_event_vblank event{};
             if (poll(&pending, 1, 500) != 1 || !(pending.revents & POLLIN) ||
                 read(fd, &event, sizeof(event)) != sizeof(event) || event.base.type != DRM_EVENT_FLIP_COMPLETE)
                 fail("page flip completion");
+            const auto completed = Clock::now();
             next ^= 1;
             if (first) {
                 alarm(0);
                 qInfo("ORCA graphics: Adreno 610 first frame presented via DMA-BUF and simpledrm");
+            }
+            // Allocation/import belongs to startup, so omit that first frame.
+            if (sample && !first) {
+                const auto ns = [](auto elapsed) {
+                    return std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+                };
+                sample(ns(submitted - start), ns(finished - submitted),
+                       ns(committed - commitStart), ns(completed - committed));
             }
         }, Qt::DirectConnection);
         QObject::connect(window, &QQuickWindow::sceneGraphInvalidated, window, [this] {

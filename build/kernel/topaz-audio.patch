@@ -10,8 +10,8 @@
 +	depends on QCOM_TOPAZ_INPUT && QCOM_APR=y && SND_SOC_QDSP6=y
 +	select OF_OVERLAY
 +	help
-+	  Validate the Khaje ADSP GPR channel and adapt its APM and PRM services.
-+	  Keep PAS selection, codecs and disabled DMA consumers unchanged.
++	  Validate Khaje ADSP PAS resources for manual firmware startup.
++	  Adapt APM and PRM services with codecs and DMA consumers unchanged.
  
  config QCOM_PAS
  	tristate "Qualcomm generic PAS interface driver"

@@ -2,6 +2,8 @@
 
 Jalankan perintah dari akar repositori sebagai pengguna biasa pada Linux x86_64. Target program ORCA adalah ARM64. Pengujian unit dan perakitan rootfs tidak memerlukan ponsel.
 
+Untuk fondasi `main`, uji Core dan Graphics memakai GCC, G++, make, Python dan readelf tanpa Qt. Kompilasi silang sistem sumber dijalankan pada workflow native. Buildroot serta paket targetnya dikunci dalam [resep sumber](../build/native/source-base.json). Hasil awal merupakan konsol ARM64. Instruksi Qt dan paket Alpine di bawah tetap digunakan untuk regresi jalur transisi `alpine`.
+
 ## Pilih alat sesuai pekerjaan
 
 | Pekerjaan | Dependensi |
@@ -20,6 +22,8 @@ Pemeriksa membandingkan hash executable yang dikunci. Dua paket dengan nomor ver
 Untuk uji tanda tangan, siapkan bundel native privat dengan `python3 -B scripts/validation/prepare_openssl.py /var/tmp/orca-signature-tools`, lalu tetapkan `ORCA_OPENSSL=/var/tmp/orca-signature-tools/bin/openssl` pada lingkungan pengujian. Bundel memakai OpenSSL 3.5.10 serta loader musl sendiri tanpa memasang paket global. Pilih direktori keluaran baru. OpenSSL dari PATH dapat digunakan jika menyediakan ML-DSA-87. [Panduan keamanan](SECURITY.md#verifikasi-metadata) menjelaskan batas dan migrasi metadata.
 
 ## Direktori kerja
+
+Fondasi native [Core dan Framework](ARCHITECTURE.md#core-dan-api-native-pertama) dapat diuji dengan GCC C11 dan G++ C++17 tanpa Qt atau paket target Alpine. `make -C core BUILD_DIR=/var/tmp/orca-core-build` menghasilkan pustaka statis serta alat telemetri host. Perakitan shell di bawah masih memakai SDK Qt dan sysroot transisi.
 
 Gunakan sistem berkas Linux yang mendukung izin Unix, symlink dan eksekusi program untuk direktori sementara. Arahkan `TMPDIR` ke volume dengan ruang cukup saat merakit Qt. Simpan rootfs sebagai tar agar metadata tetap utuh saat dipindahkan.
 

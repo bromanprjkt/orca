@@ -1,0 +1,6 @@
+config BR2_PACKAGE_ORCA_GRAPHICS
+	bool "ORCA Graphics reference raster library"
+	help
+	  Build the experimental native RGBA8 raster interface and install
+	  its static library and public header into the development staging
+	  tree. This package does not start a compositor or enable a GPU.

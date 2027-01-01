@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "project": "ORCA",
+  "architecture_status": "MIGRATING",
+  "target": "independent-linux-mobile-os",
+  "target_architecture": "aarch64",
+  "initial_service_manager": "OpenRC",
+  "native_api": {
+    "language": "C",
+    "stability": "EXPERIMENTAL",
+    "power_revision": 1,
+    "graphics_revision": 1,
+    "header": "framework/include/orca/power.h",
+    "implementation": "core/power/power_supply.c"
+  },
+  "layers": [
+    {"id": "kernel", "name": "ORCA Kernel", "depends": [], "status": "IN_PROGRESS"},
+    {"id": "core", "name": "ORCA Core", "depends": ["kernel"], "status": "IN_PROGRESS"},
+    {"id": "framework", "name": "ORCA Framework", "depends": ["core"], "status": "IN_PROGRESS"},
+    {"id": "ui", "name": "ORCA UI System", "depends": ["framework"], "status": "IN_PROGRESS"},
+    {"id": "runtime", "name": "ORCA Runtime", "depends": ["framework"], "status": "PLANNED"},
+    {"id": "applications", "name": "ORCA Applications", "depends": ["framework", "ui", "runtime"], "status": "PLANNED"}
+  ],
+  "ui_components": ["ORCA UI Toolkit", "ORCA Graphics", "ORCA compositor", "ORCA System UI"],
+  "compatibility": {
+    "linux": {"protocols": ["Wayland", "XWayland"], "required_for_native": false},
+    "android": {"environment": "Android Runtime + Framework", "isolated": true, "required_for_native": false}
+  },
+  "transition": {
+    "base": "Alpine APK assembly",
+    "ui": "Qt Quick",
+    "compositor": "Qt Wayland Compositor",
+    "source_base": "CONFIGURATION_ONLY",
+    "native_toolkit": "NOT_IMPLEMENTED",
+    "graphics_reference": "UNIT_TESTED_HOST",
+    "native_runtime": "NOT_IMPLEMENTED",
+    "xwayland": "NOT_IMPLEMENTED",
+    "android_environment": "NOT_IMPLEMENTED"
+  }
+}

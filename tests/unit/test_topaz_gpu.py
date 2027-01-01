@@ -14,6 +14,24 @@ import kernel
 
 
 class TopazGpuTests(unittest.TestCase):
+    def test_runtime_opp_requests_the_locked_khaje_memory_bandwidth(self):
+        pin = kernel.SPEC["adreno_khaje"]["bandwidth"]
+        self.assertEqual(pin["gpu_hz"], 320000000)
+        self.assertEqual(pin["ddr_table_index"], 2)
+        self.assertEqual(pin["ddr_mhz"], 547)
+        peak = 547 * 1000000 * 8 // 1024
+        average = (25 * peak // 100000) * 1000
+        self.assertEqual(pin["peak_kBps"], peak)
+        self.assertEqual(pin["average_kBps"], average)
+        text = kernel.TOPAZ_GPU[2].read_text()
+        opp = text.split("opp-320000000 {", 1)[1].split("};", 1)[0]
+        self.assertRegex(opp, rf"opp-peak-kBps = <{peak}>;")
+        self.assertRegex(opp, rf"opp-avg-kBps = <{average}>;")
+        self.assertEqual(re.findall(r"opp-hz = /bits/ 64 <(\d+)>", text), ["320000000"])
+        self.assertIn("opp-supported-hw = <0x7>", opp)
+        for name in ("kgsl_bus.c", "adreno.c"):
+            self.assertRegex(pin["reference_sha256"][name], r"^[0-9a-f]{64}$")
+
     def test_adreno_initialization_errors_identify_the_failing_stage(self):
         text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
         for stage in ("GPU address space", "Adreno core", "Adreno GMU", "Adreno UBWC"):

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QDir>
+#include "../../framework/include/orca/power.h"
 #include <QFile>
 #include <QObject>
 #include <QThreadPool>
@@ -72,59 +72,28 @@ private:
         QString message = tr("Baterai belum terdeteksi.");
     };
 
-    static QByteArray attribute(const QDir &dir, const QString &name)
-    {
-        QFile file(dir.filePath(name));
-        if (!file.open(QFile::ReadOnly))
-            return {};
-        const auto data = file.read(32);
-        return data.size() < 32 ? data.trimmed() : QByteArray{};
-    }
-
-    static int number(const QDir &supply, const QString &key, int maximum)
-    {
-        const auto raw = attribute(supply, key);
-        bool ok = false;
-        const int value = raw.toInt(&ok);
-        return ok && value >= 0 && value <= maximum && raw == QByteArray::number(value) ? value : -1;
-    }
-
-    static Reading readBattery(const QDir &dir)
+    static Reading readBattery(const QString &directory)
     {
         Reading result;
-        QByteArray usbStatus;
-        bool found = false;
-        for (const auto &name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            const QDir supply(dir.filePath(name));
-            const auto type = attribute(supply, "type");
-            if (name == "topaz-usb" && type == "USB") {
-                const auto status = attribute(supply, "status");
-                const auto online = attribute(supply, "online");
-                if ((online == "1" && (status == "Charging" || status == "Not charging" || status == "Full"))
-                    || (online == "0" && status == "Discharging")) usbStatus = status;
-                continue;
-            }
-            if (type != "Battery" || attribute(supply, "scope") == "Device" ||
-                (supply.exists("present") && attribute(supply, "present") != "1"))
-                continue;
-            // Never present one pack's charge as a combined percentage.
-            if (found) {
-                Reading ambiguous;
-                ambiguous.message = tr("Beberapa baterai terdeteksi. Data gabungan belum tersedia.");
-                return ambiguous;
-            }
-            found = true;
-            result.percent = number(supply, "capacity", 100);
-            result.cycles = number(supply, "cycle_count", 65535);
-            const int uv = number(supply, "voltage_now", 6000000);
-            if (uv >= 1000000) result.millivolts = uv / 1000;
-            result.status = attribute(supply, "status");
-            result.message = result.percent < 0 ? tr("Persentase baterai tidak dapat dibaca.") : QString{};
+        orca_power_snapshot snapshot;
+        if (orca_power_read(QFile::encodeName(directory).constData(), &snapshot) != 0)
+            return result;
+        if (snapshot.state == ORCA_POWER_AMBIGUOUS) {
+            result.message = tr("Beberapa baterai terdeteksi. Data gabungan belum tersedia.");
+            return result;
         }
-        if (!found) return result;
-        if (result.status != "Charging" && result.status != "Full" && result.status != "Discharging"
-            && result.status != "Not charging") result.status.clear();
-        if (result.status.isEmpty() || result.status == "Unknown") result.status = usbStatus;
+        if (snapshot.state != ORCA_POWER_SINGLE_BATTERY) return result;
+        result.percent = snapshot.capacity_percent;
+        result.millivolts = snapshot.voltage_mv;
+        result.cycles = snapshot.cycle_count;
+        switch (snapshot.status) {
+        case ORCA_CHARGE_CHARGING: result.status = "Charging"; break;
+        case ORCA_CHARGE_FULL: result.status = "Full"; break;
+        case ORCA_CHARGE_DISCHARGING: result.status = "Discharging"; break;
+        case ORCA_CHARGE_NOT_CHARGING: result.status = "Not charging"; break;
+        default: break;
+        }
+        result.message = result.percent < 0 ? tr("Persentase baterai tidak dapat dibaca.") : QString{};
         return result;
     }
 

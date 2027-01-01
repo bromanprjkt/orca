@@ -1,6 +1,7 @@
 {
   "world": [
-    "firefox"
+    "firefox",
+    "mesa-dri-gallium"
   ],
   "target": "aarch64-linux-musl",
   "compositor": "Qt Wayland Compositor in orca-shell",
@@ -598,6 +599,13 @@
       "license": "MIT AND SGI-B-2.0 AND BSL-1.0",
       "repo": "main",
       "sha256": "c151685ee567613b887911424098fd38a2d6f86270f298d5b1e61bd8584ffc8e",
+      "version": "26.3.2-r0"
+    },
+    "mesa-dri-gallium": {
+      "aports_commit": "4948897631db1d0bc16932000e0a3c4eda7a99bc",
+      "license": "MIT AND SGI-B-2.0 AND BSL-1.0",
+      "repo": "main",
+      "sha256": "8163ae6339beef1e4f2d389b6cf723d1d0fba200c3d4bbe4ef0be862029ce090",
       "version": "26.3.2-r0"
     },
     "mesa-egl": {

@@ -1,0 +1,4 @@
+config BR2_PACKAGE_ORCA_CORE
+	bool "ORCA Core"
+	help
+	  Native ORCA Core telemetry library and read-only power diagnostic tool.

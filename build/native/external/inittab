@@ -1,0 +1,5 @@
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+::wait:/usr/libexec/orca/native-ready
+::shutdown:/sbin/openrc shutdown

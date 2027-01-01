@@ -514,6 +514,15 @@ private slots:
         QTRY_VERIFY(item("waylandClient"));
         auto *surfaceItem = qobject_cast<QWaylandQuickItem *>(item("waylandClient"));
         QVERIFY(surfaceItem);
+        QCOMPARE(compositor.defaultOutput()->scaleFactor(), qMax(1, qRound(window->devicePixelRatio())));
+        QVERIFY(qobject_cast<QWaylandQuickOutput *>(compositor.defaultOutput()));
+        QCOMPARE(item("waylandViewport")->width(), qreal(window->width()));
+        QCOMPARE(item("waylandViewport")->height(), qreal(window->height() - 48 - 34));
+        QVERIFY(!item("home"));
+        QVERIFY(!item("browserKeyboard"));
+        QVERIFY(!item("browserText"));
+        QVERIFY(!item("browserBackspace"));
+        QVERIFY(!item("browserEnter"));
         QTRY_VERIFY(surfaceItem->surface() && surfaceItem->surface()->hasContent());
         QTRY_COMPARE(compositor.defaultSeat()->keyboardFocus(), surfaceItem->surface());
         settle();
@@ -569,6 +578,8 @@ private slots:
         click("Firefox");
         QTRY_VERIFY(compositor.inputAllowed());
         received.clear();
+        environment.insert("ORCA_WAYLAND_FIXTURE", "wide-client");
+        client.setProcessEnvironment(environment);
         client.start(QCoreApplication::applicationFilePath(), {});
         QVERIFY(client.waitForStarted());
         QTRY_VERIFY(item("waylandClient"));
@@ -576,13 +587,15 @@ private slots:
         QVERIFY(textSurface);
         QTRY_VERIFY(textSurface->surface() && textSurface->surface()->hasContent());
         QCOMPARE(textSurface->surface()->client()->textInputProtocols(), QWaylandClient::TextInputProtocols{});
-        click("browserKeyboard");
-        QTRY_VERIFY(item("browserText"));
+        QTRY_VERIFY(textSurface->width() >= 552);
+        QVERIFY(textSurface->scale() < 1);
+        const auto fitted = textSurface->mapRectToItem(item("waylandViewport"), textSurface->boundingRect());
+        QVERIFY(fitted.left() >= -1 && fitted.right() <= item("waylandViewport")->width() + 1);
+        QVERIFY(fitted.top() >= -1 && fitted.bottom() <= item("waylandViewport")->height() + 1);
         QVERIFY(!compositor.sendText("a_b"));
         QVERIFY(!compositor.sendText("a:b"));
         QVERIFY(!compositor.sendText("A"));
-        item("browserText")->setProperty("text", "z.example/a-b");
-        click("key-Selesai");
+        QVERIFY(compositor.sendText("z.example/a-b"));
         const QList<int> expectedKeys{Qt::Key_Z, Qt::Key_Period, Qt::Key_E, Qt::Key_X,
             Qt::Key_A, Qt::Key_M, Qt::Key_P, Qt::Key_L, Qt::Key_E, Qt::Key_Slash,
             Qt::Key_A, Qt::Key_Minus, Qt::Key_B};
@@ -594,10 +607,80 @@ private slots:
             return pressed;
         };
         QTRY_COMPARE(keyPresses(), expectedKeys);
-        click("home");
+        swipe(QPoint(window->width() / 2, window->height() - 16),
+              QPoint(window->width() / 2, window->height() - 170));
         QVERIFY(!compositor.inputAllowed());
         QVERIFY(!seat->keyboardFocus());
         QVERIFY(!item("waylandClient"));
+    }
+
+    void waylandKeyboard()
+    {
+        QTemporaryDir runtime;
+        const auto previousRuntime = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        const auto restore = qScopeGuard([previousRuntime] {
+            if (previousRuntime.isNull()) qunsetenv("XDG_RUNTIME_DIR");
+            else qputenv("XDG_RUNTIME_DIR", previousRuntime);
+        });
+        ScreenLock lock(runtime.filePath("security"));
+        WaylandHost compositor(lock);
+        compositor.setSocketName("orca-keyboard-test");
+        compositor.create();
+        QVERIFY(compositor.isCreated());
+        Inventory inventory(runtime.path(), {});
+        AppServices services(inventory, true, {}, QStringLiteral("/bin/true"), &compositor);
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, &lock, &services, nullptr, false, nullptr, &compositor));
+        click("Firefox");
+        QProcess client;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("QT_QPA_PLATFORM", "wayland");
+        environment.insert("QT_QPA_PLATFORMTHEME", "generic");
+        environment.remove("QT_IM_MODULE");
+        environment.insert("QT_WAYLAND_TEXT_INPUT_PROTOCOL", "zwp_text_input_v3");
+        environment.insert("WAYLAND_DISPLAY", compositor.socketName());
+        environment.insert("ORCA_WAYLAND_FIXTURE", "text-client");
+        client.setProcessEnvironment(environment);
+        client.setProcessChannelMode(QProcess::MergedChannels);
+        client.start(QCoreApplication::applicationFilePath(), {});
+        QVERIFY(client.waitForStarted());
+        const auto stop = qScopeGuard([&client] { client.kill(); client.waitForFinished(2000); });
+        QByteArray received;
+        const auto receive = [&] { compositor.processWaylandEvents(); received += client.readAll(); return received; };
+        QTRY_VERIFY(item("waylandClient"));
+        QTRY_VERIFY2((receive(), compositor.keyboardRequested()), received.constData());
+        QTRY_VERIFY(receive().count("CLIENT_FRAME") >= 4);
+        QTRY_VERIFY(item("key-q"));
+        QVERIFY(!item("browserText"));
+        QVERIFY(!item("keyboardSelectAll"));
+        QVERIFY(!item("keyboardPaste"));
+        tapKeyboardKey("q");
+        QTRY_VERIFY2(receive().contains("CLIENT_TEXT q"), received.constData());
+        tapKeyboardKey("Hapus");
+        QTRY_VERIFY2(receive().contains("CLIENT_TEXT \n"), received.constData());
+        QVERIFY(compositor.sendText(QString::fromUtf8("é𐐀")));
+        QTRY_VERIFY2(receive().contains(QString::fromUtf8("CLIENT_TEXT é𐐀").toUtf8()), received.constData());
+        tapKeyboardKey("Selesai");
+        QTRY_VERIFY(receive().contains("CLIENT_ENTER"));
+        click("hideKeyboard");
+        QVERIFY(!compositor.keyboardRequested());
+        const auto point = item("waylandClient")->mapToScene(QPointF(40, 40)).toPoint();
+        const std::unique_ptr<QPointingDevice> touchDevice(QTest::createTouchDevice());
+        QTest::touchEvent(window, touchDevice.get()).press(0, point, window).commit();
+        QTest::touchEvent(window, touchDevice.get()).release(0, point, window).commit();
+        QTRY_VERIFY2((receive(), compositor.keyboardRequested()), received.constData());
+        capture("native-wayland-keyboard");
+        window->resize(320, 568);
+        settle();
+        QTRY_VERIFY(item("hideKeyboard"));
+        QVERIFY(item("key-q")->height() >= 44);
+        QVERIFY(item("waylandViewport")->height() > 0);
+        lock.lock();
+        QVERIFY(!compositor.keyboardRequested());
+        QVERIFY(!compositor.sendText("private"));
+        QTRY_VERIFY(!item("key-q"));
+        QTRY_COMPARE(client.state(), QProcess::NotRunning);
     }
 
     void waylandCompositorFailure()
@@ -647,6 +730,7 @@ private slots:
             {"ORCA_KMS_CARD", "/dev/dri/card0"}, {"QT_WAYLAND_HARDWARE_INTEGRATION", "wayland-egl"},
             {"QT_WAYLAND_CLIENT_BUFFER_INTEGRATION", "linux-dmabuf-v1"},
             {"QT_WAYLAND_IGNORE_BIND_DISPLAY", "1"},
+            {"QT_SCALE_FACTOR", "3"}, {"QT_SCREEN_SCALE_FACTORS", "3"}, {"QT_FONT_DPI", "288"},
             {"ORCA_WINDOW_SYSTEM", "wayland"}, {"WAYLAND_DISPLAY", "orca-client-test"}};
         QMap<QByteArray, QByteArray> previous;
         for (auto entry = injected.cbegin(); entry != injected.cend(); ++entry) {
@@ -661,6 +745,7 @@ private slots:
         });
         const auto environment = waylandClientEnvironment("orca-client-test");
         QCOMPARE(environment.value("QT_QPA_PLATFORM"), "wayland");
+        QCOMPARE(environment.value("GTK_IM_MODULE"), "wayland");
         QCOMPARE(environment.value("WAYLAND_DISPLAY"), "orca-client-test");
         QCOMPARE(environment.value("MOZ_SANDBOX_LOGGING"), "1");
         for (const auto *name : {"QT_QPA_EGLFS_INTEGRATION", "QT_QPA_FB_DRM", "QT_PLUGIN_PATH",
@@ -669,7 +754,7 @@ private slots:
                                  "MOZ_DISABLE_SOCKET_PROCESS_SANDBOX", "GBM_BACKENDS_PATH",
                                  "LIBGL_DRIVERS_PATH", "GBM_BACKEND", "ORCA_KMS_CARD",
                                  "QT_WAYLAND_HARDWARE_INTEGRATION", "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION",
-                                 "QT_WAYLAND_IGNORE_BIND_DISPLAY"})
+                                 "QT_WAYLAND_IGNORE_BIND_DISPLAY", "QT_SCALE_FACTOR", "QT_SCREEN_SCALE_FACTORS", "QT_FONT_DPI"})
             QVERIFY2(!environment.contains(name), name);
         Terminal terminal;
         QVERIFY(terminal.run("printf '%s/%s/%s' \"$QT_QPA_PLATFORM\" \"$WAYLAND_DISPLAY\" \"${QT_PLUGIN_PATH-unset}\""));
@@ -1843,6 +1928,32 @@ private slots:
         QCOMPARE(published.size(), 2);
         QVERIFY(timing->summary()["samples"].toInt() > count);
         window->contentItem()->setOpacity(1.0);
+    }
+
+    void presentationTiming()
+    {
+        QQuickWindow target;
+        FrameTiming timing(&target);
+        timing.recordPresentation(1000000, 2000000, 3000000, 4000000);
+        QCOMPARE(timing.summary()["blitSubmitSamples"].toInt(), 0);
+        timing.track(true);
+        timing.recordPresentation(0, 2000000, 3000000, 4000000);
+        timing.recordPresentation(1000000, -1, 3000000, 4000000);
+        QCOMPARE(timing.summary()["blitSubmitSamples"].toInt(), 0);
+        for (qint64 i = 1; i <= 241; ++i)
+            timing.recordPresentation(i * 1000000, i * 2000000, i * 3000000, i * 4000000);
+        const auto summary = timing.summary();
+        for (const auto *key : {"blitSubmitSamples", "gpuWaitSamples", "kmsSubmitSamples", "flipWaitSamples"})
+            QCOMPARE(summary[key].toInt(), 240);
+        QCOMPARE(summary["blitSubmitMedianMs"].toDouble(), 121.5);
+        QCOMPARE(summary["blitSubmitP95Ms"].toDouble(), 229.0);
+        QCOMPARE(summary["gpuWaitMedianMs"].toDouble(), 243.0);
+        QCOMPARE(summary["kmsSubmitMedianMs"].toDouble(), 364.5);
+        QCOMPARE(summary["flipWaitMedianMs"].toDouble(), 486.0);
+        timing.track(false);
+        const auto stopped = timing.summary();
+        timing.recordPresentation(1000000000, 2000000000, 3000000000, 4000000000);
+        QCOMPARE(timing.summary(), stopped);
     }
 
     void deviceDetails()

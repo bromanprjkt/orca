@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "machine": "virt",
+  "target": "aarch64",
+  "cpu": "cortex-a53",
+  "memory_mib": 256,
+  "cpus": 1,
+  "cold_boots": 2,
+  "timeout_seconds": 240,
+  "settle_seconds": 1,
+  "console_maximum_bytes": 1048576,
+  "rtc_base": "2027-01-01T00:00:00",
+  "qemu_host_lock": "tests/boot/qemu-linux.json",
+  "qemu_host_lock_sha256": "e3675e58b69aa3f8e6e8c2928a473b45c7ed5de9fe112b69074a0727916dac18",
+  "qemu_binary_sha256": "2856bd446a775479a6cac6472c557b53941e0c7cc18abce6726e3c72823a6cd8",
+  "qemu_host_origin": "Alpine x86_64 APK tools, executed privately on the host",
+  "cpio_generated": {
+    "buildroot_version": "2026.11",
+    "source": "fs/cpio/cpio.mk and fs/cpio/init in the pinned Buildroot archive",
+    "init_sha256": "b2b964a5b67f90fece2c83dad0986ae44189fc1b7128c5ed9a38c0ca38e89c90",
+    "init_mode": 493,
+    "console_mode": 402
+  },
+  "target_alpine_packages": false,
+  "guest_network": false,
+  "guest_disks": false,
+  "guest_image_modification": false,
+  "stop_method": "host signal after native default readiness",
+  "scope": "two independent cold boots, without shutdown or reboot coverage"
+}

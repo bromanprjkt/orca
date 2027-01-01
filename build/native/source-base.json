@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "target": "aarch64-linux-musl",
+  "kind": "source-built-console",
+  "buildroot": {
+    "version": "2026.11",
+    "url": "https://buildroot.org/downloads/buildroot-2026.11.tar.xz",
+    "sha256": "55ca95e9c864403ebd87e346110a68d8c079644e9922cd886872674e4797d616",
+    "license": "GPL-2.0-or-later",
+    "release_checksum_signature": "https://buildroot.org/downloads/buildroot-2026.11.tar.xz.sign",
+    "release_key_fingerprint": "AB07D806D2CE741FB886EE50B025BA8B59C36319"
+  },
+  "openrc": {
+    "version": "0.64.3",
+    "url": "https://github.com/OpenRC/openrc/archive/refs/tags/0.64.3.tar.gz",
+    "sha256": "bc956613454ef09b53d8080e6d1d2634d19276ab3c2195ef7fbcfda56e5b9f75",
+    "license": "BSD-2-Clause",
+    "license_sha256": "6ac2bf77510808fbec7dc86cbfbca98dfc4c6b47dc99e4ca77b5370e097d8e70"
+  },
+  "linux_headers": {
+    "version": "7.3.11",
+    "sha256": "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e"
+  },
+  "source_date_epoch": 1798761600,
+  "defconfig": "orca_virt_defconfig",
+  "package_hashes": "pinned Buildroot archive and ORCA external hash files",
+  "alpine_packages": false,
+  "qt": false,
+  "kernel_image": false,
+  "native_ui": false,
+  "verification": "CONFIGURATION_ONLY"
+}

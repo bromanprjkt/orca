@@ -21,7 +21,8 @@ PROJECT = ROOT / "ui/shell/orca.pro"
 TEST = ROOT / "tests/ui/shell_test.cpp"
 RESOURCES = PROJECT.with_name("shell.qrc")
 ASSETS = [PROJECT.parent / node.text for node in ET.parse(RESOURCES).iter("file")]
-SOURCES = [PROJECT, TEST, TEST.with_name("wayland_fixture.h"), Path(__file__).resolve(), glass_shader.SPEC, Path(glass_shader.__file__),
+SOURCES = [ROOT / "core/power/power_supply.c", ROOT / "framework/include/orca/power.h",
+           PROJECT, TEST, TEST.with_name("wayland_fixture.h"), Path(__file__).resolve(), glass_shader.SPEC, Path(glass_shader.__file__),
            RESOURCES, PROJECT.with_name("main.cpp"),
            PROJECT.with_name("Inventory.h"), PROJECT.with_name("Memory.h"),
            PROJECT.with_name("PackageOps.h"), PROJECT.with_name("Terminal.h"),

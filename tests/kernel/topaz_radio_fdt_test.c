@@ -134,6 +134,83 @@ static void bluetooth_rejections(void)
 	bluetooth_reason("Bluetooth UART already populated");
 }
 
+static void bluetooth_qcom(void)
+{
+	static const char * const rails[] = { "io", "xtal", "core", "pa" };
+	static const unsigned int levels[][4] = { { 1700000, 1900000, 1, 0 },
+		{ 1700000, 1900000, 1, 0 }, { 1304000, 1304000, 1, 0 },
+		{ 3000000, 3312000, 1, 0 } };
+	char old[64], name[64];
+	fdt32_t values[4], handle;
+	const fdt32_t *supply;
+	unsigned int i, j;
+
+	/* The locked bt/khaje-bt.dtsi overlay adds these beside the qca properties. */
+	assert(!fdt_setprop_string(tree, node(TOPAZ_BT_PATH), "compatible", "qcom,wcn3990"));
+	supply = fdt_getprop(tree, node(TOPAZ_BT_PATH), "qca,bt-sw-ctrl-gpio", NULL);
+	assert(supply);
+	memcpy(values, supply, 3 * sizeof(*values));
+	assert(!fdt_setprop(tree, node(TOPAZ_BT_PATH), "qcom,bt-sw-ctrl-gpio", values, 3 * sizeof(*values)));
+	for (i = 0; i < 4; i++) {
+		snprintf(old, sizeof(old), "qca,bt-vdd-%s-supply", rails[i]);
+		snprintf(name, sizeof(name), "qcom,bt-vdd-%s-supply", rails[i]);
+		supply = fdt_getprop(tree, node(TOPAZ_BT_PATH), old, NULL);
+		assert(supply);
+		handle = *supply;
+		assert(!fdt_setprop(tree, node(TOPAZ_BT_PATH), name, &handle, sizeof(handle)));
+		snprintf(name, sizeof(name), "qcom,bt-vdd-%s-config", rails[i]);
+		for (j = 0; j < 4; j++)
+			values[j] = cpu_to_fdt32(levels[i][j]);
+		assert(!fdt_setprop(tree, node(TOPAZ_BT_PATH), name, values, sizeof(values)));
+	}
+}
+
+static void bluetooth_overlay_rejections(void)
+{
+	static const char * const properties[] = { "qcom,bt-sw-ctrl-gpio",
+		"qcom,bt-vdd-io-supply", "qcom,bt-vdd-xtal-supply",
+		"qcom,bt-vdd-core-supply", "qcom,bt-vdd-pa-supply",
+		"qcom,bt-vdd-io-config", "qcom,bt-vdd-xtal-config",
+		"qcom,bt-vdd-core-config", "qcom,bt-vdd-pa-config" };
+	fdt32_t *value;
+	unsigned int i, j, count;
+	int length;
+
+	prepare();
+	bluetooth_qcom();
+	assert(!reason(TOPAZ_RADIO_BT));
+	for (i = 0; i < sizeof(properties) / sizeof(properties[0]); i++) {
+		prepare();
+		bluetooth_qcom();
+		value = fdt_getprop_w(tree, node(TOPAZ_BT_PATH), properties[i], &length);
+		assert(value && length > 0 && !(length % 4));
+		count = length / 4;
+		for (j = 0; j < count; j++) {
+			prepare();
+			bluetooth_qcom();
+			value = fdt_getprop_w(tree, node(TOPAZ_BT_PATH), properties[i], NULL);
+			value[j] ^= cpu_to_fdt32(1);
+			assert(reason(TOPAZ_RADIO_BT));
+		}
+		prepare();
+		bluetooth_qcom();
+		assert(!fdt_delprop(tree, node(TOPAZ_BT_PATH), properties[i]));
+		assert(reason(TOPAZ_RADIO_BT));
+		prepare();
+		bluetooth_qcom();
+		assert(!fdt_setprop(tree, node(TOPAZ_BT_PATH), properties[i], "x", 1));
+		assert(reason(TOPAZ_RADIO_BT));
+	}
+	prepare();
+	bluetooth_qcom();
+	assert(!fdt_setprop(tree, node(TOPAZ_BT_PATH), "compatible",
+			    "qcom,wcn3990\0qca,wcn3990", sizeof("qcom,wcn3990\0qca,wcn3990")));
+	assert(reason(TOPAZ_RADIO_BT));
+	prepare();
+	assert(!fdt_setprop_string(tree, node(TOPAZ_BT_PATH), "compatible", "qcom,wcn3990"));
+	assert(reason(TOPAZ_RADIO_BT));
+}
+
 static void mutations(void)
 {
 	static const struct { const char *path, *property; unsigned int feature; } fields[] = {
@@ -278,6 +355,7 @@ int main(int argc, char **argv)
 {
 	assert(argc == 3);
 	load(argv[1], original);
+	bluetooth_overlay_rejections();
 	bluetooth_rejections();
 	mutations();
 	apply(argv[2]);

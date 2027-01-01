@@ -1,6 +1,6 @@
 # Topaz userdebug
 
-Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 53108406709](INTEGRATION.md#uji-fisik-build-53108406709) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA, input serta telemetri kapasitas dan pengisian tersedia. Adreno membuat konteks FD610, lalu impor DMA-BUF gagal sehingga UI kembali ke CPU. Firefox berhenti dengan sinyal 11. Radio belum aktif.
+Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 53116858329](INTEGRATION.md#uji-fisik-build-53116858329) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA, input serta telemetri kapasitas dan pengisian tersedia. Adreno FD610 mempresentasikan frame lewat DMA-BUF dan simpledrm, dengan interval median 99–108 ms yang belum lancar. Firefox belum diuji ulang setelah crash sinyal 11 pada build sebelumnya. Radio belum aktif.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
 
@@ -102,7 +102,7 @@ python3 -B scripts/build/topaz_qt.py out/rootfs out/graphical/userdebug out/grap
 
 ## Build di GitHub Actions
 
-Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada `main` dengan `target=topaz` dan `image=true`. Pilih `qt=true` untuk sesi grafis atau `qt=false` untuk konsol. Push dengan perubahan sumber yang sesuai dapat meminta satu build melalui penanda `[build-topaz-console]` atau `[build-topaz-qt]`. Tanpa penanda, push biasa hanya memerlukan validasi ringan.
+Pilih [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) pada cabang transisi `alpine` dengan `target=topaz` dan `image=true`. Pilih `qt=true` untuk sesi grafis atau `qt=false` untuk konsol. Push pada cabang tersebut dengan perubahan sumber yang sesuai dapat meminta satu build melalui penanda `[build-topaz-console]` atau `[build-topaz-qt]`. Pada `main`, [workflow native](../.github/workflows/native-platform.yml) membangun fondasi dari sumber dan belum menghasilkan pasangan instalasi Topaz grafis.
 
 | Job | Hasil |
 |---|---|

@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+description="Verify the source-built ORCA Core console environment"
+
+depend() {
+    need sysfs
+    after localmount
+}
+
+start() {
+    ebegin "Checking ORCA native Core"
+    if ! /usr/bin/orca-power --help >/dev/null; then
+        eend 1 "ORCA Core executable failed"
+        return 1
+    fi
+    /usr/bin/orca-power || ewarn "Power telemetry is unavailable on this target"
+    printf 'ORCA_NATIVE_CORE_READY kernel=%s\n' "$(uname -r)"
+    eend 0
+}

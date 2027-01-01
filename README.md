@@ -1,10 +1,26 @@
 # ORCA
 
-ORCA adalah sistem operasi seluler berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Kernel ORCA menjalankan Alpine Linux ARM64 dengan musl, BusyBox dan OpenRC. Antarmuka ponsel menggunakan Qt Quick.
+ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Target platform terdiri dari ORCA Kernel, Core, Framework, UI System, Runtime dan Applications. OpenRC dipertahankan pada tahap awal. Wayland/XWayland serta lingkungan Android menjadi kompatibilitas opsional.
 
-**Status pada 31 Desember 2026.** [Boot UFS Topaz](documentation/INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC `default`. Laporan USB ORCA mengonfirmasi SMMU terikat, root ext4 baca-tulis dan laporan sentuhan tanpa error pada dua pembacaan. GPU, power serta volume bawah belum aktif dan kelancaran 60 Hz belum tercapai. Pratinjau QEMU ARM64 tersedia untuk pengujian antarmuka.
+**Status pada 1 Januari 2027.** `main` mengembangkan platform independen, sedangkan `alpine` mempertahankan jalur Alpine. [Transisi](documentation/PLATFORM_MIGRATION.md) masih berlangsung. Profil native membangun sistem dasar ARM64 dari sumber dan menyediakan Core daya serta pustaka raster C. Build grafis yang sudah diuji fisik masih memakai paket Alpine dan Qt. Runtime, toolkit serta compositor native ORCA yang lengkap belum tersedia.
 
-## Menjalankan ORCA
+[Uji fisik Topaz](documentation/INTEGRATION.md#uji-fisik-build-53116858329) mengonfirmasi root UFS, OpenRC, sentuhan, tombol, baterai, status pengisian serta frame Adreno FD610 melalui DMA-BUF/simpledrm. Interval median 99–108 ms masih gagal memenuhi sasaran 60 Hz. Wi-Fi, Bluetooth, modem dan audio belum aktif. Firefox masih memerlukan perbaikan serta pengujian perangkat.
+
+## Fondasi native pada main
+
+[Workflow platform native](.github/workflows/native-platform.yml) memisahkan uji Core/Graphics, kompilasi userspace sumber, kompilasi kernel dan dua uji boot konsol QEMU. Build penuh memakai penanda commit `[build-native]` atau dispatch manual. Profil awal memakai Buildroot terkunci sebagai alat bootstrap, musl, BusyBox dan OpenRC. Paket target Alpine serta Qt tidak disertakan.
+
+Pengembangan lokal memakai uji ringan dan konfigurasi sumber.
+
+```sh
+make -C core
+make -C graphics
+python3 -B scripts/build/native_base.py out/native-config --configure-only
+```
+
+Profil ini belum menyediakan antarmuka grafis native atau kontainer boot Topaz. Initramfs dipakai untuk uji `virt` yang sementara. Rancangan root produksi pada UFS tetap memerlukan integrasi tersendiri.
+
+## Menjalankan build transisi
 
 [Topaz userdebug](documentation/USERDEBUG.md) memakai Linux `7.3.11-orca` dan rootfs ext4 pada partisi `userdata` di UFS internal. Untuk instalasi baru, build konsol dan Qt menghasilkan pasangan `boot.img` serta `userdata.ext4` dari satu percobaan CI. Pembaruan kernel dengan rootfs lama memerlukan pemeriksaan kecocokan isi dan kontrak seperti pada [uji terakhir](documentation/INTEGRATION.md#benturan-konsumen-sde-saat-registrasi-smmu).
 
@@ -26,7 +42,7 @@ Perintah `./orca-qemu` tanpa argumen membuka `out/qemu-local`. Paket pembanding 
 | Target | Hasil pengujian | Batas |
 |---|---|---|
 | QEMU `virt` | Boot, OpenRC, reboot, shutdown, input virtual, UDP, Binder dan zRAM lulus. Shell berjalan dengan rendering perangkat lunak. | Performa GPU dan konsumsi daya pada ponsel belum diukur. |
-| Topaz | [Boot userdebug dari UFS](documentation/INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar), OpenRC, antarmuka dan dua pembacaan lima laporan [USB ORCA](documentation/TESTING.md#log-usb-topaz) terkonfirmasi. FTS mengirim laporan sentuhan. | Power dan volume bawah, GPU serta radio belum aktif. Interval frame gagal mencapai 60 Hz. Persistensi setelah reboot dan stabilitas USB jangka panjang belum diuji. |
+| Topaz | Root UFS, OpenRC, sentuhan, tombol, baterai, pengisian serta presentasi GPU terkonfirmasi pada build transisi. | Radio dan audio belum aktif. Interval frame gagal mencapai 60 Hz. Persistensi setelah reboot dan stabilitas USB jangka panjang belum diuji. |
 | Tapas | Profil Khaje dengan ID board tersendiri dan NFC dinonaktifkan. | DTB uji. Identitas dan periferal belum diperiksa pada unit Tapas. |
 
 [Profil grafis Topaz](documentation/USERDEBUG.md#layanan-profil-grafis) memuat jalur Adreno, pengaturan jaringan, pemantauan daya, zona waktu, PIN dan klien sidik jari. [Verifikasi lokal](documentation/INTEGRATION.md#profil-grafis-dan-layanan-topaz) menguji perangkat lunak. Firmware, fungsi periferal, penguncian dan persistensi masih memerlukan validasi di Topaz.

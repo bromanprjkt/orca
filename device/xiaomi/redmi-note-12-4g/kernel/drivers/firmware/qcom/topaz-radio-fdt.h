@@ -182,10 +182,14 @@ static inline const char *topaz_radio_bt_check(const void *fdt,
 	static const char * const property[] = { "pinctrl-0", "pinctrl-1", "pinctrl-2", "pinctrl-3" };
 	static const unsigned int reg[] = { 0x4a8c000, 0x4000 }, io[] = { 1700000, 1900000 };
 	static const unsigned int core[] = { 1304000, 1304000 }, pa[] = { 3000000, 3312000 };
+	static const unsigned int io_config[] = { 1700000, 1900000, 1, 0 };
+	static const unsigned int core_config[] = { 1304000, 1304000, 1, 0 };
+	static const unsigned int pa_config[] = { 3000000, 3312000, 1, 0 };
 	unsigned int irq[] = { 0, 0, 330, 4, board->gpio, 11, 4 };
 	unsigned int clocks[] = { board->gcc, 98 }, ctrl[] = { board->gpio, 87, 0 };
 	const fdt32_t *pins;
 	int bt = fdt_path_offset(fdt, TOPAZ_BT_PATH), uart = fdt_path_offset(fdt, TOPAZ_UART_PATH), len;
+	int qcom;
 	unsigned int i, j;
 
 	irq[0] = topaz_ufs_provider(fdt, "arm,gic-v3");
@@ -196,7 +200,8 @@ static inline const char *topaz_radio_bt_check(const void *fdt,
 	if (!irq[0] || !board->gcc || !board->gpio ||
 	    fdt_parent_offset(fdt, uart) != board->node[TOPAZ_QUP])
 		return "Bluetooth UART providers";
-	if (!topaz_ufs_names(fdt, bt, "compatible", "qca,wcn3990", sizeof("qca,wcn3990")) ||
+	qcom = topaz_ufs_names(fdt, bt, "compatible", "qcom,wcn3990", sizeof("qcom,wcn3990"));
+	if ((!qcom && !topaz_ufs_names(fdt, bt, "compatible", "qca,wcn3990", sizeof("qca,wcn3990"))) ||
 	    !topaz_ufs_names(fdt, uart, "compatible", "qcom,msm-geni-serial-hs", sizeof("qcom,msm-geni-serial-hs")))
 		return "Bluetooth compatible";
 	if (!topaz_input_cells(fdt, uart, "reg", reg, 2))
@@ -205,18 +210,28 @@ static inline const char *topaz_radio_bt_check(const void *fdt,
 		return "Bluetooth UART clocks";
 	if (!topaz_input_cells(fdt, uart, "interrupts-extended", irq, 7))
 		return "Bluetooth UART interrupts";
-	if (!topaz_input_cells(fdt, bt, "qca,bt-sw-ctrl-gpio", ctrl, 3))
+	if (!topaz_input_cells(fdt, bt, qcom ? "qcom,bt-sw-ctrl-gpio" : "qca,bt-sw-ctrl-gpio", ctrl, 3))
 		return "Bluetooth control GPIO";
 	if (fdt_first_subnode(fdt, uart) != -FDT_ERR_NOTFOUND)
 		return "Bluetooth UART already populated";
-	if (!topaz_storage_ldo(fdt, bt, "qca,bt-vdd-io-supply", 9, 1504000, 2000000, 1800000) ||
-	    !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-xtal-supply", 16, 1700000, 1900000, 1700000) ||
-	    !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-core-supply", 17, 1220000, 1304000, 1220000) ||
-	    !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-pa-supply", 23, 3200000, 3400000, 3200000) ||
-	    !topaz_input_cells(fdt, bt, "qca,bt-vdd-io-voltage-level", io, 2) ||
-	    !topaz_input_cells(fdt, bt, "qca,bt-vdd-xtal-voltage-level", io, 2) ||
-	    !topaz_input_cells(fdt, bt, "qca,bt-vdd-core-voltage-level", core, 2) ||
-	    !topaz_input_cells(fdt, bt, "qca,bt-vdd-pa-voltage-level", pa, 2))
+	if (qcom) {
+		if (!topaz_storage_ldo(fdt, bt, "qcom,bt-vdd-io-supply", 9, 1504000, 2000000, 1800000) ||
+		    !topaz_storage_ldo(fdt, bt, "qcom,bt-vdd-xtal-supply", 16, 1700000, 1900000, 1700000) ||
+		    !topaz_storage_ldo(fdt, bt, "qcom,bt-vdd-core-supply", 17, 1220000, 1304000, 1220000) ||
+		    !topaz_storage_ldo(fdt, bt, "qcom,bt-vdd-pa-supply", 23, 3200000, 3400000, 3200000) ||
+		    !topaz_input_cells(fdt, bt, "qcom,bt-vdd-io-config", io_config, 4) ||
+		    !topaz_input_cells(fdt, bt, "qcom,bt-vdd-xtal-config", io_config, 4) ||
+		    !topaz_input_cells(fdt, bt, "qcom,bt-vdd-core-config", core_config, 4) ||
+		    !topaz_input_cells(fdt, bt, "qcom,bt-vdd-pa-config", pa_config, 4))
+			return "Bluetooth PM6125 supplies";
+	} else if (!topaz_storage_ldo(fdt, bt, "qca,bt-vdd-io-supply", 9, 1504000, 2000000, 1800000) ||
+		   !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-xtal-supply", 16, 1700000, 1900000, 1700000) ||
+		   !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-core-supply", 17, 1220000, 1304000, 1220000) ||
+		   !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-pa-supply", 23, 3200000, 3400000, 3200000) ||
+		   !topaz_input_cells(fdt, bt, "qca,bt-vdd-io-voltage-level", io, 2) ||
+		   !topaz_input_cells(fdt, bt, "qca,bt-vdd-xtal-voltage-level", io, 2) ||
+		   !topaz_input_cells(fdt, bt, "qca,bt-vdd-core-voltage-level", core, 2) ||
+		   !topaz_input_cells(fdt, bt, "qca,bt-vdd-pa-voltage-level", pa, 2))
 		return "Bluetooth PM6125 supplies";
 	for (i = 0; i < 4; i++) {
 		pins = fdt_getprop(fdt, uart, property[i], &len);

@@ -40,6 +40,19 @@ class TopazRadioTests(unittest.TestCase):
                             "-o", binary], check=True, timeout=30)
             subprocess.run([binary], check=True, timeout=5)
 
+    def test_live_suppliers_require_phandles_for_consumers(self):
+        source = (DEVICE / "drivers/firmware/qcom/topaz-radio.c").read_text()
+        begin = source.index("static bool __init topaz_radio_live(")
+        end = source.index("static int __init topaz_radio_remove(", begin)
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "radio-live-production.h").write_text(source[begin:end])
+            binary = folder / "radio-live"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            "-I", folder, Path(__file__).with_name("topaz_radio_live_test.c"),
+                            "-o", binary], check=True, timeout=15)
+            subprocess.run([binary], check=True, timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()

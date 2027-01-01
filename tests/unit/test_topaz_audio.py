@@ -24,14 +24,18 @@ class TopazAudioTests(unittest.TestCase):
         self.assertNotIn('apr_audio_svc', text)
         self.assertNotIn('qcom,protection-domain', text)
 
-    def test_adapter_preserves_pas_and_hardware_ownership(self):
+    def test_adapter_prepares_manual_pas_and_preserves_dma_ownership(self):
         source = (AUDIO / "topaz-audio.c").read_text()
         overlay = (AUDIO / "topaz-audio.dtso").read_text()
         self.assertIn('topaz_audio_check(fdt, &board)', source)
         self.assertIn('topaz_audio_overlay(overlay, &board)', source)
         self.assertIn('of_changeset_detach_node', source)
         self.assertIn('of_changeset_revert', source)
-        self.assertIn('PAS and codec paths unchanged', source)
+        self.assertIn('topaz_audio_pas_check(fdt, &pas)', source)
+        self.assertIn('topaz_audio_pas_live(fdt, &pas)', source)
+        self.assertIn('manual boot, DMA disabled', source)
+        self.assertIn('of_reserved_mem_lookup', source)
+        self.assertIn('memblock_is_nomap', source)
         self.assertEqual(overlay.count('status = "disabled"'), 2)
         self.assertNotRegex(source + overlay,
                             r'\b(?:qcom_scm|qcom_pas|rproc_boot|regmap_write|write[lqbw]|'
@@ -48,6 +52,23 @@ class TopazAudioTests(unittest.TestCase):
         self.assertIn('topaz_bootfb_fdt(fdt)', text)
         self.assertIn('qcom,domain', text)
         self.assertNotRegex(text, r'of_device_is_compatible|of_overlay_fdt_apply')
+
+    def test_live_pas_requires_linux_reservation_and_provider_handles(self):
+        library = Path(os.environ.get("ORCA_LIBFDT_SOURCE", "/usr/include"))
+        if not (library / "libfdt.h").is_file():
+            self.skipTest("libfdt headers are needed for the live resource fixture")
+        source = (AUDIO / "topaz-audio.c").read_text()
+        begin = source.index("static const char *__init topaz_audio_pas_live(")
+        end = source.index("static int __init topaz_audio_remove_legacy(", begin)
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "audio-live-production.h").write_text(source[begin:end])
+            binary = folder / "audio-live-test"
+            subprocess.run(["cc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                            "-I", library, "-I", AUDIO, "-I", folder,
+                            Path(__file__).with_name("topaz_audio_live_test.c"), "-o", binary],
+                           check=True, timeout=15)
+            subprocess.run([binary], check=True, timeout=5)
 
     def test_production_fdt_decoder(self):
         location = os.environ.get("ORCA_LIBFDT_SOURCE")
@@ -67,7 +88,7 @@ class TopazAudioTests(unittest.TestCase):
             binary, overlay = folder / "audio-fdt-test", folder / "audio.dtbo"
             subprocess.run([dtc, "-@", "-I", "dts", "-O", "dtb", "-o", overlay,
                             AUDIO / "topaz-audio.dtso"], check=True, timeout=10)
-            subprocess.run([compiler, "-std=c11", "-D_GNU_SOURCE", "-Wall", "-Wextra",
+            subprocess.run([compiler, "-std=c11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra",
                             "-Werror", "-I", library, "-I", AUDIO,
                             Path(__file__).with_name("topaz_audio_fdt_test.c"),
                             *[library / (name + ".c") for name in names],

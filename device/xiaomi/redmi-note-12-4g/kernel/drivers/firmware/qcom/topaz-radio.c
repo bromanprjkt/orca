@@ -49,8 +49,8 @@ static bool __init topaz_radio_live(const char *path, const char *type,
 	bool valid = !node && !required;
 
 	if (node) {
-		valid = of_device_is_compatible(node, type);
-		if (valid)
+		valid = of_device_is_compatible(node, type) && (!handle || node->phandle);
+		if (valid && handle)
 			*handle = node->phandle;
 	}
 	of_node_put(node);
@@ -70,7 +70,7 @@ static bool __init topaz_radio_ldo(const char *name, u32 minimum, u32 maximum,
 	node = of_find_node_by_path(path);
 	snprintf(expected, sizeof(expected), "pm6125_%s", name);
 	if (node) {
-		valid = !of_property_read_string(node, "regulator-name", &actual) &&
+		valid = node->phandle && !of_property_read_string(node, "regulator-name", &actual) &&
 			!strcmp(actual, expected) &&
 			!of_property_read_u32(node, "regulator-min-microvolt", &low) && low == minimum &&
 			!of_property_read_u32(node, "regulator-max-microvolt", &high) && high == maximum;
@@ -178,11 +178,10 @@ static int __init topaz_radio_init(void)
 	gcc = of_find_node_by_phandle(input.gcc);
 	ret = of_property_read_bool(gcc, "xiaomi,topaz-ufs-clocks");
 	of_node_put(gcc);
-	if (!ret || !topaz_radio_live("/soc/rpm-glink/rpm-requests", "qcom,rpm-sm6225", &live[0], true)) {
+	if (!ret || !topaz_radio_live("/soc/rpm-glink/rpm-requests", "qcom,rpm-sm6225", NULL, true)) {
 		pr_warn("ORCA Topaz radio binding skipped (storage suppliers unavailable)\n");
 		return 0;
 	}
-	live[0] = 0;
 	if (IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)) {
 		reason = topaz_radio_modem_check(fdt, &board);
 		if (!reason && !topaz_radio_reserved(fdt, board.modem_mem))
