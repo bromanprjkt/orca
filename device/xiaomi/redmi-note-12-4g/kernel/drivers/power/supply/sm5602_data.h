@@ -12,14 +12,15 @@
 #define SM5602_OP_STATUS	0x11
 #define SM5602_PARAM_VERSION	0x1e
 
-/* The four known Topaz battery tables require version 1 or 2. Without a
- * pack ID accept only the stricter minimum. Never attempt recalibration.
+/* Known Topaz profiles use common version 6 and battery version 1 or 2.
+ * This minimum only permits read-only telemetry. It does not verify that
+ * the programmed battery profile matches the installed pack.
  */
 static inline int sm5602_ready(__u16 status, __u16 version)
 {
 	if (status == 0xffff || version == 0xffff || !(status & 0x10))
 		return -ENODATA;
-	if ((version >> 8) < 6 || (version & 0xff) < 2)
+	if ((version >> 8) < 6 || (version & 0xff) < 1)
 		return -ENODATA;
 	return 0;
 }

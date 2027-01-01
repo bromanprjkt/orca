@@ -28,7 +28,8 @@ BOARDS = {"topaz": SPEC["board_probe"], "tapas": SPEC["tapas_board_probe"]}
 PROFILES = ("virt", *BOARDS)
 DEVICE = ROOT / "device/xiaomi/redmi-note-12-4g/kernel"
 TREE = DEVICE.parent / "device-tree"
-GAUGE = [DEVICE / "drivers/power/supply" / f for f in ("sm5602_data.h", "sm5602_battery.c", "topaz_bq2589x.c")]
+GAUGE = [DEVICE / "drivers/power/supply" / f
+         for f in ("sm5602_data.h", "sm5602_battery.c", "topaz_bq2589x.c", "topaz_bq2589x_data.h")]
 CLOCKS = [DEVICE / "drivers/clk/qcom/gcc-khaje.c", DEVICE / "include/dt-bindings/clock/qcom,gcc-khaje.h"]
 GPU_CLOCKS = [DEVICE / "drivers/clk/qcom/gpucc-khaje.c",
               DEVICE / "include/dt-bindings/clock/qcom,gpucc-khaje.h"]

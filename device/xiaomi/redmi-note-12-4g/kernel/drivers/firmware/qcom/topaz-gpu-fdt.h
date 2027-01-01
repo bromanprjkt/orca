@@ -142,6 +142,7 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	};
 	static const unsigned int bin_reg[] = { 0x6006, 2 }, bits[] = { 5, 8 };
 	static const char names[] = "bi_tcxo\0gpll0_out_main\0gpll0_out_main_div";
+	static const char smmu_types[] = "qcom,qsmmu-v500\0qcom,adreno-smmu";
 	unsigned int gcc = board->gcc, cc_clks[] = { 0, 0, gcc, 73, gcc, 74 };
 	unsigned int mmu_clks[] = { gcc, 76, gcc, 77, 0, 0, 0, 12 };
 	int gpu, cc, mmu, bin, gic;
@@ -184,16 +185,30 @@ static inline const char *topaz_gpu_check(const void *fdt, const struct topaz_in
 	}
 	mmu = topaz_gpu_symbol(fdt, "kgsl_smmu", "/soc/kgsl-smmu@0x59a0000");
 	mmu_clks[4] = mmu_clks[6] = fdt_get_phandle(fdt, cc);
-	if (mmu < 0 || fdt_node_check_compatible(fdt, mmu, "qcom,qsmmu-v500") ||
-	    fdt_node_check_compatible(fdt, mmu, "qcom,adreno-smmu") ||
-	    !topaz_fdt_optional_count(fdt, mmu, "qcom,num-smr-override") ||
-	    !topaz_fdt_optional_count(fdt, mmu, "qcom,num-context-banks-override") ||
-	    !topaz_fdt_u32(fdt, mmu, "#iommu-cells", 2) || !topaz_fdt_u32(fdt, mmu, "#global-interrupts", 1) ||
-	    topaz_input_irq_parent(fdt, mmu) != fdt_get_phandle(fdt, gic) ||
-	    !topaz_input_cells(fdt, mmu, "reg", mmu_reg, 4) ||
-	    !topaz_input_cells(fdt, mmu, "interrupts", mmu_irq, 27) ||
-	    !topaz_input_cells(fdt, mmu, "clocks", mmu_clks, 8))
-		return "GPU SMMU";
+	if (mmu < 0)
+		return "GPU SMMU node or symbol";
+	/* Older downstream trees predate the additional Adreno compatible. */
+	if (!topaz_ufs_names(fdt, mmu, "compatible", smmu_types, sizeof(smmu_types)) &&
+	    !topaz_ufs_names(fdt, mmu, "compatible", smmu_types, sizeof("qcom,qsmmu-v500")))
+		return "GPU SMMU compatible";
+	if (!topaz_fdt_optional_count(fdt, mmu, "qcom,num-smr-override"))
+		return "GPU SMMU stream count";
+	if (!topaz_fdt_optional_count(fdt, mmu, "qcom,num-context-banks-override"))
+		return "GPU SMMU context count";
+	if (!topaz_fdt_u32(fdt, mmu, "#iommu-cells", 2))
+		return "GPU SMMU cells";
+	if (!topaz_fdt_u32(fdt, mmu, "#global-interrupts", 1))
+		return "GPU SMMU global IRQ count";
+	if (fdt_getprop(fdt, mmu, "interrupts-extended", NULL))
+		return "GPU SMMU interrupts-extended";
+	if (topaz_input_irq_parent(fdt, mmu) != fdt_get_phandle(fdt, gic))
+		return "GPU SMMU interrupt parent";
+	if (!topaz_input_cells(fdt, mmu, "reg", mmu_reg, 4))
+		return "GPU SMMU registers";
+	if (!topaz_input_cells(fdt, mmu, "interrupts", mmu_irq, 27))
+		return "GPU SMMU interrupts";
+	if (!topaz_input_cells(fdt, mmu, "clocks", mmu_clks, 8))
+		return "GPU SMMU clocks";
 	if (!topaz_gpu_legacy_iommu(fdt, fdt_get_phandle(fdt, mmu)))
 		return "legacy KGSL contexts";
 	return NULL;

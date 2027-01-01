@@ -33,7 +33,10 @@
     "license": "GPL-2.0-only",
     "reference_sha256": {
       "sm5602_fg.c": "1d1c0b23c5161639cdbcc5645303b891a076b80aa4df3c6434bd604d85a7f0f1",
-      "sm5602_fg.h": "d5d359335ec2a48ff56f05fec06c6210ca8f39c3e34d1e9ec009cd189f673466"
+      "sm5602_fg.h": "d5d359335ec2a48ff56f05fec06c6210ca8f39c3e34d1e9ec009cd189f673466",
+      "bq2589x_charger.c": "6df13c562a9b759001f158353e330813656ffec070367ff93f385742dfb0e1bd",
+      "bq2589x_charger.h": "747ff06f8fae18f765615373e09570481b48ac1fbd1d5221806de457bfd69273",
+      "bq2589x_reg.h": "c3555c9203d26063efb7240c678c0b631af6aeb1800b403c02c2a29b47fca4f5"
     },
     "patched_sha256": {
       "drivers/power/supply/Kconfig": "8ce5ae343e3214a7f6ad25a1a8a80f3e842ddea3da8047ace1cff35d6d718f34",
@@ -263,7 +266,9 @@
     "patched_sha256": {
       "drivers/firmware/qcom/Kconfig": "946e44d336cda914162879258b044f35588cc55c04aec99829778c7a9f647785",
       "drivers/firmware/qcom/Makefile": "f59e5906fef36ebe20181a8f3b2bd0c4e24fb9fd9b1969a1e1b46da14c92fdb8"
-    }
+    },
+    "legacy_smmu_reference": "https://raw.githubusercontent.com/topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees/dde629307b13e953b8a91391de4ab022fc32b869/qcom/msm-arm-smmu-bengal.dtsi",
+    "legacy_smmu_sha256": "2e04826fabe56ace1e990afdb9b458d23cb212ca5f1c451c7da1bb8ba3327a57"
   },
   "gpu_clocks": {
     "reference": "MiCode/Xiaomi_Kernel_OpenSource@345999da0be9cd37afdf87b15449d30b585a7091",

@@ -2,6 +2,31 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Uji USB build 53013369215, 1 Januari 2027
+
+Run `53013369215` untuk revisi `c59a975d79de` meluluskan tahap rootfs, Qt ARM64, kernel dan perakitan boot. Ketiga arsip yang diperlukan cocok dengan digest GitHub. Pemeriksaan lokal juga meluluskan manifes, sumber, konfigurasi tertanam, ext4 dan pasangan rootfs dengan kontainer boot. Log kompilasi kernel tidak memuat peringatan atau kesalahan. Transkrip Fastboot mengonfirmasi penghapusan `userdata`, penulisan seluruh 45 bagian rootfs, penulisan `boot_a` dan reboot. Perintah tersebut mempertahankan slot `b`. Pembacaan balik seluruh partisi belum dilakukan.
+
+**`PHYSICAL_DEVICE_TESTED` untuk boot dan USB, GPU belum aktif.** Laporan lengkap diterima langsung melalui protokol ORCA pada uptime sekitar 113 detik. Identitas rootfs cocok dengan manifes build. SHA-256 laporan adalah `a733690675be0a2728383b5f9700b2d702616a8b0622ca38daaa6d1dd071d4c7`. Laporan berikutnya mengonfirmasi UDC `configured` pada high-speed. Koneksi sempat tidak terlihat sebelum antarmuka ditemukan kembali.
+
+| Subsistem | Pengamatan | Batas hasil |
+|---|---|---|
+| UFS dan init | Root ext4 `rw`, OpenRC `default`, sesi Qt serta CPUFreq dua klaster tersedia. | Persistensi setelah reboot berulang belum diuji. |
+| Firmware GPU | Pemetaan vendor baca saja berhasil dan ZAP lokal ditemukan. Pencarian firmware selesai sebelum sesi grafis. | Autentikasi dan eksekusi shader melalui driver ORCA belum terverifikasi. |
+| GPU | Adaptor menolak `GPU SMMU`. Render node Adreno tidak tersedia dan Qt memakai perangkat lunak melalui linuxfb serta DRM dumb buffer. | Penyebab subkondisi SMMU belum dibedakan oleh log build ini. |
+| Waktu frame | Median antarbingkai 38,32–55,92 ms dan P95 98,01–123,96 ms pada laporan langsung. | Nilai refresh 60 Hz yang dilaporkan backend belum membuktikan 60 FPS atau scanout fisik. |
+| Baterai dan pengisian | Bus SE1 dan SM5602 terikat. Kapasitas, tegangan serta jumlah siklus tidak dapat dibaca. Monitor BQ belum terikat. | Persentase dan status pengisian tetap tidak tersedia. Tidak ada penulisan parameter baterai atau pengisi daya. |
+| Termal dan IIO | ADC5, ADC TM5 serta alarm PMIC terikat. Terdapat lima entri termal dan satu perangkat IIO. | Suhu aktual, kalibrasi, proteksi suhu dan sensor lain belum diuji. |
+| Input | FTS tidak melaporkan kesalahan dekoder atau I²C. Tiga perangkat tombol dan IRQ terkait tersedia. | Keluaran audio serta efek tombol volume belum terverifikasi. |
+| Multimedia dan radio | Sound card, Wi-Fi, Bluetooth, WWAN dan remoteproc belum terdaftar. | Konfigurasi driver built-in belum cukup untuk mengoperasikan perangkat tersebut. |
+
+Referensi device tree pada commit `dde629307b13e953b8a91391de4ab022fc32b869` memakai compatible tunggal `qcom,qsmmu-v500`. Referensi yang lebih baru menambahkan `qcom,adreno-smmu` dengan resource GPU SMMU yang sama. Keduanya dicatat beserta checksum pada manifes. Validator kini menerima tepat dua daftar tersebut, dengan pemeriksaan board, register, clock, IRQ, jumlah stream serta context bank dan reservasi ZAP tetap aktif. Properti `interrupts-extended` ditolak agar tidak menggantikan IRQ yang telah diperiksa. Daftar compatible lama merupakan kandidat penyebab penolakan pada perangkat. Log fisik sebelumnya belum menunjukkan subkondisi yang gagal.
+
+Diagnosis SMMU kini membedakan node atau simbol, compatible, jumlah stream serta context bank, ukuran sel, IRQ global, parent IRQ, register, daftar IRQ dan clock. Penolakan mencatat resource publik melalui path yang sudah ditentukan, panjang properti dan penanda compatible yang dikenal. Kelanjutan daftar IRQ dibatasi per delapan sel. Laporan USB mempertahankan 64 baris binding awal dengan batas 200 karakter per baris. Pesan kesiapan gauge dan remote wakeup yang berulang diringkas agar kesalahan probe monitor BQ tetap terlihat. Tidak ada dump device tree penuh.
+
+Fixture produksi menguji kedua daftar compatible, mutasi seluruh sel register, IRQ serta clock, parent IRQ yang diwariskan dan penolakan IRQ extended. Uji native, ASan dan UBSan lulus. Fixture awal gagal karena offset node belum diperbarui sesudah properti parent ditambahkan. Offset tersebut sudah diperbaiki dan bukti kegagalan tetap disimpan di luar repositori. Objek GPU dan input lulus kompilasi AArch64 tanpa diagnostik memakai konfigurasi lokal terarah. Percobaan awal memakai lokasi header dan direktori keluaran yang salah, lalu diulang dengan cache sumber serta header generated yang sesuai. Objek SM5602 serta monitor BQ juga lulus kompilasi AArch64 tanpa diagnostik. Seluruh 195 uji unit, pemeriksaan sintaks shell, actionlint dan pemeriksaan whitespace lulus. Kompilasi Image dengan konfigurasi produksi serta pengujian GPU fisik masih diperlukan.
+
+Pemeriksaan telemetri SM5602 kini menerima versi parameter common minimal 6 dan baterai minimal 1, sesuai profil Topaz publik. Bit inisialisasi serta penolakan nilai sentinel tetap berlaku. Batas tersebut menentukan kelayakan pembacaan dan belum memvalidasi kecocokan parameter dengan baterai terpasang. Monitor BQ menambahkan identitas PN 1 untuk SY6970D dan PN 4 untuk SC89890H dari referensi Xiaomi yang dikunci. Dekoder produksi memeriksa semua 256 nilai byte identitas dan status serta meneruskan kesalahan SMBus. Kedua driver tetap memakai pembacaan saja, tanpa REG0C, penulisan register atau inisialisasi ulang gauge. Identitas IC, versi parameter aktual, kapasitas dan status pengisian masih memerlukan verifikasi pada perangkat.
+
 ## Boot firmware dan perluasan driver, 1 Januari 2027
 
 Run `52997923455` untuk revisi `e107ffffd8e3` meluluskan keempat tahap build Topaz. Digest arsip, manifes, sumber, konfigurasi tertanam, ext4 dan pasangan kontainer boot lulus verifikasi lokal. Fastboot mengonfirmasi penghapusan serta penulisan `userdata`, penulisan `boot_a` dan reboot. Slot `b` serta pemilihan slot dipertahankan.

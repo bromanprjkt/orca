@@ -53,7 +53,15 @@ class TopazTest(unittest.TestCase):
                             Path(__file__).with_name("sm5602_test.c"), "-o", binary], check=True)
             subprocess.run([binary], check=True, timeout=5)
 
+    def test_bq2589x_decoding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "charger"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", kernel.GAUGE[0].parent,
+                            Path(__file__).with_name("topaz_bq2589x_test.c"), "-o", binary], check=True)
+            subprocess.run([binary], check=True, timeout=5)
+
     def test_profile_inputs_are_complete(self):
+        self.assertIn(kernel.DEVICE / "drivers/power/supply/topaz_bq2589x_data.h", kernel.GAUGE)
         for profile in kernel.PROFILES:
             settings = kernel_config.parse_config(kernel.inputs(profile))
             paths = kernel.objects_for(profile)

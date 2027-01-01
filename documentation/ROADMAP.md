@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 1 Januari 2027. [Uji fisik terbaru](INTEGRATION.md#boot-firmware-dan-perluasan-driver-1-januari-2027) pada run `52997923455` tertahan sebelum antarmuka terlihat. Foto tidak memperlihatkan panic dan pembacaan USB habis waktu. Revisi sebelumnya mencapai OpenRC serta root ext4 baca-tulis, dengan CPUFreq dua klaster, sentuhan dan tombol power berfungsi. GPU, keluaran audio dan radio belum aktif pada laporan fisik terakhir yang lengkap. Median interval frame sekitar 35–55 ms belum memenuhi target 60 Hz. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+Pembaruan 1 Januari 2027. [Uji fisik terbaru](INTEGRATION.md#uji-usb-build-53013369215-1-januari-2027) pada run `53013369215` mencapai OpenRC, root ext4 baca-tulis dan sesi Qt. USB ORCA memberikan laporan lengkap. Firmware ZAP lokal ditemukan melalui pemetaan vendor baca saja, tetapi adaptor masih menolak SMMU GPU. CPUFreq dua klaster dan sentuhan tersedia. Baterai terikat tanpa nilai telemetri, sementara monitor pengisian, keluaran audio serta radio belum aktif. Median interval frame sekitar 38–56 ms belum memenuhi target 60 Hz. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -33,10 +33,10 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
 | GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
-| Akselerasi Qt pada GPU Topaz | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52991784607 ditolak pada clock KGSL dan pemetaan vendor gagal. Run berikutnya tertahan sebelum antarmuka. Koreksi tunggu udev, batas waktu firmware dan startup USB awal lulus uji terarah. Eksekusi GPU masih memerlukan uji fisik. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53013369215 menemukan ZAP lokal dan mencapai Qt melalui perangkat lunak. GPU ditolak pada pemeriksaan SMMU. Dukungan dua daftar compatible referensi dan diagnosis per resource lulus fixture native serta sanitizer. Koreksi ini belum dipasang pada perangkat. Eksekusi GPU belum berhasil. |
 | Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
 | Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Modem, radio, sensor dan layanan di perangkat belum diuji. |
-| Baterai dan pengisian | `IN_PROGRESS` | `COMPILED` | Driver baca saja SM5602 dan BQ2589x dipilih pada I²C SE1. Persentase serta status pengisian belum terbaca pada uji perangkat. Diagnostik memisahkan binding, antarmuka yang hilang dan pembacaan gagal. Kontrol arus serta proteksi termal fisik belum teruji. |
+| Baterai dan pengisian | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53013369215 mengikat SM5602 pada SE1, tetapi telemetri ditolak pemeriksaan kesiapan. Monitor BQ belum terikat. Koreksi versi parameter gauge dan tambahan identitas SY6970D serta SC89890H lulus uji dekoder. Persentase dan status pengisian fisik belum terbaca. Kontrol arus serta proteksi termal belum teruji. |
 | CPUFreq dan pengukuran frame | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengaktifkan dua kebijakan qcom-cpufreq-hw dengan schedutil. Snapshot median interval 29–35 ms. Target 60 Hz belum tercapai. |
 | Tombol PM6125 dan penguncian layar | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengikat power, resin dan gpio-keys. Power berfungsi pada uji manual. Volume belum memberi efek yang diharapkan. |
 | PHY USB Femto v2 dan protokol ORCA | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Laporan lengkap run 52957689787 diterima lewat protokol ORCA. UDC configured pada laporan berikutnya. Koneksi masih memerlukan penyambungan ulang. |

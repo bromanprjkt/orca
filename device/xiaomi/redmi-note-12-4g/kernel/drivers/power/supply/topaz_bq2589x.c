@@ -2,11 +2,12 @@
 /* Topaz BQ2589x telemetry. Field definitions follow Linux bq25890_charger.c.
  * Read REG0B and REG14 only. REG0C contains latched faults, do not consume it.
  */
-#include <linux/bitfield.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/power_supply.h>
+
+#include "topaz_bq2589x_data.h"
 
 static const enum power_supply_property topaz_usb_props[] = {
 	POWER_SUPPLY_PROP_ONLINE,
@@ -18,23 +19,25 @@ static int topaz_usb_property(struct power_supply *psy,
 			      union power_supply_propval *val)
 {
 	struct i2c_client *client = power_supply_get_drvdata(psy);
-	int state = i2c_smbus_read_byte_data(client, 0x0b);
-	bool online;
+	struct topaz_bq2589x_state state;
+	int raw = i2c_smbus_read_byte_data(client, TOPAZ_BQ2589X_STATUS);
+	int ret;
 
-	if (state < 0)
-		return state;
-	online = (state & BIT(2)) && FIELD_GET(GENMASK(7, 5), state) != 7;
+	ret = topaz_bq2589x_decode(raw, &state);
+	if (ret)
+		return ret;
+
 	if (prop == POWER_SUPPLY_PROP_ONLINE) {
-		val->intval = online;
+		val->intval = state.online;
 		return 0;
 	}
 	if (prop != POWER_SUPPLY_PROP_STATUS)
 		return -EINVAL;
-	if (!online) {
+	if (!state.online) {
 		val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
 		return 0;
 	}
-	switch (FIELD_GET(GENMASK(4, 3), state)) {
+	switch (state.charge) {
 	case 0:
 		val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
 		break;
@@ -62,18 +65,16 @@ static int topaz_bq_probe(struct i2c_client *client)
 		.no_wakeup_source = true,
 	};
 	struct power_supply *psy;
-	int id, part;
+	int id;
 
 	if (client->addr != 0x6a)
 		return dev_err_probe(&client->dev, -ENODEV, "unsupported I2C address\n");
 	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_READ_BYTE_DATA))
 		return dev_err_probe(&client->dev, -ENODEV, "SMBus byte reads are unavailable\n");
-	id = i2c_smbus_read_byte_data(client, 0x14);
+	id = i2c_smbus_read_byte_data(client, TOPAZ_BQ2589X_ID);
 	if (id < 0)
 		return dev_err_probe(&client->dev, id, "failed to read chip identity\n");
-	part = FIELD_GET(GENMASK(5, 3), id);
-	if ((id & BIT(7)) || (part != 3 && part != 7 &&
-			      !(part == 0 && ((id & 3) == 1 || (id & 3) == 2))))
+	if (topaz_bq2589x_identify(id) < 0)
 		return dev_err_probe(&client->dev, -ENODEV, "unsupported chip identity\n");
 	psy = devm_power_supply_register(&client->dev, &topaz_usb_desc, &cfg);
 	if (IS_ERR(psy))

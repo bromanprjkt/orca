@@ -46,6 +46,109 @@ static void prepare(void)
 	assert(board.gcc && !reason);
 }
 
+static void check_smmu_diagnostics(void)
+{
+	static const struct { const char *property, *reason; } fields[] = {
+		{ "#iommu-cells", "GPU SMMU cells" },
+		{ "#global-interrupts", "GPU SMMU global IRQ count" },
+		{ "interrupt-parent", "GPU SMMU interrupt parent" },
+		{ "reg", "GPU SMMU registers" },
+		{ "interrupts", "GPU SMMU interrupts" },
+		{ "clocks", "GPU SMMU clocks" },
+	};
+	static const struct { const char *property, *reason; } counts[] = {
+		{ "qcom,num-smr-override", "GPU SMMU stream count" },
+		{ "qcom,num-context-banks-override", "GPU SMMU context count" },
+	};
+	const char *path = "/soc/kgsl-smmu@0x59a0000", *reason;
+	fdt32_t *value, invalid[] = { cpu_to_fdt32(1), cpu_to_fdt32(1) };
+	unsigned int i;
+	int mmu, len;
+
+	for (i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+		prepare();
+		value = fdt_getprop_w(tree, node(path), fields[i].property, &len);
+		assert(value && len >= 4);
+		value[0] ^= cpu_to_fdt32(1);
+		reason = topaz_gpu_check(tree, &board);
+		assert(reason && !strcmp(reason, fields[i].reason));
+	}
+	for (i = 0; i < sizeof(counts) / sizeof(counts[0]); i++) {
+		prepare();
+		mmu = node(path);
+		assert(!fdt_setprop_u32(tree, mmu, counts[i].property, 1));
+		assert(!topaz_gpu_check(tree, &board));
+		assert(!fdt_setprop_u32(tree, mmu, counts[i].property, 0));
+		reason = topaz_gpu_check(tree, &board);
+		assert(reason && !strcmp(reason, counts[i].reason));
+		assert(!fdt_setprop(tree, mmu, counts[i].property, invalid, sizeof(invalid)));
+		reason = topaz_gpu_check(tree, &board);
+		assert(reason && !strcmp(reason, counts[i].reason));
+	}
+	prepare();
+	assert(!fdt_setprop_string(tree, node(path), "compatible", "qcom,adreno-smmu"));
+	reason = topaz_gpu_check(tree, &board);
+	assert(reason && !strcmp(reason, "GPU SMMU compatible"));
+	prepare();
+	assert(!fdt_setprop(tree, node(path), "interrupts-extended", invalid, sizeof(invalid)));
+	reason = topaz_gpu_check(tree, &board);
+	assert(reason && !strcmp(reason, "GPU SMMU interrupts-extended"));
+	assert(!fdt_setprop(tree, node(path), "interrupts-extended", NULL, 0));
+	reason = topaz_gpu_check(tree, &board);
+	assert(reason && !strcmp(reason, "GPU SMMU interrupts-extended"));
+	prepare();
+	assert(!fdt_setprop_u32(tree, node("/soc"), "interrupt-parent",
+			       fdt_get_phandle(tree, node("/soc/interrupt-controller@f200000"))));
+	assert(!fdt_delprop(tree, node(path), "interrupt-parent"));
+	/* Adding a parent property moves the offsets of its descendants. */
+	board.node[TOPAZ_GCC] = node("/soc/clock-controller@1400000");
+	board.node[TOPAZ_XO] = node("/soc/clocks/xo_board");
+	assert(!topaz_gpu_check(tree, &board));
+	assert(!fdt_setprop_u32(tree, node("/soc"), "interrupt-parent", board.gcc));
+	reason = topaz_gpu_check(tree, &board);
+	assert(reason && !strcmp(reason, "GPU SMMU interrupt parent"));
+	prepare();
+	assert(!fdt_setprop_string(tree, node("/__symbols__"), "kgsl_smmu", "/soc/other"));
+	reason = topaz_gpu_check(tree, &board);
+	assert(reason && !strcmp(reason, "GPU SMMU node or symbol"));
+}
+
+static void check_legacy_smmu(const char *dtbo)
+{
+	static const char * const fields[] = { "reg", "interrupts", "clocks" };
+	const char *path = "/soc/kgsl-smmu@0x59a0000", *reason;
+	const char unknown[] = "qcom,qsmmu-v500\0qcom,unknown-smmu";
+	fdt32_t *value;
+	unsigned int i, j;
+	int mmu, len;
+
+	prepare();
+	mmu = node(path);
+	assert(!fdt_setprop_string(tree, mmu, "compatible", "qcom,qsmmu-v500"));
+	assert(!topaz_gpu_check(tree, &board));
+	for (i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+		value = fdt_getprop_w(tree, mmu, fields[i], &len);
+		assert(value && len > 0);
+		for (j = 0; j < (unsigned int)len / 4; j++) {
+			value[j] ^= cpu_to_fdt32(1);
+			assert(topaz_gpu_check(tree, &board));
+			value[j] ^= cpu_to_fdt32(1);
+		}
+	}
+	assert(!fdt_setprop_u32(tree, mmu, "#global-interrupts", 0));
+	assert(topaz_gpu_check(tree, &board));
+	assert(!fdt_setprop_u32(tree, mmu, "#global-interrupts", 1));
+	assert(!topaz_gpu_check(tree, &board));
+	assert(!fdt_setprop(tree, mmu, "compatible", unknown, sizeof(unknown)));
+	reason = topaz_gpu_check(tree, &board);
+	assert(reason && !strcmp(reason, "GPU SMMU compatible"));
+	assert(!fdt_setprop_string(tree, mmu, "compatible", "qcom,qsmmu-v500"));
+	load(dtbo, overlay);
+	assert(topaz_gpu_overlay(overlay, tree));
+	assert(!fdt_overlay_apply(tree, overlay));
+	assert(!fdt_node_check_compatible(tree, node(path), "qcom,sm6225-smmu-500"));
+}
+
 static void check_zap(const char *dtbo)
 {
 	const char *path = "/reserved-memory/gpu_region@55615000";
@@ -109,10 +212,12 @@ int main(int argc, char **argv)
 {
 	const char *gpu_path = "/soc/qcom,kgsl-3d0@5900000";
 	const char *targets[] = { gpu_path, gpu_path, gpu_path,
-		"/soc/clock-controller@5990000", "/soc/kgsl-smmu@0x59a0000",
+	"/soc/clock-controller@5990000", "/soc/kgsl-smmu@0x59a0000",
+	"/soc/kgsl-smmu@0x59a0000", "/soc/kgsl-smmu@0x59a0000",
 		"/soc/qcom,kgsl-iommu@59a0000", "/soc/qcom,kgsl-iommu@59a0000/gfx3d_user",
 		"/soc/qcom,kgsl-iommu@59a0000/gfx3d_secure" };
 	const char *properties[] = { "reg", "interrupts", "qcom,chipid", "clocks", "clocks",
+		"reg", "interrupts",
 		"reg", "iommus", "iommus" };
 	unsigned int i, j, cc, mmu;
 	int gpu, len;
@@ -120,6 +225,8 @@ int main(int argc, char **argv)
 
 	assert(argc == 3);
 	load(argv[1], original);
+	check_legacy_smmu(argv[2]);
+	check_smmu_diagnostics();
 	check_zap(argv[2]);
 	prepare();
 	value = fdt_getprop_w(tree, node(gpu_path), "clocks", &len);

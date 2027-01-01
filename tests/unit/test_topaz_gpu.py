@@ -14,6 +14,20 @@ import kernel
 
 
 class TopazGpuTests(unittest.TestCase):
+    def test_legacy_smmu_reference_and_bounded_diagnostics(self):
+        pin = kernel.SPEC["topaz_gpu"]
+        self.assertIn("/dde629307b13e953b8a91391de4ab022fc32b869/", pin["legacy_smmu_reference"])
+        self.assertTrue(pin["legacy_smmu_reference"].endswith("/qcom/msm-arm-smmu-bengal.dtsi"))
+        self.assertEqual(pin["legacy_smmu_sha256"],
+                         "2e04826fabe56ace1e990afdb9b458d23cb212ca5f1c451c7da1bb8ba3327a57")
+        source = kernel.TOPAZ_GPU[0].read_text()
+        self.assertIn('topaz_fdt_log_path(fdt, "GPU SMMU", "/soc/kgsl-smmu@0x59a0000")', source)
+        helper = (kernel.TOPAZ_INPUT[0].parent / "topaz-fdt-log.h").read_text()
+        self.assertIn("j < 16", helper)
+        for name in ("#iommu-cells", "#global-interrupts", "qcom,num-smr-override",
+                     "qcom,num-context-banks-override", "interrupts-extended"):
+            self.assertIn('"' + name + '"', helper)
+
     def test_catalog_preserves_bengal_and_adds_khaje_identity(self):
         text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
         additions = "\n".join(line[1:] for line in text.splitlines()

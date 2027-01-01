@@ -180,11 +180,17 @@ usb_debug_service() {
 usb_kernel_log() {
     # Preserve the one-time DT diagnostics even after the ring buffer wraps.
     if [ ! -s "$1/kernel-bindings.log" ]; then
-        dmesg | grep -F 'ORCA Topaz' | head -n 32 | cut -c1-200 >"$1/kernel-bindings.log" || :
+        dmesg | grep -F 'ORCA Topaz' | head -n 64 | cut -c1-200 >"$1/kernel-bindings.log" || :
     fi
     cat "$1/kernel-bindings.log"
     dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|sm5602|topaz-bq2589x|4a84000|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
-        grep -vF 'ORCA Topaz' | awk '/remote wakeup not configured/ { if (seen++) next } { print }' |
+        grep -vF 'ORCA Topaz' | awk '
+            /remote wakeup not configured/ { if (seen_usb++) next }
+            /sm5602-battery.*: telemetry unavailable until gauge initialization and parameter version are valid$/ {
+                if (seen_gauge++) next
+            }
+            { print }
+        ' |
         tail -n 32 | cut -c1-200 || :
     dmesg | usb_hardware_errors
 }

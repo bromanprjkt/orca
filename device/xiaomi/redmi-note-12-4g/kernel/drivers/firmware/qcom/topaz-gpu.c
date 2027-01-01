@@ -14,6 +14,34 @@
 
 extern const u8 __dtbo_topaz_adreno_begin[], __dtbo_topaz_adreno_end[];
 
+static void __init topaz_gpu_log_smmu(const void *fdt)
+{
+	const fdt32_t *value;
+	char line[160];
+	int node, len, i, j, size;
+
+	topaz_fdt_log_path(fdt, "GPU SMMU", "/soc/kgsl-smmu@0x59a0000");
+	node = fdt_path_offset(fdt, "/soc/kgsl-smmu@0x59a0000");
+	if (node < 0)
+		return;
+	fdt_getprop(fdt, node, "compatible", &len);
+	pr_info("ORCA Topaz DT GPU SMMU types bytes %d qsmmu-v500 %d adreno-smmu %d\n",
+		len, !fdt_node_check_compatible(fdt, node, "qcom,qsmmu-v500"),
+		!fdt_node_check_compatible(fdt, node, "qcom,adreno-smmu"));
+	value = fdt_getprop(fdt, node, "interrupts", &len);
+	pr_info("ORCA Topaz DT GPU SMMU interrupt bytes %d\n", len);
+	if (!value || len <= 0 || len % 4 || len > 128)
+		return;
+	/* The shared logger prints the first 16 cells. Keep the remainder bounded. */
+	for (i = 16; i < len / 4; i += 8) {
+		size = scnprintf(line, sizeof(line), "GPU SMMU interrupts %d/%d", i, len / 4);
+		for (j = i; j < len / 4 && j < i + 8; j++)
+			size += scnprintf(line + size, sizeof(line) - size, " %x",
+					  fdt32_to_cpu(value[j]));
+		pr_info("ORCA Topaz DT %s\n", line);
+	}
+}
+
 static void __init topaz_gpu_log_zap(const void *fdt)
 {
 	const fdt32_t *value;
@@ -125,6 +153,7 @@ static int __init topaz_gpu_init(void)
 	if (reason) {
 		pr_warn("ORCA Topaz GPU binding rejected (%s)\n", reason);
 		topaz_fdt_log_node(fdt, "GPU", "qcom,kgsl-3d0");
+		topaz_gpu_log_smmu(fdt);
 		topaz_gpu_log_zap(fdt);
 		return 0;
 	}
