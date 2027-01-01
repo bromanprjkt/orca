@@ -5,15 +5,19 @@ for argument in $(cat /proc/cmdline); do
     [ "$argument" != orca.native_ui_lab=1 ] || requested=1
 done
 [ "$requested" = 1 ] || exit 0
-trap 'echo ORCA_NATIVE_UI_FAILED' EXIT
+stage=board
+trap 'printf "ORCA_NATIVE_UI_FAILED stage=%s\n" "$stage"' EXIT
 # Root applications are restricted to this explicit diskless QEMU laboratory.
 # The default console does not start the compositor or grant app permissions.
 grep -aqF linux,dummy-virt /proc/device-tree/compatible
+stage=framebuffer
 [ -c /dev/fb0 ]
+stage=geometry
 IFS=, read -r width height < /sys/class/graphics/fb0/virtual_size
 case "$width:$height" in *[!0-9:]*|:*|*:) exit 1 ;; esac
 [ "$width" -ge 240 ] && [ "$width" -le 2048 ]
 [ "$height" -ge 320 ] && [ "$height" -le 2048 ]
+stage=input
 input=
 for path in /sys/class/input/event*/device/name; do
     [ -f "$path" ] || continue
@@ -26,8 +30,10 @@ for path in /sys/class/input/event*/device/name; do
     esac
 done
 [ -n "$input" ] && [ -c "$input" ]
+stage=runtime_directory
 mkdir -m 0700 /run/orca-ui-lab
 printf 'ORCA_NATIVE_UI_START width=%s height=%s\n' "$width" "$height"
+stage=compositor
 exec /usr/bin/orca-compositor --socket /run/orca-ui-lab/display \
     --width "$width" --height "$height" --fbdev /dev/fb0 --input "$input" \
     --shell /usr/bin/orca-system-ui --shell-arg --lab-allow-root

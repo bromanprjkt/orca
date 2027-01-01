@@ -1,9 +1,13 @@
 import io
 import json
+import os
 from pathlib import Path
 import socket
+import subprocess
 import sys
 import tempfile
+import time
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,11 +20,62 @@ class NativeUiBootTests(unittest.TestCase):
         args = ui_boot.arguments(ui_boot.boot.configuration(), Path("/tmp/private/qmp.sock"))
         self.assertEqual(args[args.index("-nic") + 1], "none")
         self.assertEqual(args[args.index("-display") + 1], "none")
-        self.assertIn("virtio-gpu-pci,xres=720,yres=1600", args)
-        self.assertIn("virtio-tablet-pci", args)
+        self.assertEqual(args[args.index("-global") + 1], "virtio-mmio.force-legacy=false")
+        devices = [args[index + 1] for index, value in enumerate(args) if value == "-device"]
+        self.assertEqual(devices, ["virtio-gpu-device,xres=720,yres=1600", "virtio-tablet-device"])
+        options = ui_boot.boot.kernel.parse_config(ui_boot.boot.kernel.inputs("virt"))
+        self.assertEqual(options["VIRTIO_MMIO"], "y")
+        for name in ("DRM_VIRTIO_GPU", "VIRTIO_INPUT", "INPUT_EVDEV"):
+            self.assertEqual(options[name], "y")
         self.assertNotIn("-drive", args)
         self.assertNotIn("-fsdev", args)
         self.assertIn("orca.native_ui_lab=1", args[args.index("-append") + 1])
+
+    def test_guest_failure_marker_is_retained_with_a_bounded_stage(self):
+        # A pipe exercises the real capture path without emulation.
+        for data, expected in (
+                (b"ORCA_NATIVE_UI_FAILED stage=framebuffer\n", "ORCA_NATIVE_UI_FAILED stage=framebuffer"),
+                (b"ORCA_NATIVE_UI_FAILED stage=board\x1b[31m private text\n", "ORCA_NATIVE_UI_FAILED stage=board"),
+                (b"Kernel panic - private text\n", "Kernel panic")):
+            read_fd, write_fd = os.pipe()
+            with os.fdopen(read_fd, "rb") as reader, os.fdopen(write_fd, "wb") as writer:
+                vm = ui_boot.VirtualMachine.__new__(ui_boot.VirtualMachine)
+                vm.console, vm.log = bytearray(), io.BytesIO()
+                vm.deadline = time.monotonic() + 5
+                vm.vm = SimpleNamespace(stdout=reader, poll=lambda: None)
+                writer.write(data)
+                writer.flush()
+                with self.subTest(data=data), self.assertRaises(ValueError) as raised:
+                    vm.pump(0)
+                self.assertEqual(str(raised.exception), "native graphical guest reported failure (" + expected + ")")
+                self.assertEqual(vm.log.getvalue(), data)
+                self.assertNotIn("private", str(raised.exception))
+
+    def test_guest_lab_preconditions_report_the_failing_stage(self):
+        source = (ROOT / "build/native/external/native-ui-check").read_text()
+        with tempfile.TemporaryDirectory(prefix="orca-ui-prerequisites-") as temporary:
+            root = Path(temporary)
+            cmdline, compatible, framebuffer = (root / name for name in ("cmdline", "compatible", "fb0"))
+            script = root / "native-ui-check"
+            script.write_text(source.replace("/proc/cmdline", str(cmdline))
+                             .replace("/proc/device-tree/compatible", str(compatible))
+                             .replace("/dev/fb0", str(framebuffer)))
+            cmdline.write_text("orca.native_ui_lab=1\n")
+            compatible.write_bytes(b"linux,dummy-virt\0")
+            framebuffer.write_bytes(b"a regular file is never a framebuffer")
+            for case in ("framebuffer", "board", "disabled"):
+                if case == "board":
+                    compatible.write_bytes(b"unrelated,board\0")
+                if case == "disabled":
+                    cmdline.write_text("console=ttyAMA0\n")
+                result = subprocess.run(["/bin/sh", script], capture_output=True, text=True, timeout=5)
+                with self.subTest(case=case):
+                    if case == "disabled":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout, "")
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.stdout, "ORCA_NATIVE_UI_FAILED stage=" + case + "\n")
 
     def test_screen_parser_checks_dimensions_pixels_size_and_symlinks(self):
         # Pixel fixtures test the parser only and never represent an emulator run.

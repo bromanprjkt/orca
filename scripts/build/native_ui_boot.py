@@ -36,8 +36,12 @@ def source_digest():
 def arguments(config, qmp_path):
     args = boot.arguments(config)
     args[-1] = "console=ttyAMA0 rdinit=/sbin/init panic=-1 orca.native_ui_lab=1"
-    return args + ["-device", f"virtio-gpu-pci,xres={WIDTH},yres={HEIGHT}",
-                   "-device", "virtio-tablet-pci", "-qmp", f"unix:{qmp_path},server=on,wait=off"]
+    # The virt kernel provides VIRTIO_MMIO and does not enable PCI. Let QEMU
+    # attach these devices to the virtio-mmio transports described by its DT.
+    # virtio-input requires VERSION_1, which the legacy MMIO mode omits.
+    return args + ["-global", "virtio-mmio.force-legacy=false",
+                   "-device", f"virtio-gpu-device,xres={WIDTH},yres={HEIGHT}",
+                   "-device", "virtio-tablet-device", "-qmp", f"unix:{qmp_path},server=on,wait=off"]
 
 
 def check_screen(path, application=False):
@@ -105,8 +109,10 @@ class VirtualMachine:
                 require(len(retained) == len(data), "native graphical console exceeds limit")
         require(self.vm.poll() is None, "native graphical VM exited unexpectedly")
         text = self.console.decode("utf-8", errors="replace")
-        require(not re.search(r"Kernel panic|Oops:|BUG:|ORCA_NATIVE_\w+_FAILED", text),
-                "native graphical guest reported failure")
+        failure = re.search(r"Kernel panic|Oops:|BUG:|ORCA_NATIVE_\w+_FAILED"
+                            r"(?: stage=[a-z][a-z0-9_-]{0,31}\b)?", text)
+        if failure is not None:
+            raise ValueError("native graphical guest reported failure (" + failure[0] + ")")
 
     def wait(self, marker, after=0):
         while marker.encode() not in self.console[after:].replace(b"\r", b""):
