@@ -5,14 +5,13 @@ toolkit draws into an ORCA Graphics RGBA surface. System UI uses ORCA Surface
 IPC, ORCA Core power readings, and ORCA Runtime process management.
 
 The initial interface provides an unauthenticated preview lock, Home, read-only
-battery settings, and a separate full-screen Calculator process. The preview
+battery settings, and separate full-screen Calculator and Terminal processes. The preview
 lock displays its authentication limit on screen. It does not protect secrets or
 provide a PIN boundary. The compositor owns input focus and the bottom Home
 gesture. No radio or audio state is fabricated.
 
 Text currently uses original 5×7 glyphs authored in `toolkit.c`. It supports
-printable ASCII, displays lowercase letters as uppercase, and has no shaping or
-Unicode fallback. This is a small initial interface with fixed pages. It does
+printable ASCII with distinct lowercase glyphs and has no shaping or Unicode fallback. This is a small initial interface with fixed pages. It does
 not preserve the Qt interface's styling, accessibility, animations, or application
 catalogue.
 
@@ -36,7 +35,7 @@ make -C applications/native BUILD_DIR="$BUILD_ROOT/applications" \
 
 Cross-compilation uses the same Makefiles with `CC`, `AR`, `CPPFLAGS`, `CFLAGS`
 and `LDFLAGS` supplied by the source build. The build outputs are
-`liborca-ui.a`, `orca-system-ui`, and the Calculator application bundle.
+`liborca-ui.a`, `orca-system-ui`, and the Calculator and Terminal application bundles.
 
 System UI requires a compositor-inherited descriptor. Starting it as an ordinary
 application is rejected. The compositor launches it using `--shell`, passes
@@ -47,6 +46,9 @@ The default bundle path is `/usr/lib/orca/applications`. The power reader uses
 `/sys/class/power_supply`. Development options `--applications` and
 `--power-sysfs` select explicit fixture directories. Apps run as the current
 identity. Root launch requires `--lab-allow-root`, reserved for an isolated VM.
+Terminal always rejects root and has no lab bypass. The initial launcher keeps
+one application process. Selecting the other application terminates and reaps
+the previous process. Home alone preserves the running application.
 The runtime and socket isolation remain experimental. This is not a production
 application security boundary.
 
@@ -68,5 +70,5 @@ surface presentation. They support CI evidence and do not prove physical display
 operation or GPU acceleration. The host test uses a headless output file.
 
 For a 720×1600 canvas, tap centers are Open `(360,1118)`, Calculator `(360,585)`,
-Settings `(360,721)` and Lock or Home `(360,1468)`. A bottom gesture at
+Settings `(360,721)`, Terminal `(360,857)` and Lock or Home `(360,1468)`. A bottom gesture at
 `(360,1595)` returns to Home.

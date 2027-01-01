@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 enum page { PAGE_LOCK, PAGE_HOME, PAGE_SETTINGS };
-enum control { CONTROL_OPEN = 1, CONTROL_CALCULATOR, CONTROL_SETTINGS, CONTROL_LOCK, CONTROL_BACK };
+enum control { CONTROL_OPEN = 1, CONTROL_CALCULATOR, CONTROL_SETTINGS, CONTROL_TERMINAL, CONTROL_LOCK, CONTROL_BACK };
 
 struct power_worker {
     pthread_t thread;
@@ -32,7 +32,8 @@ struct session {
     struct orca_surface *surface;
     struct orca_ui_context ui;
     struct orca_ui_pointer pointer;
-    struct orca_application_process *calculator;
+    struct orca_application_process *application;
+    const char *application_id;
     struct power_worker power;
     struct orca_power_snapshot rendered_power;
     enum page page;
@@ -109,6 +110,9 @@ static struct orca_graphics_rect control_rectangle(const struct session *session
                                             w - margin * 2, button_height };
     case CONTROL_SETTINGS:
         return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h / 3 + 68 * u),
+                                            w - margin * 2, button_height };
+    case CONTROL_TERMINAL:
+        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h / 3 + 136 * u),
                                             w - margin * 2, button_height };
     case CONTROL_LOCK:
         return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h - 92 * u),
@@ -202,6 +206,8 @@ static int render(struct session *session)
         if (result == 0)
             result = button(session, CONTROL_SETTINGS, "Settings", panel);
         if (result == 0)
+            result = button(session, CONTROL_TERMINAL, "Terminal", panel);
+        if (result == 0)
             result = button(session, CONTROL_LOCK, "Lock", panel);
     } else {
         const uint32_t left = 20 * u;
@@ -243,7 +249,7 @@ static int render(struct session *session)
     return result;
 }
 
-static int launch_calculator(struct session *session)
+static int launch_application(struct session *session, const char *application_id)
 {
     struct orca_application_options options = { .api_version = ORCA_APPLICATION_API_VERSION,
         .stdin_fd = -1, .stdout_fd = STDOUT_FILENO, .stderr_fd = STDERR_FILENO, .ipc_fd = -1 };
@@ -251,20 +257,30 @@ static int launch_calculator(struct session *session)
     char display[ORCA_APPLICATION_MAX_STRING + 1];
     const char *environment[1];
     int directory, bundle, result;
-    if (session->calculator != NULL) {
+    if (session->application != NULL && strcmp(session->application_id, application_id) == 0) {
         if (session->application_surface != 0)
             return orca_surface_activate(session->surface, session->application_surface);
         return 0;
     }
+    if (session->application != NULL) {
+        struct orca_application_result child;
+        result = orca_application_terminate(session->application, 1500, &child);
+        if (result != 0)
+            return result;
+        orca_application_destroy(session->application);
+        session->application = NULL;
+        session->application_id = NULL;
+        session->application_surface = 0;
+    }
     directory = open(session->applications, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (directory < 0)
         return -errno;
-    bundle = openat(directory, "org.orca.calculator", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    bundle = openat(directory, application_id, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     close(directory);
     if (bundle < 0)
         return -errno;
     result = orca_application_read_metadata(bundle, &metadata);
-    if (result == 0 && strcmp(metadata.id, "org.orca.calculator") != 0)
+    if (result == 0 && strcmp(metadata.id, application_id) != 0)
         result = -EINVAL;
     if (result == 0 && snprintf(display, sizeof(display), "ORCA_DISPLAY=%s", session->display) >= (int)sizeof(display))
         result = -E2BIG;
@@ -273,7 +289,9 @@ static int launch_calculator(struct session *session)
         options.environment_count = 1;
         options.environment = environment;
         options.flags = session->lab_root ? ORCA_APPLICATION_LAB_ALLOW_ROOT : 0;
-        result = orca_application_launch(bundle, &options, &session->calculator);
+        result = orca_application_launch(bundle, &options, &session->application);
+        if (result == 0)
+            session->application_id = application_id;
     }
     close(bundle);
     return result;
@@ -288,8 +306,12 @@ static int activate(struct session *session, enum control control)
         result = orca_surface_set_locked(session->surface, 0);
         if (result == 0)
             session->page = PAGE_HOME;
-    } else if (control == CONTROL_CALCULATOR && session->page == PAGE_HOME) {
-        result = launch_calculator(session);
+    } else if ((control == CONTROL_CALCULATOR || control == CONTROL_TERMINAL) && session->page == PAGE_HOME) {
+        if (control == CONTROL_TERMINAL && geteuid() == 0) {
+            session->message = "Terminal needs a regular user";
+            return 0;
+        }
+        result = launch_application(session, control == CONTROL_CALCULATOR ? "org.orca.calculator" : "org.orca.terminal");
         if (result != 0) {
             fprintf(stderr, "ORCA_NATIVE_APP_LAUNCH_FAILED errno=%d\n", -result);
             session->message = "App unavailable";
@@ -309,13 +331,14 @@ static int activate(struct session *session, enum control control)
 
 static int pointer_event(struct session *session, const struct orca_surface_event *event)
 {
-    enum control controls[3];
+    enum control controls[4];
     unsigned count = 0, index;
     if (session->page == PAGE_LOCK)
         controls[count++] = CONTROL_OPEN;
     else if (session->page == PAGE_HOME) {
         controls[count++] = CONTROL_CALCULATOR;
         controls[count++] = CONTROL_SETTINGS;
+        controls[count++] = CONTROL_TERMINAL;
         controls[count++] = CONTROL_LOCK;
     } else {
         controls[count++] = CONTROL_BACK;
@@ -455,16 +478,17 @@ int main(int argc, char **argv)
     while (running && result == 0) {
         struct orca_surface_event next;
         int received;
-        if (session.calculator != NULL) {
+        if (session.application != NULL) {
             struct orca_application_result child;
-            result = orca_application_poll(session.calculator, &child);
+            result = orca_application_poll(session.application, &child);
             if (result != 0)
                 break;
             if (child.state != ORCA_APPLICATION_RUNNING) {
                 printf("ORCA_NATIVE_APP_EXIT state=%u code=%d signal=%d\n", child.state,
                        child.exit_code, child.term_signal);
-                orca_application_destroy(session.calculator);
-                session.calculator = NULL;
+                orca_application_destroy(session.application);
+                session.application = NULL;
+                session.application_id = NULL;
                 session.application_surface = 0;
                 last_page = -1;
                 result = orca_surface_home(session.surface);
@@ -503,10 +527,10 @@ int main(int argc, char **argv)
             result = event(&session, &next);
         }
     }
-    if (session.calculator != NULL) {
+    if (session.application != NULL) {
         struct orca_application_result child;
-        orca_application_terminate(session.calculator, 250, &child);
-        orca_application_destroy(session.calculator);
+        orca_application_terminate(session.application, 1500, &child);
+        orca_application_destroy(session.application);
     }
     pthread_mutex_lock(&session.power.mutex);
     session.power.stopping = 1;
