@@ -97,7 +97,8 @@
     "native_runtime": "INTEGRATION_TESTED_HOST_NO_SANDBOX",
     "native_system_ui": "INTEGRATION_TESTED_HOST_PREVIEW_LOCK",
     "native_applications": [
-      "org.orca.calculator"
+      "org.orca.calculator",
+      "org.orca.terminal"
     ],
     "xwayland": "NOT_IMPLEMENTED",
     "android_environment": "NOT_IMPLEMENTED",

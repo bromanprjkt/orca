@@ -97,6 +97,27 @@ def native_rootfs_records():
     return records
 
 
+
+def native_component_records():
+    records = native_rootfs_records()
+    for name in ("usr/lib/orca", "usr/lib/orca/applications",
+                 *("usr/lib/orca/applications/" + name for name in native.NATIVE_APPLICATIONS)):
+        item = tarfile.TarInfo(name)
+        item.type, item.mode = tarfile.DIRTYPE, 0o755
+        records[name] = item, None
+    files = {name: (synthetic_core_elf(), 0o755) for name in native.NATIVE_PROGRAMS}
+    for application in native.NATIVE_APPLICATIONS:
+        files["usr/lib/orca/applications/" + application + "/application.conf"] = (
+            (ROOT / "applications/native" / application / "application.conf").read_bytes(), 0o644)
+    for name, source in native.NATIVE_SCRIPTS.items():
+        files[name] = source.read_bytes(), 0o755
+    for name, (data, mode) in files.items():
+        item = tarfile.TarInfo(name)
+        item.size, item.mode = len(data), mode
+        records[name] = item, data
+    return records
+
+
 def write_native_rootfs(path, records):
     with tarfile.open(path, "w:") as archive:
         for item, data in records.values():

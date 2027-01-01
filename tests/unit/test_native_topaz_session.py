@@ -1,0 +1,260 @@
+"""Read-only native Topaz bootstrap fixtures. They do not authorize device execution."""
+import hashlib
+import os
+from pathlib import Path
+import shlex
+import struct
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / 'system/native/topaz-session.c'
+INIT = SOURCE.with_name('topaz-init.sh')
+SERVICE = SOURCE.with_name('topaz-service')
+
+
+class NativeTopazSessionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compiled = tempfile.TemporaryDirectory(prefix='orca-topaz-session-build-')
+        cls.helper = Path(cls.compiled.name) / 'topaz-session'
+        subprocess.run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-pedantic', '-O2', SOURCE,
+                        '-o', cls.helper], check=True, capture_output=True, timeout=30)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.compiled.cleanup()
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode() if isinstance(content, str) else content)
+        return path
+
+    def cells(self, name, *values):
+        return self.write(name, struct.pack('>' + 'I' * len(values), *values))
+
+    def link(self, name, target):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(self.root / target)
+        return path
+
+    def driver(self, device, driver):
+        (self.root / driver).mkdir(parents=True, exist_ok=True)
+        self.link(device + '/driver', driver)
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='orca-topaz-session-fixture-')
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.dt = 'sys/firmware/devicetree/base'
+        self.cells(self.dt + '/qcom,board-id', 0x30022, 0)
+        self.cells(self.dt + '/qcom,msm-id', 518, 0x10000)
+        self.write(self.dt + '/compatible', b'qcom,khaje\0')
+        self.nfc = self.dt + '/soc/qup@4ac0000/i2c@4a90000/nfc@8'
+        self.write(self.nfc + '/compatible', b'st,st21nfc\0')
+        self.cells(self.nfc + '/reg', 8)
+        self.write('etc/orca-profile', 'topaz-native\n')
+        self.write('etc/passwd', 'root:x:0:0::/root:/bin/sh\ndaemon:x:1:1::/:/bin/false\n'
+                                'orca:x:1000:1000::/home/orca:/bin/false\n')
+        self.write('etc/group', 'root:x:0:\ndaemon:x:1:\norca:x:1000:\n')
+        self.write('proc/cmdline', 'root=PARTLABEL=userdata ro orca.native_topaz_lab=1\n')
+        self.write('proc/self/mountinfo', '24 1 8:21 / / ro,relatime - ext4 /dev/root ro\n')
+        self.ufs = 'sys/devices/platform/soc/4804000.ufshc'
+        self.block = self.ufs + '/host0/target0:0:0/0:0:0:0/block/sda/sda21'
+        self.write(self.block + '/partition', '21\n')
+        self.write(self.block + '/dev', '8:21\n')
+        self.write(self.block + '/uevent', 'DEVTYPE=partition\nDEVNAME=sda21\nPARTN=21\nPARTNAME=userdata\n')
+        self.driver(self.ufs, 'sys/bus/platform/drivers/ufshcd-qcom')
+        self.link('sys/dev/block/8:21', self.block)
+        for name, value in (('name', 'simpledrmdrmfb'), ('virtual_size', '1080,2400'),
+                             ('bits_per_pixel', '32'), ('dev', '29:0')):
+            self.write('sys/class/graphics/fb0/' + name, value + '\n')
+        fb = 'sys/devices/platform/simple-framebuffer.0.auto'
+        self.write(fb + '/resource', '0x000000005c000000 0x000000005cefffff 0x00000200\n')
+        self.driver(fb, 'sys/bus/platform/drivers/simple-framebuffer')
+        self.link('sys/class/graphics/fb0/device', fb)
+        touch_node = self.dt + '/soc/qup@4ac0000/i2c@4a88000/touchscreen@38'
+        self.write(touch_node + '/compatible', b'xiaomi,topaz-fts\0')
+        self.cells(touch_node + '/reg', 0x38)
+        touch = 'sys/devices/platform/soc/4ac0000.geni/4a88000.i2c/i2c-2/2-0038'
+        self.input_device(5, 'Topaz FTS', touch, touch_node, 'sys/bus/i2c/drivers/topaz-fts')
+        self.pon = self.dt + '/soc/spmi@1c40000/pm6125@0/qcom,power-on@800'
+        self.cells(self.pon + '/reg', 0x800)
+        self.power_node = self.pon + '/qcom,pon_1'
+        self.write(self.power_node + '/compatible', b'qcom,pm8941-pwrkey\0')
+        self.cells(self.power_node + '/linux,code', 116)
+        self.power = 'sys/devices/platform/soc/1c40000.spmi/spmi-0/0-00/pon/pm8941-pwrkey'
+        self.input_device(1, 'pm8941_pwrkey', self.power, self.power_node,
+                          'sys/bus/platform/drivers/pm8941-pwrkey')
+
+    def input_device(self, event, name, device, node, driver):
+        input_directory = device + f'/input/input{event}'
+        self.write(input_directory + '/name', name + '\n')
+        self.driver(device, driver)
+        self.link(device + '/of_node', node)
+        self.write(f'sys/class/input/event{event}/dev', f'13:{event + 64}\n')
+        self.link(f'sys/class/input/event{event}/device', input_directory)
+
+    def inspect(self, action='--check-session', expected=0):
+        result = subprocess.run([self.helper, action, '--fixture', self.root], capture_output=True,
+                                text=True, timeout=3)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result
+
+    def fingerprint(self):
+        return [(str(path.relative_to(self.root)), path.lstat().st_mode,
+                 os.readlink(path) if path.is_symlink() else
+                 hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else '')
+                for path in sorted(self.root.rglob('*'))]
+
+    def test_valid_fixture_is_read_only_and_uses_platform_framebuffer_without_of_node(self):
+        before = self.fingerprint()
+        self.assertIn('ORCA_TOPAZ_FIXTURE_ROOT_CHECKED', self.inspect('--check-root').stdout)
+        self.assertIn('ORCA_TOPAZ_FIXTURE_SESSION_CHECKED framebuffer=fb0 inputs=2', self.inspect().stdout)
+        self.assertEqual(before, self.fingerprint())
+
+    def test_accounts_support_empty_fields_and_reject_aliases_or_login_shells(self):
+        path = self.root / 'etc/passwd'
+        original = path.read_text()
+        self.inspect()
+        for text in (original + 'alias:x:1000:1000::/home/alias:/bin/false\n',
+                     original.replace('orca:x:1000:1000', 'orca:x:1001:1000'),
+                     original.replace('orca:x:1000:1000', 'orca:x:1000:1001'),
+                     original.replace('/home/orca:/bin/false', '/home/orca:/bin/sh')):
+            path.write_text(text)
+            self.inspect(expected=1)
+        path.write_text(original)
+        with (self.root / 'etc/group').open('a') as stream:
+            stream.write('alias:x:1000:\n')
+        self.inspect(expected=1)
+
+    def test_opt_in_is_exact_and_conflicting_vm_flag_is_rejected(self):
+        for text, status in (('root=PARTLABEL=userdata ro', 3), ('orca.native_topaz_lab=1', 0),
+                              ('prefix-orca.native_topaz_lab=1', 3), ('orca.native_topaz_lab=10', 1),
+                              ('orca.native_topaz_lab=1 orca.native_topaz_lab=1', 1),
+                              ('orca.native_topaz_lab=1 orca.native_ui_lab=1', 1)):
+            self.write('proc/cmdline', text + '\n')
+            self.inspect('--requested', status)
+
+    def test_initial_root_must_be_read_only_ext4_partition(self):
+        original = (self.root / 'proc/self/mountinfo').read_text()
+        for text in (original.replace('ro,relatime', 'rw,relatime'), original.replace(' - ext4 ', ' - f2fs '),
+                     original.replace(' / / ', ' /subdirectory / '), original + original,
+                     original.replace('8:21', '8:22')):
+            self.write('proc/self/mountinfo', text)
+            self.inspect('--check-root', 1)
+
+    def test_userdata_and_ufs_binding_must_match(self):
+        original = (self.root / self.block / 'uevent').read_text()
+        for text in (original.replace('userdata', 'system_a'), original.replace('PARTN=21', 'PARTN=20'),
+                     original.replace('DEVTYPE=partition', 'DEVTYPE=disk')):
+            self.write(self.block + '/uevent', text)
+            self.inspect('--check-root', 1)
+        self.write(self.block + '/uevent', original)
+        (self.root / self.ufs / 'driver').unlink()
+        self.inspect('--check-root', 1)
+
+    def test_board_and_nfc_wiring_must_match(self):
+        for name, bad, original in (('qcom,board-id', (0x20022, 0), (0x30022, 0)),
+                                     ('qcom,msm-id', (586, 0x10000), (518, 0x10000)),
+                                     ('qcom,msm-id', (518, 0x20000), (518, 0x10000))):
+            self.cells(self.dt + '/' + name, *bad)
+            self.inspect('--check-root', 1)
+            self.cells(self.dt + '/' + name, *original)
+        self.cells(self.nfc + '/reg', 9)
+        self.inspect('--check-root', 1)
+
+    def test_display_geometry_resource_and_supplier_must_match(self):
+        for name, changed in (('name', 'otherdrmfb'), ('virtual_size', '1080,2401'),
+                               ('bits_per_pixel', '16'), ('dev', '29:1')):
+            path = self.root / 'sys/class/graphics/fb0' / name
+            original = path.read_bytes()
+            path.write_text(changed + '\n')
+            self.inspect(expected=1)
+            path.write_bytes(original)
+        self.write('sys/devices/platform/simple-framebuffer.0.auto/resource',
+                   '0x5c000000 0x5d000000 0x200\n')
+        self.inspect(expected=1)
+
+    def test_missing_duplicate_and_wrong_input_must_be_rejected(self):
+        event = self.root / 'sys/class/input/event1/device'
+        target = os.readlink(event)
+        event.unlink()
+        self.inspect(expected=1)
+        event.symlink_to(target)
+        self.cells(self.power_node + '/linux,code', 30)
+        self.inspect(expected=1)
+        self.cells(self.power_node + '/linux,code', 116)
+        self.write('sys/class/input/event6/dev', '13:70\n')
+        self.link('sys/class/input/event6/device',
+                  'sys/devices/platform/soc/4ac0000.geni/4a88000.i2c/i2c-2/2-0038/input/input5')
+        self.inspect(expected=1)
+
+    def test_attribute_symlink_nul_and_fifo_cannot_be_read_as_sysfs_records(self):
+        path = self.root / 'sys/class/graphics/fb0/name'
+        original = path.read_bytes()
+        outside = self.write('outside', original)
+        path.unlink()
+        path.symlink_to(outside)
+        self.inspect(expected=1)
+        path.unlink()
+        path.write_bytes(b'simpledrmdrmfb\0hidden\n')
+        self.inspect(expected=1)
+        path.unlink()
+        os.mkfifo(path)
+        self.inspect(expected=1)
+
+    def test_fixture_cannot_start_or_change_permissions_and_host_run_rejects_context(self):
+        before = self.fingerprint()
+        result = subprocess.run([self.helper, '--run', '--fixture', self.root], capture_output=True, timeout=3)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(before, self.fingerprint())
+        result = subprocess.run([self.helper, '--run'], capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('reason=execution-context', result.stderr)
+
+    def boot_fixture(self, root_ok=1, mount_ok=1):
+        definitions = INIT.read_text().split('trap topaz_init_failed EXIT\n', 1)[0]
+        script = definitions + '\n' + r'''
+topaz_pid_one() { return 0; }
+topaz_mountpoint() { return 1; }
+topaz_mount() {
+ printf 'MOUNT %s\n' "$*"
+ case "$*" in '-o remount,rw,nosuid,nodev /') [ "$MOUNT_OK" = 1 ] || return 1 ;; esac
+}
+topaz_check_root() { printf 'CHECK_ROOT\n'; [ "$ROOT_OK" = 1 ] || return 1; "$HELPER" --check-root --fixture "$FIXTURE"; }
+topaz_log() { printf 'LOG %s\n' "$1"; }
+topaz_exec_init() { printf 'EXEC_INIT\n'; }
+topaz_boot
+'''
+        return subprocess.run(['sh', '-c', script], capture_output=True, text=True, timeout=3,
+                              env={**os.environ, 'ROOT_OK': str(root_ok), 'MOUNT_OK': str(mount_ok),
+                                   'HELPER': str(self.helper), 'FIXTURE': str(self.root)})
+
+    def test_boot_checks_identity_before_remount_and_init(self):
+        result = self.boot_fixture()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(result.stdout.index('CHECK_ROOT'), result.stdout.index('MOUNT -o remount,rw'))
+        self.assertLess(result.stdout.index('MOUNT -o remount,rw'), result.stdout.index('EXEC_INIT'))
+        result = self.boot_fixture(root_ok=0)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn('remount,rw', result.stdout)
+        self.assertNotIn('EXEC_INIT', result.stdout)
+        result = self.boot_fixture(mount_ok=0)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn('EXEC_INIT', result.stdout)
+
+    def test_shell_syntax_and_disabled_service_under_errexit(self):
+        subprocess.run(['sh', '-n', INIT, SERVICE], check=True, capture_output=True, timeout=3)
+        script = '. ' + shlex.quote(str(SERVICE)) + '\n' + r'''
+topaz_requested() { return 3; }
+einfo() { printf '%s\n' "$*"; }
+eerror() { return 1; }
+start
+'''
+        result = subprocess.run(['sh', '-eu', '-c', script], capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('disabled', result.stdout)

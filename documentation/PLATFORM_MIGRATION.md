@@ -12,7 +12,7 @@ Arahan produk 1 Januari 2027 menetapkan enam lapisan ORCA dan sistem dasar dari 
 | Alat emulasi | QEMU privat dibangun dari sumber upstream melalui resep host tersendiri. |
 | Verifikasi metadata | OpenSSL resmi dibangun dari sumber dengan provider ML-DSA-87. Tidak ada implementasi algoritme buatan ORCA. |
 | UI | Toolkit C, System UI, raster dan compositor ORCA. Tidak ada dependensi Qt pada target native. |
-| Aplikasi | Kalkulator terpisah melalui runtime ORCA. Aplikasi lain masih perlu dibangun. |
+| Aplikasi | Kalkulator dan Terminal terpisah melalui runtime ORCA. Terminal menolak root. Aplikasi lain masih perlu dibangun. |
 | Kompatibilitas | Wayland/XWayland dan lingkungan Android belum diimplementasikan pada jalur native. |
 
 Pemeriksa rootfs menolak identitas distribusi, basis data apk, dependensi Qt, ABI libc yang keliru, akun terbuka serta metadata tidak cocok. Pengujian penolakan tetap menyebut payload lama agar ketergantungan tersebut tidak masuk kembali.
@@ -22,10 +22,10 @@ Pemeriksa rootfs menolak identitas distribusi, basis data apk, dependensi Qt, AB
 | Tahap | Implementasi | Bukti yang diperlukan |
 |---|---|---|
 | Core dan Framework | API daya, raster, runtime, permukaan serta UI C tersedia. | Uji host, ABI C/C++, batas memori dan masukan rusak. |
-| Sistem sumber | Resep dan build ARM64 tersedia. Kegagalan pengemasan metadata tar sudah dikoreksi. | Artefak lengkap, inventaris lisensi, checksum dan dua boot native. |
+| Sistem sumber | Resep dan build ARM64 tersedia. Run 53154212619 telah menghasilkan artefak userspace lengkap. Pengemasan metadata tar memakai salinan dangkal yang lulus uji Python. | Artefak lengkap, inventaris lisensi, checksum dan dua boot native. |
 | Runtime | Metadata tepercaya, pidfd, execveat, lingkungan serta rlimit tersedia. | Identitas per aplikasi, sandbox, paket dan pembaruan produksi masih diperlukan. |
-| UI System | Compositor, input evdev, UI awal serta Kalkulator terpisah tersedia. | Uji guest ARM64, GPU, Unicode, aksesibilitas dan styling produksi masih diperlukan. |
-| Topaz | Driver dan sumber pembanding dipertahankan. | Integrasi userspace native dengan UFS, tampilan, daya, radio serta multimedia pada perangkat. |
+| UI System | Compositor, input evdev, UI awal serta Kalkulator dan Terminal terpisah tersedia. | Uji guest ARM64, GPU, Unicode, aksesibilitas dan styling produksi masih diperlukan. |
+| Topaz | [Kernel dan perakit image native](NATIVE_TOPAZ.md) memakai port driver yang dipertahankan serta sesi non-root eksperimental. | Integrasi userspace native dengan UFS, tampilan, daya, radio serta multimedia pada perangkat. |
 | Kompatibilitas | Kontrak arah tersedia. | Implementasi dan uji aplikasi Linux/Android. |
 | Distribusi | Sumber serta lisensi upstream dikumpulkan. | Lisensi umum ORCA, pemulihan, penandatanganan dan kebijakan pembaruan. |
 

@@ -2,6 +2,7 @@ import ctypes
 import errno
 import fcntl
 import os
+import resource
 from pathlib import Path
 import select
 import shutil
@@ -205,8 +206,11 @@ class NativeRuntimeTests(unittest.TestCase):
         self.assertEqual(values["no_new_privs"], "1")
         self.assertEqual(values["umask"], "077")
         for name, maximum in (("as", 256 * 1024 * 1024), ("cpu", 30), ("fsize", 16 * 1024 * 1024),
-                              ("nofile", 32), ("nproc", 64), ("core", 0)):
+                              ("nofile", 32), ("core", 0)):
             self.assertLessEqual(int(values["limit." + name]), maximum)
+        inherited = resource.getrlimit(resource.RLIMIT_NPROC)[0]
+        self.assertEqual(int(values["limit.nproc"]),
+                         (1 << 64) - 1 if inherited == resource.RLIM_INFINITY else inherited)
 
     def test_inherited_descriptors_are_closed(self):
         with tempfile.TemporaryFile() as inherited:

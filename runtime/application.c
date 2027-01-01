@@ -236,8 +236,10 @@ static void child_launch(struct launch_data *data)
 {
     static const struct { int resource; rlim_t maximum; } limits[] = {
         {RLIMIT_AS, 256u * 1024 * 1024}, {RLIMIT_CPU, 30}, {RLIMIT_FSIZE, 16u * 1024 * 1024},
-        {RLIMIT_NOFILE, 32}, {RLIMIT_NPROC, 64}, {RLIMIT_CORE, 0}
+        {RLIMIT_NOFILE, 32}, {RLIMIT_CORE, 0}
     };
+    /* RLIMIT_NPROC is shared by the UID. Preserve the inherited account limit.
+     * A per-application task budget requires a dedicated cgroup. */
     struct sigaction disposition;
     sigset_t mask;
     size_t i;

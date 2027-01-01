@@ -74,7 +74,8 @@ int orca_application_read_metadata(int directory_fd, struct orca_application_met
  * Only descriptors 0..2 and optional IPC descriptor 3 survive exec. The child
  * gets no_new_privs, reset signal dispositions/mask, a new session, umask 077,
  * and limits for address space (256 MiB), CPU (30 s), files (16 MiB), descriptors
- * (32), processes (64) and core dumps (0). Existing tighter limits are preserved.
+ * (32) and core dumps (0). Existing tighter limits are preserved. RLIMIT_NPROC
+ * is inherited unchanged because it counts tasks across the shared UID.
  * Requires Linux execveat, close_range and pidfd support. Success returns a
  * supervised child without a reported setup/exec error. An asynchronous
  * early child death may also close the setup pipe. Use poll/wait to determine

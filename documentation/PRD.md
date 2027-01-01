@@ -1,6 +1,6 @@
 # Persyaratan produk
 
-ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux untuk Redmi Note 12 4G NFC. Produk memiliki ORCA Kernel, ORCA Core, ORCA Framework, ORCA UI System, ORCA Runtime dan ORCA Applications. [Arsitektur](ARCHITECTURE.md) menetapkan tanggung jawabnya dan [rencana migrasi](PLATFORM_MIGRATION.md) mencatat transisi dari paket Alpine serta Qt yang masih digunakan. Sasaran rilis pertama adalah menjalankan sistem secara mandiri, mengoperasikan layar sentuh dan menyediakan jalur pemulihan yang teruji. [Status implementasi](ROADMAP.md) mencatat bagian yang sudah dapat digunakan.
+ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux untuk Redmi Note 12 4G NFC. Produk memiliki ORCA Kernel, ORCA Core, ORCA Framework, ORCA UI System, ORCA Runtime dan ORCA Applications. [Arsitektur](ARCHITECTURE.md) menetapkan tanggung jawabnya dan [rencana migrasi](PLATFORM_MIGRATION.md) mencatat transisi dari implementasi paket serta Qt terdahulu. Sasaran rilis pertama adalah menjalankan sistem secara mandiri, mengoperasikan layar sentuh dan menyediakan jalur pemulihan yang teruji. [Status implementasi](ROADMAP.md) mencatat bagian yang sudah dapat digunakan.
 
 ## Batas rilis pertama
 

@@ -473,7 +473,8 @@ usb_log_snapshot() {
     done
     usb_gpu_snapshot "$sysfs"
     usb_thermal_snapshot "$sysfs"
-    printf '\nQt session\n'
+    printf '\nNative session\n'
+    cat "$state/native.log" 2>/dev/null || :
     grep -E 'linuxfb|DRM|Keys|GPU|ORCA firmware|ORCA device-local ZAP|^Radio |^Modem |^ORCA device-local modem' "$state/boot.log" 2>/dev/null | tail -n 20 || :
     grep -Ei '^ORCA graphics|EGL|GBM|failed to create|failed to load driver' "$state/gpu-startup.log" 2>/dev/null |
         tail -n 8 | cut -c1-200 || :
@@ -523,6 +524,8 @@ usb_device_status() {
     fi
     grep -E 'linuxfb|DRM|Keys|GPU' "$state/boot.log" 2>/dev/null | tail -n 4 || :
 }
+
+if [ "${1:-}" = --library ]; then return 0; fi
 
 [ "$(id -u)" = 0 ] && [ -f /etc/orca-topaz ] && [ -d /run/orca ] || exit 1
 umask 077

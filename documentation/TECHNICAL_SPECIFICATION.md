@@ -17,7 +17,7 @@ Main menargetkan [enam lapisan ORCA](ARCHITECTURE.md). Kernel, sistem dasar, Fra
 | Permukaan | AF_UNIX SOCK_SEQPACKET, memfd berukuran tetap, snapshot RGBA8 premultiplied, fokus tunggal dan channel System UI yang diwariskan. |
 | Tampilan | Backend CPU ke fbdev 32-bit atau berkas RGBA untuk uji. GPU dan DRM/KMS native belum terintegrasi. |
 | Input | evdev, posisi absolut/multitouch utama dan gestur Home. Teks toolkit awal ASCII. |
-| Aplikasi | Kalkulator terpisah, Beranda serta Setelan daya baca saja. Lock awal tidak memakai autentikasi. |
+| Aplikasi | Kalkulator dan Terminal terpisah, Beranda serta Setelan daya baca saja. Lock awal tidak memakai autentikasi. |
 
 API masih eksperimental. Batas ini mencegah klaim bahwa supervisor proses sudah menjadi sandbox atau layar pembuka sudah menjadi batas keamanan.
 
@@ -38,3 +38,13 @@ Uji UI memakai GPU dan tablet virtio virtual, framebuffer 720 × 1600 serta masu
 ## Perangkat fisik
 
 Driver Linux serta device tree ORCA dipertahankan dalam sumber. Bukti fisik sebelumnya dicatat di [integrasi](INTEGRATION.md) dengan revisinya. Radio, audio, kamera, sensor, proteksi charging, suspend/resume dan pemulihan masih memerlukan pekerjaan serta uji Topaz. Image native tidak boleh dinyatakan siap fisik berdasarkan keberhasilan fixture atau VM.
+
+## Profil native Topaz
+
+[Perakit Topaz](NATIVE_TOPAZ.md) memasangkan sistem sumber dan kernel dari revisi
+yang sama. Image ext4 dibuat sebagai berkas biasa dan diperiksa tanpa mount.
+Akun orca 1000 memiliki home privat dan login terkunci. Helper root memeriksa
+board, UFS userdata, framebuffer serta perangkat input sebelum memberi akses
+terbatas dan melepas UID/GID compositor. Penguncian masih tanpa autentikasi.
+Rendering memakai CPU melalui framebuffer. Profil tidak menyatakan GPU native,
+radio, multimedia atau kompatibilitas aplikasi telah bekerja.

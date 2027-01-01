@@ -1,0 +1,72 @@
+# Native Topaz
+
+Profil ini menghubungkan sistem dasar dari sumber dengan port Linux Topaz yang
+dipelihara ORCA. Hasilnya berupa image laboratorium offline. Tidak ada operasi
+USB, mount host, penulisan partisi atau flashing dalam pipeline ini.
+
+## Susunan
+
+| Bagian | Kontrak |
+|---|---|
+| Kernel | Port Topaz yang sama, konfigurasi root UFS ext4 dan prasyarat memfd serta PTY. Firmware tidak disertakan. |
+| Boot | Kontainer v4 tanpa tanda tangan. DTB aktif berasal dari ABL. DTB fixture dipakai untuk pemeriksaan build. |
+| Rootfs | ext4 256 MiB dengan identitas ORCA, OpenRC dan userspace ARM64 dari sumber. |
+| Akun | Root terkunci. Akun orca 1000 dengan GID 1000, home 0700 dan login dinonaktifkan. |
+| Tampilan | Compositor, System UI, Kalkulator dan Terminal native melalui raster CPU serta fbdev. |
+| Status | Boot fisik, pemulihan, suspend/resume dan kelancaran belum diuji. |
+
+Kernel mengaktifkan orca.native_topaz_lab=1 secara eksplisit. Init memeriksa
+board Khaje 518, varian NFC, partisi userdata, pengendali UFS serta root ext4
+baca saja sebelum remount. Nama node DT boleh mempertahankan nama downstream.
+Identitas perangkat dan alamat supplier tetap diperiksa.
+
+Helper sesi memilih framebuffer simpledrm 1080 × 2400 dan input yang cocok
+dengan driver serta DT-nya. Registrasi platform-data topaz-bootfb tidak memiliki
+of_node. Helper memeriksa binding serta resource 0x5c000000–0x5cefffff.
+Hak node diberikan sementara sebagai root:orca. Framebuffer bermode 0660,
+input 0440. Pemulihan izin memakai descriptor yang dipin. Helper menurunkan
+semua UID/GID ke 1000, menghapus grup tambahan dan memakai no_new_privs sebelum
+menjalankan compositor. Akun sesi tidak menjadi pemilik node perangkat.
+
+Pesan PROCESS_STARTED hanya mencatat peluncuran proses. Keberhasilan tampilan
+memerlukan frame System UI dan pengujian langsung. Lock awal tidak memakai PIN,
+semua aplikasi memakai UID sesi yang sama, dan aplikasi belum memiliki sandbox.
+
+## Build dan pemeriksaan
+
+Kompilasi penuh dijalankan oleh [workflow native](../.github/workflows/native-platform.yml).
+Tahap topaz-kernel serta topaz-bundle terpisah dari kernel virt dan uji QEMU.
+Gunakan checkout yang sama dengan artefak ketika memeriksa ulang input.
+
+~~~sh
+python3 -B scripts/build/native_topaz_kernel.py out/topaz-kernel --verify
+python3 -B scripts/build/native_topaz.py out/console/native out/topaz-kernel out/topaz --verify
+(cd out/topaz && sha256sum --check SHA256SUMS)
+~~~
+
+Perakitan menghasilkan userdata.ext4, boot.img, filesystem.json, manifest.json
+dan SHA256SUMS. Pemeriksa mencocokkan seluruh nama direktori, kepemilikan, mode,
+tujuan symlink serta digest berkas dalam ext4. e2fsck baca saja memeriksa
+konsistensinya. Image boot harus berisi Image kernel yang cocok dan masih berada
+dalam batas memori konservatif ABL. Pemeriksaan format tidak memberi izin boot.
+
+Uji ringan dapat dijalankan tanpa ponsel.
+
+~~~sh
+python3 -B -m unittest discover -s tests/unit -p 'test_native_topaz*.py'
+python3 -B -m unittest discover -s tests/unit -p test_native_terminal.py
+~~~
+
+Fixture read-only memeriksa parser board, akun, UFS, framebuffer dan input.
+Image ext4 kecil dibuat sebagai berkas biasa untuk menguji pemeriksa isi serta
+penolakan manipulasi. Fixture tidak menjalankan ioctl perangkat atau membuktikan
+sesi pada ponsel. Lihat [definisi hasil](TESTING.md#status) dan
+[laporan integrasi](INTEGRATION.md).
+
+## Batas hardware
+
+Objek driver GPU, radio, audio dan sensor yang ada tetap dikompilasi dan dicatat.
+Hal tersebut belum membuat perangkat tersedia bagi aplikasi native. Jalur GPU
+native, firmware yang diizinkan, layanan Wi-Fi/Bluetooth/modem, ALSA, kamera,
+sensor, kompatibilitas Wayland/XWayland serta Android masih memerlukan integrasi
+dan uji terpisah. Hasil fisik Qt lama tidak dipakai sebagai hasil native.

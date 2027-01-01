@@ -13,6 +13,9 @@ on:
       - build/native/**
       - build/platform/**
       - scripts/build/native_base.py
+      - scripts/build/native_topaz.py
+      - scripts/build/native_topaz_kernel.py
+      - system/native/**
       - scripts/build/host_tools.py
       - scripts/build/source_tools.py
       - scripts/build/toolchain.py
@@ -163,6 +166,65 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  topaz-kernel:
+    needs: core
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.source_base) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-native]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile the Topaz native kernel and check existing driver objects
+        run: |
+          df -h .
+          python3 -B scripts/build/native_topaz_kernel.py out/topaz-kernel
+          (cd out/topaz-kernel && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: orca-native-topaz-kernel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/topaz-kernel/
+          if-no-files-found: error
+          retention-days: 1
+
+  topaz-bundle:
+    needs: [source-base, topaz-kernel]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orca-native-console-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/console
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orca-native-topaz-kernel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/topaz-kernel
+      - name: Assemble and inspect native Topaz images as ordinary files
+        run: |
+          set -euo pipefail
+          command -v mke2fs
+          command -v debugfs
+          command -v e2fsck
+          python3 -B scripts/build/native_topaz.py out/console/native out/topaz-kernel out/topaz 2>&1 | tee out/topaz-stage.log
+          (cd out/topaz && sha256sum --check SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: orca-native-topaz-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            out/topaz/
+            out/topaz-stage.log
+          if-no-files-found: error
+          retention-days: 1
+
   boot:
     needs: [source-base, kernel, host-tools]
     runs-on: ubuntu-24.04
@@ -186,7 +248,8 @@ jobs:
       - name: Verify and unpack source-built host tools
         run: |
           (cd out/host && sha256sum --check HOST_SHA256SUMS)
-          python3 -B scripts/build/host_tools.py "$RUNNER_TEMP/host-tools" --unpack out/host/host-tools.tar.gz
+          set -euo pipefail
+          python3 -B scripts/build/host_tools.py "$RUNNER_TEMP/host-tools" --unpack out/host/host-tools.tar.gz 2>&1 | tee out/host-prepare.log
           printf 'ORCA_HOST_TOOLS=%s\n' "$RUNNER_TEMP/host-tools" >> "$GITHUB_ENV"
       - name: Verify transferred inputs and boot the native console twice
         run: python3 -B scripts/build/native_boot.py out/console/native out/kernel out/native-boot
@@ -204,5 +267,12 @@ jobs:
         with:
           name: orca-native-ui-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/native-ui-boot/
+          if-no-files-found: warn
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: orca-native-host-setup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/host-prepare.log
           if-no-files-found: warn
           retention-days: 1

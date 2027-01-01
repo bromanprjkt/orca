@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import platform
 import re
 import shutil
@@ -18,6 +18,9 @@ ROOT = native_base.ROOT
 LOCK = ROOT / "build/native/host-tools.json"
 CONFIG = LOCK.with_name("host_defconfig")
 PREFIX = Path("work/output/host")
+MAXIMUM_BUNDLE_ENTRIES = 30000
+MAXIMUM_BUNDLE_BYTES = 3 * 1024 ** 3
+MAXIMUM_BUNDLE_METADATA_BYTES = 64 * 1024
 OPENSSL_CONFIG = b"""openssl_conf = openssl_init
 [openssl_init]
 providers = providers
@@ -70,7 +73,8 @@ def source_digest():
 
 def inventory(prefix):
     """Bind every installed regular file and internal symlink before executing tools."""
-    require(prefix.is_dir() and not prefix.is_symlink(), "missing host tool prefix")
+    require(prefix.is_dir() and not prefix.is_symlink() and not prefix.stat().st_mode & 0o022,
+            "missing or unsafe host tool prefix")
     base = prefix.resolve()
     entries, total = {}, 0
     for path in sorted(prefix.rglob("*")):
@@ -118,7 +122,9 @@ def check_program(output, component, spec):
 
 
 def verify(output, component):
-    require(output.is_dir() and not output.is_symlink(), "unsafe host tool directory")
+    for path in (output, output / "bin", output / "work", output / "work/output"):
+        require(path.is_dir() and not path.is_symlink() and not path.stat().st_mode & 0o022,
+                "unsafe host tool directory")
     report = json.loads((output / "manifest.json").read_text())
     require(component in report["components"] and report["verification"] == "COMPILED"
             and report["recipe"] == specification() and report["source_sha256"] == source_digest(),
@@ -193,32 +199,75 @@ def bundle(output, destination):
     verify(output, "qemu" if "qemu" in report["components"] else "openssl")
     require(not destination.exists(), "host bundle already exists")
     with tarfile.open(destination, "x:gz") as archive:
+        def add(path, name, normalize=False):
+            item = archive.gettarinfo(path, arcname=name)
+            if item.islnk():
+                # The verified inventory binds contents and modes, not inode
+                # sharing. Keep regular files independent so unpack can retain
+                # its rejection of tar hardlinks. Internal symlinks stay links.
+                item.type = tarfile.REGTYPE
+                item.linkname = ""
+                item.size = path.stat().st_size
+            if normalize:
+                item = native_base.stable_tar_metadata(item, 1798761600)
+            if item.isfile():
+                with path.open("rb") as stream:
+                    archive.addfile(item, stream)
+            else:
+                archive.addfile(item)
+
         selected = [output / name for name in ("manifest.json", "build.log", "buildroot.config",
                                                "openssl.cnf", "bin/openssl")]
         selected.extend(path for path in (output / PREFIX).rglob("*") if path.is_file() or path.is_symlink())
         for path in sorted(selected):
-            archive.add(path, arcname=str(path.relative_to(output)), recursive=False,
-                        filter=lambda item: native_base.stable_tar_metadata(item, 1798761600))
+            add(path, str(path.relative_to(output)), normalize=True)
         # Preserve complete downloaded sources, recipes and configuration with host executables.
         for path in sorted((output / "work").rglob("*.tar.*")):
             if path.is_file() and not path.is_symlink() and "/output/build/" not in str(path):
-                archive.add(path, arcname="sources/" + str(path.relative_to(output / "work")), recursive=False)
+                add(path, "sources/" + str(path.relative_to(output / "work")))
     return digest(destination)
 
 
 def unpack(archive, output):
-    require(not output.exists(), "use a new host unpack directory")
-    with tarfile.open(archive, "r:gz") as source:
-        entries = source.getmembers()
-        require(len(entries) <= 30000 and len({entry.name for entry in entries}) == len(entries)
-                and sum(entry.size for entry in entries) <= 3 * 1024 ** 3, "host bundle exceeds limits")
-        from pathlib import PurePosixPath
-        for entry in entries:
+    require(not output.exists() and not output.is_symlink(), "use a new host unpack directory")
+    entries, total, headers = set(), 0, 0
+
+    class BoundedTarInfo(tarfile.TarInfo):
+        @classmethod
+        def fromtarfile(cls, source):
+            # Decode and bound the physical header before tarfile processes
+            # PAX or GNU extension payloads. Python's accelerated decoder can
+            # bypass a subclass's frombuf override.
+            buffer = source.fileobj.read(tarfile.BLOCKSIZE)
+            entry = cls.frombuf(buffer, source.encoding, source.errors)
+            entry.offset = source.fileobj.tell() - tarfile.BLOCKSIZE
+            return entry._proc_member(source)
+
+        @classmethod
+        def frombuf(cls, buffer, encoding, errors):
+            nonlocal total, headers
+            entry = super().frombuf(buffer, encoding, errors)
+            headers += 1
+            require(headers <= MAXIMUM_BUNDLE_ENTRIES
+                    and 0 <= entry.size <= MAXIMUM_BUNDLE_BYTES - total, "host bundle exceeds limits")
+            if entry.type in (tarfile.XHDTYPE, tarfile.XGLTYPE,
+                              tarfile.GNUTYPE_LONGNAME, tarfile.GNUTYPE_LONGLINK):
+                require(entry.size <= MAXIMUM_BUNDLE_METADATA_BYTES, "host bundle metadata exceeds limits")
+                total += entry.size
+            return entry
+
+    with tarfile.open(archive, "r|gz", tarinfo=BoundedTarInfo) as source:
+        for entry in source:
             name = PurePosixPath(entry.name)
+            require(len(entries) < MAXIMUM_BUNDLE_ENTRIES and str(name) not in entries
+                    and 0 <= entry.size <= MAXIMUM_BUNDLE_BYTES - total, "host bundle exceeds limits")
             require(name.parts and not name.is_absolute() and ".." not in name.parts
                     and (entry.isfile() or entry.issym() or entry.isdir())
                     and (entry.issym() or not entry.mode & 0o6022), "unsafe host bundle entry")
-        source.extractall(output, filter="data")
+            entries.add(str(name))
+            total += entry.size
+            # Enforce declared limits before extracting the member body.
+            source.extract(entry, output, filter="data")
     verify(output, "qemu")
 
 

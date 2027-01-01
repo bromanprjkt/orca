@@ -7,28 +7,16 @@ import test_native_base as base_tests
 
 native = base_tests.native
 BUNDLE = "usr/lib/orca/applications/org.orca.calculator"
-DIRECTORIES = ("usr/lib/orca", "usr/lib/orca/applications", BUNDLE)
-APPLICATION_FILES = (BUNDLE + "/application.conf", BUNDLE + "/orca-calculator")
+DIRECTORIES = ("usr/lib/orca", "usr/lib/orca/applications",
+               *("usr/lib/orca/applications/" + name for name in native.NATIVE_APPLICATIONS))
+APPLICATION_FILES = tuple(path for name in native.NATIVE_APPLICATIONS for path in
+                          ("usr/lib/orca/applications/" + name + "/application.conf",
+                           "usr/lib/orca/applications/" + name + "/orca-" + name.rsplit(".", 1)[-1]))
 
 
 def native_application_records():
     """Construct archive fixtures for inspection, without runnable ARM64 code."""
-    records = base_tests.native_rootfs_records()
-    for name in DIRECTORIES:
-        entry = tarfile.TarInfo(name)
-        entry.type, entry.mode = tarfile.DIRTYPE, 0o755
-        records[name] = entry, None
-    files = {name: (base_tests.synthetic_core_elf(), 0o755)
-             for name in native.NATIVE_PROGRAMS}
-    files[APPLICATION_FILES[0]] = (
-        (native.ROOT / "applications/native/org.orca.calculator/application.conf").read_bytes(), 0o644)
-    files["usr/libexec/orca/native-ui-check"] = (
-        (native.EXTERNAL / "native-ui-check").read_bytes(), 0o755)
-    for name, (data, mode) in files.items():
-        entry = tarfile.TarInfo(name)
-        entry.size, entry.mode = len(data), mode
-        records[name] = entry, data
-    return records
+    return base_tests.native_component_records()
 
 
 class NativePackageSecurityTests(unittest.TestCase):

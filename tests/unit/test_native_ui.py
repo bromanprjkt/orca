@@ -145,14 +145,14 @@ class NativeUITests(unittest.TestCase):
         self.assertEqual(self.lib.orca_ui_text_width(b"A" * 256, 8, ctypes.byref(width)), 0)
         self.assertEqual(width.value, 12288)
 
-    def test_original_glyphs_render_equally_for_lowercase_and_clip(self):
+    def test_original_glyphs_preserve_case_and_clip(self):
         first, a = self.surface()
         second, b = self.surface()
         white = Color(255, 255, 255, 255)
         a.clip = b.clip = Rectangle(4, 3, 20, 12)
         self.assertEqual(self.lib.orca_ui_text(ctypes.byref(a), -1, -2, b"Orca", 2, white), 0)
         self.assertEqual(self.lib.orca_ui_text(ctypes.byref(b), -1, -2, b"ORCA", 2, white), 0)
-        self.assertEqual(bytes(first), bytes(second))
+        self.assertNotEqual(bytes(first), bytes(second))
         changed = 0
         for y in range(32):
             for x in range(64):
@@ -425,3 +425,27 @@ class NativeUITests(unittest.TestCase):
         self.tap(360, 585)
         self.expect("ORCA_NATIVE_APP_LAUNCH_FAILED errno=1")
         self.assertEqual(self.frame_pixel(0, 0), bytes((8, 20, 38, 255)))
+
+    @unittest.skipIf(os.geteuid() == 0, "Terminal always requires a regular user")
+    def test_actual_system_ui_launches_terminal_and_switches_separate_app_processes(self):
+        self.start_session()
+        self.tap(360, 1118)
+        self.expect("ORCA_NATIVE_SYSTEM_UI frame=home")
+        self.tap(360, 585)
+        first = self.expect("ORCA_NATIVE_APP_READY id=org.orca.calculator")
+        calculator_pid = int(re.search(r"pid=(\d+)", first).group(1))
+        self.tap(360, 1595)
+        self.expect("ORCA_NATIVE_SYSTEM_UI frame=home")
+        self.tap(360, 857)
+        terminal = self.expect("ORCA_NATIVE_APP_READY id=org.orca.terminal")
+        terminal_pid = int(re.search(r"pid=(\d+)", terminal).group(1))
+        self.assertNotEqual(terminal_pid, calculator_pid)
+        self.assertFalse(Path(f"/proc/{calculator_pid}").exists())
+        self.expect_background((9, 17, 27, 255))
+        self.tap(360, 1595)
+        self.expect("ORCA_NATIVE_SYSTEM_UI frame=home")
+        self.tap(360, 585)
+        replacement = self.expect("ORCA_NATIVE_APP_READY id=org.orca.calculator")
+        self.assertNotEqual(int(re.search(r"pid=(\d+)", replacement).group(1)), calculator_pid)
+        self.assertFalse(Path(f"/proc/{terminal_pid}").exists())
+        self.expect_background((11, 16, 28, 255))

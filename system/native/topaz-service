@@ -1,0 +1,41 @@
+#!/sbin/openrc-run
+description="Run the opt-in Topaz native graphics prototype as the orca account"
+
+depend() {
+    need localmount devfs sysfs
+    after orca-native-check
+}
+
+topaz_requested() {
+    /usr/libexec/orca/topaz-session --requested
+}
+
+start() {
+    local requested
+    if topaz_requested; then
+        requested=0
+    else
+        requested=$?
+    fi
+    case "$requested" in
+        0) ;;
+        3) einfo "Topaz native graphics is disabled"; return 0 ;;
+        *) eerror "Invalid Topaz native graphics opt-in"; return 1 ;;
+    esac
+    /usr/libexec/orca/topaz-session --check-session || return 1
+    umask 077
+    ebegin "Starting Topaz native graphics as orca, with an unauthenticated prototype lock"
+    start-stop-daemon --start --background --make-pidfile \
+        --stdout /run/orca-native-ui.log --stderr /run/orca-native-ui.log \
+        --pidfile /run/orca-topaz.pid --exec /usr/libexec/orca/topaz-session -- --run
+    eend $?
+}
+
+stop() {
+    if [ ! -f /run/orca-topaz.pid ]; then return 0; fi
+    ebegin "Stopping Topaz native graphics"
+    start-stop-daemon --stop --retry TERM/4/KILL/1 \
+        --stdout /run/orca-native-ui.log --stderr /run/orca-native-ui.log \
+        --pidfile /run/orca-topaz.pid --exec /usr/libexec/orca/topaz-session
+    eend $?
+}

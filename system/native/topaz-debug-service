@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+description="Serve bounded read-only ORCA native lab diagnostics over CDC ACM"
+
+depend() {
+    need devfs sysfs localmount
+    after orca-native-check
+}
+
+start() {
+    local requested
+    if /usr/libexec/orca/topaz-session --requested; then requested=0; else requested=$?; fi
+    case "$requested" in
+        0) ;;
+        3) einfo "Topaz lab diagnostics disabled"; return 0 ;;
+        *) return 1 ;;
+    esac
+    ebegin "Starting ORCA native lab diagnostics"
+    start-stop-daemon --start --background --make-pidfile --pidfile /run/orca-native-debug.pid \
+        --exec /bin/sh -- /usr/libexec/orca/topaz-debug
+    eend $?
+}
+
+stop() {
+    [ -f /run/orca-native-debug.pid ] || return 0
+    ebegin "Stopping ORCA native lab diagnostics"
+    start-stop-daemon --stop --retry TERM/5/KILL/1 --pidfile /run/orca-native-debug.pid
+    eend $?
+}

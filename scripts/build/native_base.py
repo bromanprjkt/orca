@@ -21,6 +21,7 @@ SOURCES = [Path(__file__).resolve(), LOCK, ROOT / "build/platform/orca.json",
            *sorted(EXTERNAL.rglob("*")), *sorted((ROOT / "core").rglob("*")),
            *sorted((ROOT / "framework").rglob("*")), *sorted((ROOT / "graphics").rglob("*")),
            *sorted((ROOT / "runtime").rglob("*")), *sorted((ROOT / "ui/native").rglob("*")),
+           *sorted((ROOT / "system/native").rglob("*")), *sorted((ROOT / "system/debug").rglob("*")),
            *sorted((ROOT / "applications/native").rglob("*"))]
 SOURCES = [path for path in SOURCES if path.is_file()]
 FRAMEWORK_HEADERS = {name: ROOT / ("framework/" + name) for name in
@@ -41,8 +42,20 @@ NATIVE_LIBRARIES = {
                            ("init", "clear", "panel", "text_width", "text", "button",
                             "contains", "press", "release", "cancel")},
 }
+NATIVE_APPLICATIONS = ("org.orca.calculator", "org.orca.terminal")
 NATIVE_PROGRAMS = ("usr/bin/orca-compositor", "usr/bin/orca-system-ui",
-                   "usr/lib/orca/applications/org.orca.calculator/orca-calculator")
+                   "usr/libexec/orca/topaz-session", "usr/libexec/orca/usb-debug",
+                   *("usr/lib/orca/applications/" + name + "/orca-" + name.rsplit(".", 1)[-1]
+                     for name in NATIVE_APPLICATIONS))
+
+NATIVE_SCRIPTS = {
+    "usr/libexec/orca/native-ui-check": EXTERNAL / "native-ui-check",
+    "usr/libexec/orca/topaz-init": ROOT / "system/native/topaz-init.sh",
+    "usr/libexec/orca/topaz-debug": ROOT / "system/native/topaz-debug.sh",
+    "usr/libexec/orca/usb-log": ROOT / "system/native/usb-log.sh",
+    "etc/init.d/orca-topaz": ROOT / "system/native/topaz-service",
+    "etc/init.d/orca-native-debug": ROOT / "system/native/topaz-debug-service",
+}
 
 
 def require(condition, message):
@@ -170,8 +183,8 @@ def check_rootfs(path, build_id=None, native_components=False):
                 "sbin/init", "bin/sh", "lib/ld-musl-aarch64.so.1",
                 "usr/libexec/orca/native-ready", "etc/runlevels/default/orca-native-check"}
     if native_components:
-        required |= set(NATIVE_PROGRAMS) | {"usr/lib/orca/applications/org.orca.calculator/application.conf",
-                                             "usr/libexec/orca/native-ui-check"}
+        required |= set(NATIVE_PROGRAMS) | set(NATIVE_SCRIPTS)
+        required |= {"usr/lib/orca/applications/" + name + "/application.conf" for name in NATIVE_APPLICATIONS}
     with tarfile.open(path, "r:") as archive:
         entries = {}
         members = archive.getmembers()
@@ -241,10 +254,9 @@ def check_rootfs(path, build_id=None, native_components=False):
             require(read(name) == (EXTERNAL / source).read_bytes() and entries[resolve(name)].mode & 0o111,
                     "different native readiness script")
         if native_components:
-            for source in ("native-ui-check",):
-                name = "usr/libexec/orca/" + source
-                require(read(name) == (EXTERNAL / source).read_bytes() and entries[resolve(name)].mode & 0o111,
-                        "different native UI lab script")
+            for name, source in NATIVE_SCRIPTS.items():
+                require(read(name) == source.read_bytes() and entries[resolve(name)].mode == 0o755,
+                        "different native profile script")
         accounts = [line.split(b":") for line in read("etc/passwd").splitlines()]
         roots = [fields for fields in accounts if fields[0] == b"root"]
         require(len(roots) == 1 and len(roots[0]) == 7 and roots[0][2:4] == [b"0", b"0"]
@@ -269,15 +281,17 @@ def check_rootfs(path, build_id=None, native_components=False):
             reports.append(elf_report(data, program=True))
         if native_components:
             for name in ("usr", "usr/lib", "usr/lib/orca", "usr/lib/orca/applications",
-                         "usr/lib/orca/applications/org.orca.calculator"):
+                         *("usr/lib/orca/applications/" + name for name in NATIVE_APPLICATIONS)):
                 require(name in entries and entries[name].isdir() and not entries[name].mode & 0o022,
                         "unsafe native application directory")
-            for name in (*NATIVE_PROGRAMS, "usr/lib/orca/applications/org.orca.calculator/application.conf"):
+            metadata = tuple("usr/lib/orca/applications/" + name + "/application.conf" for name in NATIVE_APPLICATIONS)
+            for name in (*NATIVE_PROGRAMS, *metadata):
                 require(entries[name].isfile() and not entries[name].islnk() and not entries[name].issym()
                         and not entries[name].mode & 0o022, "unsafe native application file")
-            name = "usr/lib/orca/applications/org.orca.calculator/application.conf"
-            require(read(name) == (ROOT / "applications/native/org.orca.calculator/application.conf").read_bytes()
-                    and not entries[resolve(name)].mode & 0o022, "different or unsafe native application metadata")
+            for application in NATIVE_APPLICATIONS:
+                name = "usr/lib/orca/applications/" + application + "/application.conf"
+                require(read(name) == (ROOT / "applications/native" / application / "application.conf").read_bytes()
+                        and not entries[resolve(name)].mode & 0o022, "different or unsafe native application metadata")
         visited = set()
         while reports:
             report = reports.pop()
@@ -367,7 +381,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
         work = Path(temporary)
         tree = acquire(work, offline)
         selected = work / "source"
-        for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native"):
+        for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native", "system/native", "system/debug"):
             (selected / part).parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(ROOT / part, selected / part)
         target = work / "output"

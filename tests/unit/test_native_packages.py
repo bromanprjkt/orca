@@ -18,7 +18,7 @@ class NativePackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="orca-native-package-") as temporary:
             work = Path(temporary)
             source, staging, target = work / "source", work / "staging", work / "target"
-            for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native"):
+            for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native", "system/native", "system/debug"):
                 (source / part).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(ROOT / part, source / part)
             for part in ("core", "graphics"):
@@ -61,22 +61,9 @@ class NativePackageTests(unittest.TestCase):
         # Structural ELF fixtures are inspected by readelf and never executed.
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "rootfs.tar"
-            records = base_tests.native_rootfs_records()
-            for name in ("usr/lib/orca", "usr/lib/orca/applications",
-                         "usr/lib/orca/applications/org.orca.calculator"):
-                item = tarfile.TarInfo(name)
-                item.type, item.mode = tarfile.DIRTYPE, 0o755
-                records[name] = item, None
-            files = {name: (base_tests.synthetic_core_elf(), 0o755) for name in native.NATIVE_PROGRAMS}
-            files["usr/lib/orca/applications/org.orca.calculator/application.conf"] = (
-                (ROOT / "applications/native/org.orca.calculator/application.conf").read_bytes(), 0o644)
-            for source in ("native-ui-check",):
-                files["usr/libexec/orca/" + source] = (
-                    (native.EXTERNAL / source).read_bytes(), 0o755)
-            for name, (data, mode) in files.items():
-                item = tarfile.TarInfo(name)
-                item.size, item.mode = len(data), mode
-                records[name] = item, data
+            records = base_tests.native_component_records()
+            files = set(native.NATIVE_PROGRAMS) | set(native.NATIVE_SCRIPTS)
+            files |= {"usr/lib/orca/applications/" + name + "/application.conf" for name in native.NATIVE_APPLICATIONS}
             base_tests.write_native_rootfs(archive, records)
             native.check_rootfs(archive, native_components=True)
             for name in files:

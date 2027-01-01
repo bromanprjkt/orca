@@ -23,7 +23,7 @@ ORCA adalah proyek sistem operasi seluler independen berbasis Linux ARM64. Targe
 | **03 · Framework** | API aplikasi dengan kontrak serta versi yang dikelola ORCA. | Header daya, grafis, aplikasi, permukaan dan UI. ABI masih eksperimental. |
 | **04 · UI System** | ORCA Graphics, compositor, UI Toolkit dan System UI. | Raster CPU, input evdev, Beranda dan Setelan awal. |
 | **05 · Runtime** | Peluncuran, pemantauan dan penghentian aplikasi. | Supervisor proses dengan batas sumber daya. Sandbox produksi belum tersedia. |
-| **06 · Applications** | Aplikasi bawaan yang memakai API ORCA. | Kalkulator berjalan dalam proses terpisah dan memakai layar penuh. |
+| **06 · Applications** | Aplikasi bawaan yang memakai API ORCA. | Kalkulator dan Terminal berjalan sebagai proses terpisah dengan layar penuh. |
 
 OpenRC menjadi pengelola layanan awal. Sistem dasar memakai musl dan BusyBox upstream yang dibangun dari sumber melalui resep ORCA dan Buildroot terkunci. Wayland/XWayland direncanakan sebagai kompatibilitas aplikasi Linux. Lingkungan Android Runtime + Framework akan diisolasi dari sistem native. Kedua lingkungan kompatibilitas belum tersedia pada profil native.
 
@@ -45,7 +45,7 @@ python3 -B scripts/build/native_base.py out/native-config --configure-only
 
 [Workflow native](.github/workflows/native-platform.yml) memisahkan uji host, kompilasi sistem dasar ARM64, kernel dan boot QEMU. Build penuh dipicu manual atau melalui penanda commit [build-native]. Setiap tahap memeriksa manifes dan checksum inputnya. Artefak CI bersifat sementara.
 
-Antarmuka native saat ini menyediakan layar pembuka tanpa autentikasi, Beranda, Setelan daya baca saja dan Kalkulator. Sesi grafis diaktifkan secara eksplisit pada VM laboratorium tanpa disk atau jaringan. Teks masih ASCII dan rendering masih CPU. Profil ini belum menyediakan image native Topaz yang siap dipasang.
+Antarmuka native saat ini menyediakan layar pembuka tanpa autentikasi, Beranda, Setelan daya baca saja, Kalkulator dan Terminal non-root. Sesi grafis diaktifkan secara eksplisit pada VM laboratorium tanpa disk atau jaringan. Teks masih ASCII dan rendering masih CPU. Perakit [image native Topaz](documentation/NATIVE_TOPAZ.md) tersedia untuk uji offline. Boot fisik native belum terverifikasi.
 
 ## Perangkat dan bukti
 
