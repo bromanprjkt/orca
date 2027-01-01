@@ -27,6 +27,12 @@ Fixture produksi menguji kedua daftar compatible, mutasi seluruh sel register, I
 
 Pemeriksaan telemetri SM5602 kini menerima versi parameter common minimal 6 dan baterai minimal 1, sesuai profil Topaz publik. Bit inisialisasi serta penolakan nilai sentinel tetap berlaku. Batas tersebut menentukan kelayakan pembacaan dan belum memvalidasi kecocokan parameter dengan baterai terpasang. Monitor BQ menambahkan identitas PN 1 untuk SY6970D dan PN 4 untuk SC89890H dari referensi Xiaomi yang dikunci. Dekoder produksi memeriksa semua 256 nilai byte identitas dan status serta meneruskan kesalahan SMBus. Kedua driver tetap memakai pembacaan saja, tanpa REG0C, penulisan register atau inisialisasi ulang gauge. Identitas IC, versi parameter aktual, kapasitas dan status pengisian masih memerlukan verifikasi pada perangkat.
 
+### Pengulangan unduhan toolchain
+
+Run 53088623861 pada revisi 618bce55acb5 meluluskan rootfs dan Qt ARM64, lalu gagal sebelum kompilasi kernel karena koneksi unduhan paket LLVM direset. Artefak log tahap kernel merekam kegagalan TLS tersebut. Belum ada penulisan ke perangkat dari run ini.
+
+Pengunduh kernel kini mencoba ulang maksimal tiga kali untuk kegagalan jaringan sementara dan status HTTP 429, 500, 502, 503 atau 504. Unduhan disimpan pada berkas sementara dan baru diterbitkan setelah SHA-256 cocok. Berkas tujuan yang sudah ada dipertahankan. Unduhan paket Ubuntu tetap dibatasi 32 MiB. Kesalahan checksum, batas ukuran, HTTPS dan HTTP permanen langsung menghentikan tahap. Enam uji tanpa jaringan mencakup transfer parsial, pemulihan koneksi, batas percobaan serta benturan berkas tujuan.
+
 ## Boot firmware dan perluasan driver, 1 Januari 2027
 
 Run `52997923455` untuk revisi `e107ffffd8e3` meluluskan keempat tahap build Topaz. Digest arsip, manifes, sumber, konfigurasi tertanam, ext4 dan pasangan kontainer boot lulus verifikasi lokal. Fastboot mengonfirmasi penghapusan serta penulisan `userdata`, penulisan `boot_a` dan reboot. Slot `b` serta pemilihan slot dipertahankan.

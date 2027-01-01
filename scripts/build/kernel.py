@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zlib
 
@@ -115,11 +118,38 @@ def check_config(target, profile):
     return report(target.read_bytes())
 
 
-def download(item, path):
-    with urllib.request.urlopen(item["url"], timeout=180) as response, path.open("xb") as out:
-        require(response.url.startswith("https://"), "insecure source redirect")
-        shutil.copyfileobj(response, out, 1024 * 1024)
-    require(digest(path) == item["sha256"], f"checksum mismatch for {path.name}")
+def download(item, path, maximum=None):
+    require(item["url"].startswith("https://"), "HTTPS required")
+    require(not path.exists() and not path.is_symlink(), "download destination already exists")
+    for attempt in range(3):
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".",
+                                             suffix=".part", delete=False) as out:
+                temporary = Path(out.name)
+                with urllib.request.urlopen(item["url"], timeout=180) as response:
+                    require(response.url.startswith("https://"), "insecure source redirect")
+                    size = 0
+                    while chunk := response.read(1024 * 1024):
+                        size += len(chunk)
+                        require(maximum is None or size <= maximum, "download exceeds size limit")
+                        out.write(chunk)
+            require(digest(temporary) == item["sha256"], f"checksum mismatch for {path.name}")
+            # Publish only complete, verified bytes and never replace an existing file.
+            os.link(temporary, path)
+            return
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                retry = error.code in (429, 500, 502, 503, 504)
+                error.close()
+                if not retry:
+                    raise
+            if attempt == 2:
+                raise
+            time.sleep(attempt + 1)
+        finally:
+            if temporary is not None:
+                temporary.unlink()
 
 
 def apply_pinctrl(src, source):
@@ -185,10 +215,7 @@ def toolchain(work):
     prefix = work / "packages"
     for name, pkg in json.loads(PACKAGES.read_text()).items():
         path = work / (name + ".deb")
-        with urllib.request.urlopen(pkg["url"], timeout=120) as response, path.open("xb") as file:
-            require(response.url.startswith("https://"), "insecure package redirect")
-            file.write(response.read(32 * 1024 * 1024))
-        require(digest(path) == pkg["sha256"], f"bad Ubuntu package {name}")
+        download(pkg, path, maximum=32 * 1024 * 1024)
         subprocess.run(["dpkg-deb", "-x", path, prefix], check=True)
     binaries = prefix / "usr/lib/llvm-18/bin"
     for name, source in (("clang", clang), ("clang++", clang), ("ld.lld", linker)):
