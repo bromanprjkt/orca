@@ -4,7 +4,41 @@ Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot ker
 
 ## Integrasi Wayland dan perluasan driver, 1 Januari 2027
 
-Seluruh 283 uji unit Python pada revisi integrasi lulus tanpa kasus yang dilewati, menggunakan sumber kernel terkunci untuk fixture ADSP dan libfdt. Pemeriksaan workflow, sintaks shell dan whitespace lulus. Kedua DTB Topaz serta Tapas cocok dengan hash manifes. Uji negatif unduhan mengeluarkan satu `ResourceWarning` pembersihan objek HTTPError pada Python 3.14 host. Log tetap disimpan dan tidak memuat kegagalan kasus uji. Build CI serta pengujian fisik revisi integrasi dicatat setelah tersedia.
+### Uji fisik build 53108406709
+
+Run `53108406709`, percobaan pertama, pada revisi `d78ee6abaa9d149e3947e3de251d36b7df1f445d` meluluskan rootfs, Qt ARM64, kernel dan kontainer boot. Verifikasi lokal menerima digest ketiga arsip, manifes, konfigurasi kernel, konsistensi ext4, sumber dan pasangan rootfs dengan boot. Image grafis berukuran 2.147.483.648 byte dengan SHA-256 `52000ff743c723139c9a74fa8c09ec9e9b2a23beec1f61e1ffa3b24b86b636cc`. Kontainer boot berukuran 26.750.976 byte dengan SHA-256 `0add4dc3752d7f085177fb59cfd21079ec247fe8da7f493ce7622e5ced24f79d`. Log kompilasi kernel tidak memuat warning, error atau section mismatch.
+
+**`PHYSICAL_DEVICE_TESTED` melalui laporan USB yang dikirim penguji.** Identitas `topaz-userdebug-1481bf631faa-qt-arm64-f50819444bd1` cocok dengan artefak terverifikasi. Laporan menunjukkan OpenRC `default`, root ext4 baca-tulis, USB high-speed dan sentuhan tanpa kesalahan dekoder. Pembacaan USB langsung dari sesi pengembangan berikutnya tidak menemukan antarmuka sebelum tenggat 12 detik. Fakta di bawah berasal dari laporan penguji tersebut.
+
+| Subsistem | Hasil yang dilaporkan | Batas hasil |
+|---|---|---|
+| Adreno | Driver terikat pada `5900000`, `card1` dan `renderD128` tersedia. Qt membuat konteks OpenGL ES 3.2 dengan Mesa 26.3.2, vendor Freedreno serta renderer FD610. | Presentasi gagal saat impor DMA-BUF dengan EGL `12291`. Sesi berpindah ke linuxfb dan rasterisasi CPU. Eksekusi serta presentasi berkelanjutan pada GPU belum diterima. |
+| Baterai dan pengisian | Kapasitas 100 persen, tegangan 4.455.000 µV, siklus 83, USB online dan status `Charging` terbaca. | Akurasi kapasitas, arus aktual serta proteksi pengisian memerlukan pengukuran independen. Driver tetap hanya membaca. |
+| Wayland dan Firefox | Sesi grafis mencapai pengumpulan frame. Compositor melaporkan ketiadaan ekstensi `EGL_WL_bind_wayland_display`. Firefox berhenti dengan sinyal 11. | Peluncuran browser grafis belum berhasil. Baris versi Firefox di QEMU sebelumnya tidak membuktikan keberhasilan GUI. |
+| Bluetooth dan modem | Adaptor menolak resource UART Bluetooth. Firmware modem lokal tersedia dari mount baca saja, sementara start berakhir dengan kode 1. | HCI, WWAN dan remoteproc belum terdaftar. Dua kesalahan remoteproc belum memiliki tahap spesifik dalam laporan ini. |
+| WLAN, audio dan sensor | Tidak ada antarmuka Wi-Fi atau sound card. Lima zona termal serta satu IIO terdaftar. | Konfigurasi built-in dan jumlah kesalahan nol belum membuktikan fungsi subsistem. |
+
+Median interval frame setelah fallback berada sekitar 46–55 ms dengan P95 sekitar 88–96 ms pada sampel yang dikirim. Pemakaian CPU proses sekitar 110–118 persen menunjukkan lebih dari satu inti ekuivalen selama sebagian pengukuran. Angka tersebut belum memenuhi sasaran 60 Hz dan tidak mengukur scanout panel.
+
+### Koreksi setelah uji fisik
+
+Impor linear 32-bit pada `fdl6_layout_image()` Mesa 26.3.2 menolak pitch yang tidak sejajar 64 byte. Permintaan buffer 1080 piksel pada simpledrm menghasilkan pitch 4320 byte. Presenter kini meminta penyimpanan selebar 1088 piksel, sementara ukuran framebuffer KMS, gambar EGL dan mode panel tetap 1080 × 2400. Pitch aktual serta ukuran buffer hasil driver diperiksa sebelum impor. Pitch di luar jangkauan atribut EGL juga ditolak. Tidak ada pembacaan balik gambar melalui CPU yang ditambahkan. simpledrm tetap melakukan penyalinan scanout, sehingga perubahan ini belum menjadi jalur native DSI.
+
+**`UNIT_TESTED` untuk batas presenter.** Tujuh kasus memakai `TopazDisplay.h` produksi dengan DRM, EGL serta GLES yang dimock. Kasus mencakup pitch 4352, padding driver tambahan, pitch tidak sejajar, pitch terlalu kecil, ukuran buffer kurang, jangkauan EGL dan kegagalan impor. Ketujuhnya lulus pada native serta ASan dan UBSan. Versi sebelum koreksi mereproduksi kegagalan pada tahap impor. Pengujian ini belum membuktikan keberhasilan DMA-BUF atau presentasi frame fisik.
+
+Sesi GPU kini memilih plugin Qt `linux-dmabuf-v1` yang tersedia pada APK terkunci. Plugin memakai impor DMA-BUF tanpa memerlukan `EGL_WL_bind_wayland_display`. Pemilihan berada di subshell GPU, sehingga fallback linuxfb mempertahankan `wl_shm`. Pemeriksaan APK dan pemuatan dependensi ELF AArch64 melalui QEMU user lulus. Pengujian loader awal memakai runtime lama yang belum memuat libwayland-server dan gagal karena mengambil pustaka host. Pengulangan dengan runtime privat lengkap lulus. Tidak ada sumber atau paket yang diganti untuk melewati pemeriksaan tersebut.
+
+Lingkungan Firefox tidak lagi mewarisi jalur GBM, DRI dan pilihan buffer compositor privat. Diagnostik proses menguras sisa stderr saat proses berakhir dan hanya menyimpan 16 KiB pertama untuk klasifikasi. Log hanya memuat kategori tetap, jumlah byte dan kode keluar. Penyebab crash ARM64 sebelumnya masih belum diketahui. Sandbox tetap aktif.
+
+Diagnosis radio memisahkan syarat UART Bluetooth dan mencetak properti resource publik yang dibatasi. Permintaan start modem mengembalikan alasan tetap ketika validasi berhenti. Empat belas tahap probe PAS kini mempertahankan errno asli serta jalur cleanup sambil mencatat tahap dan errno numerik. Injeksi 28 kegagalan pada fungsi probe produksi lulus. Autentikasi PAS, resource board dan persyaratan firmware tetap berlaku. Seluruh 21 port diterapkan ulang tanpa fuzz, dengan hash intermediate MDT serta hasil akhir PAS diperbarui pada manifes. Perubahan diagnosis ini belum memperbaiki penyebab fisik radio yang belum terisolasi.
+
+Seluruh 298 uji unit Python lulus tanpa kasus yang dilewati pada pohon hasil patch terbaru. Lima belas kasus diagnostik USB mencakup kategori kegagalan, errno, pembatasan pesan dan penolakan teks privat. Uji negatif HTTP masih mengeluarkan `ResourceWarning` pada Python 3.14 host. Log dipertahankan. Pemeriksaan workflow, sintaks shell dan whitespace lulus. Build ARM64 dan uji fisik revisi koreksi masih diperlukan.
+
+**`INTEGRATION_TESTED` pada native x86_64 untuk revisi klien.** Seluruh 60 hasil Qt Test offscreen lulus tanpa kegagalan atau kasus yang dilewati. Pengujian terarah meluluskan 29 hasil, termasuk 25 baris kategori diagnostik serta siklus akhir stderr, batas 16 KiB dan reset saat proses dibuka kembali. Percobaan build fixture sempat kehilangan defines Qt akibat override flag kompilator. Perintah make standar memulihkan build tanpa perubahan sumber untuk melewati tes. Log awal dipertahankan. Hasil native ini belum mereproduksi atau membuktikan perbaikan crash Firefox 161.0.1 ARM64.
+
+### Pemeriksaan sebelum build
+
+Seluruh 283 uji unit Python pada revisi integrasi lulus tanpa kasus yang dilewati, menggunakan sumber kernel terkunci untuk fixture ADSP dan libfdt. Pemeriksaan workflow, sintaks shell dan whitespace lulus. Kedua DTB Topaz serta Tapas cocok dengan hash manifes. Uji negatif unduhan mengeluarkan satu `ResourceWarning` pembersihan objek HTTPError pada Python 3.14 host. Log tetap disimpan dan tidak memuat kegagalan kasus uji. Hasil build CI serta laporan fisik revisi integrasi tercantum di atas.
 
 Profil grafis menambahkan server Qt Wayland Compositor pada proses shell dan paket Firefox ARM64 bertanda tangan. Resolver memeriksa tepat 213 paket gabungan dari sistem dasar, layanan mobile dan lapisan browser. Image grafis memakai ext4 2 GiB, sementara profil konsol tetap 512 MiB. Setiap profil memeriksa ukuran berkas serta superblock. Dua font DejaVu yang sudah terkunci dalam runtime Qt disediakan juga pada direktori font sistem. Lingkungan aplikasi eksternal dibersihkan dari jalur Qt privat dan pemilihan backend layar milik compositor. Konfigurasi sandbox bawaan Firefox tidak dinonaktifkan.
 

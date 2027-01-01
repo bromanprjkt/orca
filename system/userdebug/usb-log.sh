@@ -9,7 +9,7 @@ usb_hardware_errors() {
         {
             line = tolower($0)
             if (line !~ /fail|error|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
-            if (line ~ /qcom.spmi.adc|spmi.temp.alarm|tsens/) add("thermal")
+            if (line ~ /qcom.spmi.adc|spmi.temp.alarm|tsens|thermal_zone[0-9]+/) add("thermal")
             if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc/) add("audio")
             if (line ~ /ath10k|wcn3990|cnss/) add("wifi")
             if (line ~ /bluetooth|btqca|bt_qcomsmd|hci[0-9]/) add("bluetooth")
@@ -21,6 +21,44 @@ usb_hardware_errors() {
             for (i = 1; i <= 6; i++)
                 printf "hardware_%s_errors=%s\n", names[i], NR ? count[names[i]] + 0 : "unknown"
         }'
+}
+
+usb_hardware_failures() {
+    # Forward fixed categories and errno only. Firmware paths and unit data
+    # must never cross the diagnostic protocol. Deduplicate repeated probes.
+    awk '
+        {
+            line = tolower($0)
+            if (line !~ /fail|error|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
+            kind = ""
+            if (line ~ /remoteproc|q6v5|qcom.pas/) kind = "remoteproc"
+            else if (line ~ /ath10k|wcn3990|cnss/) kind = "wifi"
+            else if (line ~ /bluetooth|btqca|bt_qcomsmd|hci[0-9]/) kind = "bluetooth"
+            else if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc/) kind = "audio"
+            else if (line ~ /qcom.spmi.adc|spmi.temp.alarm|tsens|thermal_zone[0-9]+/) kind = "thermal"
+            if (!length(kind)) next
+            reason = "other"
+            if (line ~ /firmware/) reason = "firmware"
+            else if (line ~ /clock/) reason = "clock"
+            else if (line ~ /regulator|supply/) reason = "regulator"
+            else if (line ~ /power.domain|genpd/) reason = "power"
+            else if (line ~ /iommu|smmu/) reason = "iommu"
+            else if (line ~ /interrupt|irq/) reason = "irq"
+            else if (line ~ /memory.region|reserved.memory|carveout/) reason = "memory"
+            else if (line ~ /timed out|timeout/) reason = "timeout"
+            else if (line ~ /probe/) reason = "probe"
+            number = "unknown"
+            if (match(line, /(error |failed[: ]+|: )-[0-9]+/)) {
+                number = substr(line, RSTART, RLENGTH)
+                sub(/^.*-/, "-", number)
+                if (length(number) > 5) number = "unknown"
+            }
+            key = kind SUBSEP reason SUBSEP number
+            if (seen[key]++) next
+            if (count[kind]++ >= 4) { limited = 1; next }
+            printf "hardware_probe=%s reason=%s errno=%s\n", kind, reason, number
+        }
+        END { if (limited) print "hardware_probe_limited=1" }'
 }
 
 usb_hardware_count() {
@@ -149,6 +187,8 @@ usb_hardware_snapshot() {
             "$2/kernel-debug.log" 2>/dev/null) || usb_event_line="hardware_${usb_event}_errors=unknown"
         printf '%s\n' "$usb_event_line"
     done
+    grep -E '^hardware_probe=(thermal|audio|wifi|bluetooth|remoteproc) reason=(firmware|clock|regulator|power|iommu|irq|memory|timeout|probe|other) errno=(-[0-9]{1,4}|unknown)$|^hardware_probe_limited=1$' \
+        "$2/kernel-debug.log" 2>/dev/null | head -n 21 || :
 }
 
 usb_debug_service() {
@@ -193,6 +233,7 @@ usb_kernel_log() {
         ' |
         tail -n 32 | cut -c1-200 || :
     dmesg | usb_hardware_errors
+    dmesg | usb_hardware_failures
 }
 
 usb_log_snapshot() {

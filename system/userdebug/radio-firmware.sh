@@ -149,6 +149,10 @@ radio_discover_modem() (
     return 1
 )
 
+radio_start_rejected() {
+    printf 'ORCA modem start rejected (%s)\n' "$1" >&2
+}
+
 radio_find_modem_remoteproc() {
     radio_sysfs=$1
     radio_found=''
@@ -157,13 +161,22 @@ radio_find_modem_remoteproc() {
         [ "$(readlink -f "$radio_proc/device/of_node")" = \
             "$radio_sysfs/firmware/devicetree/base/soc/remoteproc-mss@6080000" ] || continue
         [ "$(readlink -f "$radio_proc/device/driver")" = \
-            "$radio_sysfs/bus/platform/drivers/qcom_q6v5_pas" ] || return 1
-        radio_compatible=$(tr '\000' '\n' <"$radio_proc/device/of_node/compatible") || return 1
-        [ "$radio_compatible" = qcom,sm6225-mpss-pas ] || return 1
-        [ -z "$radio_found" ] || return 1
+            "$radio_sysfs/bus/platform/drivers/qcom_q6v5_pas" ] || {
+            radio_start_rejected 'remoteproc driver'; return 1;
+        }
+        radio_compatible=$(tr '\000' '\n' <"$radio_proc/device/of_node/compatible") || {
+            radio_start_rejected 'remoteproc compatible unreadable'; return 1;
+        }
+        [ "$radio_compatible" = qcom,sm6225-mpss-pas ] || {
+            radio_start_rejected 'remoteproc compatible'; return 1;
+        }
+        [ -z "$radio_found" ] || {
+            radio_start_rejected 'remoteproc ambiguous'; return 1;
+        }
         radio_found=$radio_proc
     done
-    [ -n "$radio_found" ] && printf '%s\n' "$radio_found"
+    [ -n "$radio_found" ] || { radio_start_rejected 'remoteproc absent'; return 1; }
+    printf '%s\n' "$radio_found"
 }
 
 radio_start_modem() {
@@ -171,31 +184,58 @@ radio_start_modem() {
     radio_target=$2
     radio_validator=$3
     radio_mountinfo=$4
-    [ -x "$radio_validator" ] && [ ! -L "$radio_validator" ] || return 1
+    [ -x "$radio_validator" ] && [ ! -L "$radio_validator" ] || {
+        radio_start_rejected 'validator unavailable'; return 1;
+    }
     radio_proc=$(radio_find_modem_remoteproc "$radio_sysfs") || return 1
-    [ "$(cat "$radio_proc/firmware")" = qcom/xiaomi/topaz/modem.mdt ] || return 1
-    [ "$(cat "$radio_proc/state")" = offline ] || return 1
-    [ -d "$radio_target" ] && [ ! -L "$radio_target" ] || return 1
-    radio_source=$(readlink "$radio_target/image/modem.mdt") || return 1
-    [ "$radio_source" = "$radio_target/partition/image/modem.mdt" ] || return 1
+    [ "$(cat "$radio_proc/firmware")" = qcom/xiaomi/topaz/modem.mdt ] || {
+        radio_start_rejected 'firmware property'; return 1;
+    }
+    [ "$(cat "$radio_proc/state")" = offline ] || {
+        radio_start_rejected 'remoteproc not offline'; return 1;
+    }
+    [ -d "$radio_target" ] && [ ! -L "$radio_target" ] || {
+        radio_start_rejected 'firmware runtime directory'; return 1;
+    }
+    radio_source=$(readlink "$radio_target/image/modem.mdt") || {
+        radio_start_rejected 'firmware link missing'; return 1;
+    }
+    [ "$radio_source" = "$radio_target/partition/image/modem.mdt" ] || {
+        radio_start_rejected 'firmware link target'; return 1;
+    }
     radio_device=$(awk -v target="$radio_target/partition" '$5 == target {
         for (i = 7; i <= NF - 3; i++) if ($i == "-" && $(i+1) == "vfat") print $(i+2)
-    }' "$radio_mountinfo") || return 1
-    case "$radio_device" in /dev/sd[a-z][0-9]|/dev/sd[a-z][0-9][0-9]) ;; *) return 1 ;; esac
+    }' "$radio_mountinfo") || { radio_start_rejected 'mount table unreadable'; return 1; }
+    case "$radio_device" in
+        /dev/sd[a-z][0-9]|/dev/sd[a-z][0-9][0-9]) ;;
+        *) radio_start_rejected 'firmware source device'; return 1 ;;
+    esac
     radio_verified=0
     for radio_label in modem_a modem_b; do
         radio_partition=$(radio_find_modem_partition "$radio_sysfs" "$radio_label") || continue
         if [ "$radio_device" = "/dev/$radio_partition" ]; then radio_verified=1; fi
     done
-    [ "$radio_verified" = 1 ] || return 1
-    radio_mount_matches "$radio_device" "$radio_target/partition" "$radio_mountinfo" || return 1
-    radio_check_image "$radio_target/partition/image" || return 1
+    [ "$radio_verified" = 1 ] || { radio_start_rejected 'firmware partition label'; return 1; }
+    radio_mount_matches "$radio_device" "$radio_target/partition" "$radio_mountinfo" || {
+        radio_start_rejected 'firmware mount options'; return 1;
+    }
+    radio_check_image "$radio_target/partition/image" || {
+        radio_start_rejected 'firmware files'; return 1;
+    }
     radio_validate_metadata "$radio_validator" "$radio_target/partition/image" \
-        "$radio_sysfs/firmware/devicetree/base" || return 1
+        "$radio_sysfs/firmware/devicetree/base" || {
+        radio_start_rejected 'firmware metadata validation'; return 1;
+    }
     # PAS authentication and reset remain in the kernel after this explicit request.
-    [ "$(cat "$radio_proc/state")" = offline ] || return 1
-    radio_request_modem_start "$radio_proc" || return 1
-    [ "$(cat "$radio_proc/state")" = running ] || return 1
+    [ "$(cat "$radio_proc/state")" = offline ] || {
+        radio_start_rejected 'remoteproc state changed'; return 1;
+    }
+    radio_request_modem_start "$radio_proc" || {
+        radio_start_rejected 'kernel start request'; return 1;
+    }
+    [ "$(cat "$radio_proc/state")" = running ] || {
+        radio_start_rejected 'remoteproc not running'; return 1;
+    }
     printf 'ORCA authenticated modem remoteproc reached running state\n'
 }
 

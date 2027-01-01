@@ -641,6 +641,12 @@ private slots:
             {"QT_PLUGIN_PATH", "/opt/orca/lib/qt6/plugins"}, {"QML_IMPORT_PATH", "/opt/orca/lib/qt6/qml"},
             {"FONTCONFIG_FILE", "/opt/orca/fonts.conf"}, {"ICU_DATA", "/opt/orca/icu"},
             {"QT_QUICK_BACKEND", "software"}, {"MOZ_DISABLE_CONTENT_SANDBOX", "1"},
+            {"MOZ_DISABLE_RDD_SANDBOX", "1"}, {"MOZ_DISABLE_SOCKET_PROCESS_SANDBOX", "1"},
+            {"MOZ_SANDBOX_LOGGING", "1"}, {"GBM_BACKENDS_PATH", "/opt/orca/lib/gbm"},
+            {"LIBGL_DRIVERS_PATH", "/opt/orca/lib/dri"}, {"GBM_BACKEND", "dri"},
+            {"ORCA_KMS_CARD", "/dev/dri/card0"}, {"QT_WAYLAND_HARDWARE_INTEGRATION", "wayland-egl"},
+            {"QT_WAYLAND_CLIENT_BUFFER_INTEGRATION", "linux-dmabuf-v1"},
+            {"QT_WAYLAND_IGNORE_BIND_DISPLAY", "1"},
             {"ORCA_WINDOW_SYSTEM", "wayland"}, {"WAYLAND_DISPLAY", "orca-client-test"}};
         QMap<QByteArray, QByteArray> previous;
         for (auto entry = injected.cbegin(); entry != injected.cend(); ++entry) {
@@ -656,18 +662,101 @@ private slots:
         const auto environment = waylandClientEnvironment("orca-client-test");
         QCOMPARE(environment.value("QT_QPA_PLATFORM"), "wayland");
         QCOMPARE(environment.value("WAYLAND_DISPLAY"), "orca-client-test");
+        QCOMPARE(environment.value("MOZ_SANDBOX_LOGGING"), "1");
         for (const auto *name : {"QT_QPA_EGLFS_INTEGRATION", "QT_QPA_FB_DRM", "QT_PLUGIN_PATH",
                                  "QML_IMPORT_PATH", "FONTCONFIG_FILE", "ICU_DATA", "QT_QUICK_BACKEND",
-                                 "MOZ_DISABLE_CONTENT_SANDBOX"})
+                                 "MOZ_DISABLE_CONTENT_SANDBOX", "MOZ_DISABLE_RDD_SANDBOX",
+                                 "MOZ_DISABLE_SOCKET_PROCESS_SANDBOX", "GBM_BACKENDS_PATH",
+                                 "LIBGL_DRIVERS_PATH", "GBM_BACKEND", "ORCA_KMS_CARD",
+                                 "QT_WAYLAND_HARDWARE_INTEGRATION", "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION",
+                                 "QT_WAYLAND_IGNORE_BIND_DISPLAY"})
             QVERIFY2(!environment.contains(name), name);
         Terminal terminal;
         QVERIFY(terminal.run("printf '%s/%s/%s' \"$QT_QPA_PLATFORM\" \"$WAYLAND_DISPLAY\" \"${QT_PLUGIN_PATH-unset}\""));
         QTRY_VERIFY(!terminal.busy());
         QCOMPARE(terminal.history().last().toMap()["output"].toString(), "wayland/orca-client-test/unset");
-        QCOMPARE(QByteArray(AppServices::browserDiagnostic("Sandbox: CanCreateUserNamespace EPERM https://private.invalid")),
-                 QByteArray("sandbox"));
-        QCOMPARE(QByteArray(AppServices::browserDiagnostic("https://private.invalid/page body")),
-                 QByteArray("unclassified"));
+    }
+
+    void browserDiagnostics_data()
+    {
+        QTest::addColumn<QByteArray>("data");
+        QTest::addColumn<QByteArray>("category");
+        QTest::newRow("empty") << QByteArray{} << QByteArray("none");
+        QTest::newRow("private-input") << QByteArray("https://private.invalid/page body") << QByteArray("unclassified");
+        QTest::newRow("namespace") << QByteArray("Sandbox: CanCreateUserNamespace EPERM https://private.invalid") << QByteArray("sandbox");
+        QTest::newRow("sandbox") << QByteArray("Sandbox: seccomp failure") << QByteArray("sandbox");
+        QTest::newRow("library") << QByteArray("Error loading shared library libwayland-client.so.0") << QByteArray("libraries");
+        QTest::newRow("relocation") << QByteArray("Error relocating libxul.so: missing: symbol not found") << QByteArray("libraries");
+        QTest::newRow("xpcom") << QByteArray("XPCOMGlueLoad error for file /private/profile/libxul.so") << QByteArray("libraries");
+        QTest::newRow("xpcom-startup") << QByteArray("Couldn't load XPCOM.") << QByteArray("libraries");
+        QTest::newRow("memory") << QByteArray("out of memory") << QByteArray("memory");
+        QTest::newRow("allocation") << QByteArray("Cannot allocate memory") << QByteArray("memory");
+        QTest::newRow("allocation-failure") << QByteArray("Failed to allocate a buffer") << QByteArray("memory");
+        QTest::newRow("profile") << QByteArray("Your Firefox profile cannot be loaded.") << QByteArray("profile");
+        QTest::newRow("profile-missing") << QByteArray("Profile is missing or inaccessible.") << QByteArray("profile");
+        QTest::newRow("profile-busy") << QByteArray("Firefox is already running, but is not responding.") << QByteArray("profile");
+        QTest::newRow("profile-lock") << QByteArray("Failed to lock profile /private/profile") << QByteArray("profile");
+        QTest::newRow("wayland") << QByteArray("Failed to connect to Wayland display") << QByteArray("wayland");
+        QTest::newRow("display") << QByteArray("wl_display error") << QByteArray("wayland");
+        QTest::newRow("egl") << QByteArray("EGL initialization failed") << QByteArray("graphics");
+        QTest::newRow("glxtest") << QByteArray("glxtest: failed") << QByteArray("graphics");
+        QTest::newRow("compositor") << QByteArray("RenderCompositor failed") << QByteArray("graphics");
+        QTest::newRow("webrender") << QByteArray("WebRender initialization failed") << QByteArray("graphics");
+        QTest::newRow("renderer") << QByteArray("wr_renderer failed") << QByteArray("graphics");
+        QTest::newRow("dump") << QByteArray("ExceptionHandler::GenerateDump attempting /private/minidump") << QByteArray("crash-handler");
+        QTest::newRow("reporter") << QByteArray("CrashReporter failed") << QByteArray("crash-handler");
+        QTest::newRow("minidump") << QByteArray("minidump unavailable") << QByteArray("crash-handler");
+    }
+
+    void browserDiagnostics()
+    {
+        QFETCH(QByteArray, data);
+        QFETCH(QByteArray, category);
+        QCOMPARE(QByteArray(AppServices::browserDiagnostic(data)), category);
+    }
+
+    void browserStderrLifecycle()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto display = qgetenv("WAYLAND_DISPLAY");
+        qputenv("WAYLAND_DISPLAY", "orca-browser-stub");
+        const auto restore = qScopeGuard([display] {
+            if (display.isNull()) qunsetenv("WAYLAND_DISPLAY");
+            else qputenv("WAYLAND_DISPLAY", display);
+        });
+        const auto script = directory.filePath("firefox-stub");
+        QFile executable(script);
+        QVERIFY(executable.open(QIODevice::WriteOnly));
+        const QByteArray command = "#!/bin/sh\n"
+            "[ \"$MOZ_ENABLE_WAYLAND\" = 1 ] && [ \"$GDK_BACKEND\" = wayland ] || exit 99\n"
+            "[ -z \"${MOZ_DISABLE_CONTENT_SANDBOX+x}\" ] || exit 98\n"
+            "cat \"$0.stderr\" >&2\nexit 23\n";
+        QCOMPARE(executable.write(command), command.size());
+        executable.close();
+        QVERIFY(executable.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        Inventory inventory(directory.path(), {});
+        AppServices services(inventory, true, {}, script);
+        QVERIFY(services.browserAvailable());
+        const auto run = [&](const QByteArray &data, const QByteArray &category) {
+            QFile stderrFile(script + ".stderr");
+            QVERIFY(stderrFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(stderrFile.write(data), data.size());
+            stderrFile.close();
+            const auto expected = QByteArray("ORCA Firefox exit status=normal code=23 stderr-bytes=")
+                + QByteArray::number(data.size()) + " category=" + category;
+            QTest::ignoreMessage(QtInfoMsg, expected.constData());
+            QSignalSpy changed(&services, &AppServices::browserChanged);
+            QVERIFY(services.openBrowser());
+            QTRY_VERIFY(!services.browserRunning());
+            QVERIFY(changed.size() >= 2);
+            QCOMPARE(services.browserMessage(), "Firefox berhenti. Coba buka kembali.");
+        };
+        run("ExceptionHandler::GenerateDump attempting /private/profile https://private.invalid\n", "crash-handler");
+        // Count all stderr bytes while retaining at most the first 16 KiB.
+        run(QByteArray(16384, 'x') + "CanCreateUserNamespace", "unclassified");
+        // Starting again clears the earlier diagnostic and byte count.
+        run({}, "none");
     }
 
     void packageOperations()

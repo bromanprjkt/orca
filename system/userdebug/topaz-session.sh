@@ -241,6 +241,7 @@ run_adreno() (
     export QT_QPA_EGLFS_HIDECURSOR=1 QT_QPA_EGLFS_NO_LIBINPUT=1
     export QT_QPA_EGLFS_KMS_CONFIG=/run/orca/adreno.json
     export QSG_RHI_BACKEND=opengl QSG_RENDER_LOOP=threaded
+    export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=linux-dmabuf-v1
     export GBM_BACKENDS_PATH=/opt/orca/lib/gbm LIBGL_DRIVERS_PATH=/opt/orca/lib/dri
     export GBM_BACKEND=dri
     ORCA_DISPLAY_BACKEND=adreno-simpledrm run_shell

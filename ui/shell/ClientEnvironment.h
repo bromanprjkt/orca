@@ -8,7 +8,9 @@ inline QProcessEnvironment waylandClientEnvironment(const QByteArray &display)
     if (display.isEmpty()) return environment;
     const QStringList privateNames{"QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH", "FONTCONFIG_FILE",
         "ICU_DATA", "QT_QPA_GENERIC_PLUGINS", "QT_QUICK_BACKEND", "QSG_RHI_BACKEND", "QSG_RENDER_LOOP",
-        "ORCA_DISPLAY_BACKEND", "ORCA_KEY_DEVICES", "DISPLAY"};
+        "GBM_BACKENDS_PATH", "LIBGL_DRIVERS_PATH", "GBM_BACKEND", "ORCA_KMS_CARD",
+        "QT_WAYLAND_HARDWARE_INTEGRATION", "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION",
+        "QT_WAYLAND_IGNORE_BIND_DISPLAY", "ORCA_DISPLAY_BACKEND", "ORCA_KEY_DEVICES", "DISPLAY"};
     for (const auto &name : environment.keys()) {
         if (privateNames.contains(name) || name.startsWith("QT_QPA_EGLFS_")
             || name.startsWith("QT_QPA_FB_") || name.startsWith("QT_QPA_EVDEV_")

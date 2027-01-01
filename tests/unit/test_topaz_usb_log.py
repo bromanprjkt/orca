@@ -155,7 +155,10 @@ class TopazUsbLogTests(unittest.TestCase):
             (node / "driver").symlink_to(sysfs / "drivers/private-driver")
         (sysfs / "bus/platform/devices/6080000.private-modem").mkdir()
         write(state / "kernel-debug.log", "hardware_wifi_errors=2\nhardware_audio_errors=17\n"
-              "hardware_firmware_errors=3\n/private-unit/firmware.mdt\n")
+              "hardware_firmware_errors=3\n/private-unit/firmware.mdt\n"
+              "hardware_probe=remoteproc reason=clock errno=-22\n"
+              "hardware_probe=wifi reason=private-unit errno=-19\n"
+              "hardware_probe=bluetooth reason=firmware errno=private-unit\n")
         snapshot = self.hardware_snapshot(sysfs, state)
         for expected in ("ieee80211_driver_bound=1", "bluetooth_driver_bound=1", "remoteproc=2",
                          "remoteproc0_state=running", "remoteproc1_state=unknown", "rpmsg_driver_bound=1",
@@ -164,7 +167,8 @@ class TopazUsbLogTests(unittest.TestCase):
                          "sound_cards=1", "sound_cards_driver_bound=1", "sound_control_devices=1",
                          "binding_spmi=bound", "binding_adsp=bound", "binding_modem=unbound",
                          "binding_cdsp=absent", "hardware_wifi_errors=2", "hardware_audio_errors=unknown",
-                         "hardware_firmware_errors=3"):
+                         "hardware_firmware_errors=3",
+                         "hardware_probe=remoteproc reason=clock errno=-22"):
             self.assertIn(expected + "\n", snapshot)
         self.assertNotIn("thermal1_millidegrees", snapshot)
         self.assertNotIn("thermal2_millidegrees", snapshot)
@@ -260,6 +264,51 @@ class TopazUsbLogTests(unittest.TestCase):
         finally:
             os.killpg(process.pid, signal.SIGTERM)
             process.wait(timeout=5)
+
+    def test_thermal_zone_cooling_failure_is_visible(self):
+        message = "thermal thermal_zone4: binding cdev cpufreq-cpu0 to trip 0 failed: -22"
+        for function, expected in (("usb_hardware_errors", "hardware_thermal_errors=1"),
+                                   ("usb_hardware_failures",
+                                    "hardware_probe=thermal reason=other errno=-22")):
+            result = subprocess.run(["sh", "-c", self.target_functions() + chr(10) + function],
+                                    input=message + chr(10), check=True, capture_output=True,
+                                    text=True, timeout=5)
+            self.assertIn(expected + chr(10), result.stdout)
+
+    def test_probe_failures_preserve_reasons_and_errno_without_private_text(self):
+        messages = (
+            "remoteproc remoteproc0: error -2: Direct firmware load for /private-unit/modem.mdt failed\n"
+            "qcom_q6v5_pas 6080000.remoteproc: failed to get clock: -22\n"
+            "ath10k_snoc: error -517: supplier regulator unavailable AA:BB:CC:DD:EE:FF\n"
+            "Bluetooth: hci0: firmware download failed serialno=private-unit\n"
+            "q6afe: power domain attach failed: -19\n"
+            "tsens: timeout reading private-calibration\n"
+            "remoteproc remoteproc0: processor is running\n"
+        )
+        command = self.target_functions() + "\nusb_hardware_failures\n"
+        result = subprocess.run(["sh", "-c", command], input=messages, check=True,
+                                capture_output=True, text=True, timeout=5)
+        for expected in (
+            "hardware_probe=remoteproc reason=firmware errno=-2",
+            "hardware_probe=remoteproc reason=clock errno=-22",
+            "hardware_probe=wifi reason=regulator errno=-517",
+            "hardware_probe=bluetooth reason=firmware errno=unknown",
+            "hardware_probe=audio reason=power errno=-19",
+            "hardware_probe=thermal reason=timeout errno=unknown",
+        ):
+            self.assertIn(expected + "\n", result.stdout)
+        self.assertEqual(len(result.stdout.splitlines()), 6)
+        for private in ("private", "AA:BB", "serial", "running", "modem.mdt"):
+            self.assertNotIn(private, result.stdout)
+        repeated = messages * 40 + "remoteproc: probe failed: -1\n"
+        limited = subprocess.run(["sh", "-c", command], input=repeated, check=True,
+                                 capture_output=True, text=True, timeout=5).stdout
+        self.assertEqual(limited.count("hardware_probe=remoteproc"), 3)
+        extra = "".join(f"remoteproc: probe failed: -{index}\n" for index in range(1, 40))
+        limited = subprocess.run(["sh", "-c", command], input=extra, check=True,
+                                 capture_output=True, text=True, timeout=5).stdout
+        self.assertEqual(limited.count("hardware_probe=remoteproc"), 4)
+        self.assertIn("hardware_probe_limited=1\n", limited)
 
     def test_only_cdc_acm_development_identity_is_enumerated(self):
         sysfs = self.folder / "sys"

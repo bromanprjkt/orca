@@ -424,7 +424,7 @@
     },
     "patched_sha256": {
       "drivers/soc/qcom/mdt_loader.c": "494205a4acd42d2fd6bc0e04fdb847c3eba1eb8367a267511efbd7f3c6b9f8fe",
-      "drivers/remoteproc/qcom_q6v5_pas.c": "6a3797b5148ddde7d579f04e76ed93bc98230b575959407f898237638ebc30e4",
+      "drivers/remoteproc/qcom_q6v5_pas.c": "c5e17d5768fd6d9fbd967af7e8d9fda01f6efa20c5a472495497e63dc760cf27",
       "Documentation/devicetree/bindings/remoteproc/qcom,sm6115-pas.yaml": "451a18a179351e9cf96941280bc51a357f20391f9290219b9493788176b05631"
     },
     "reference_sha256": {
@@ -537,12 +537,12 @@
   "audio_pas": {
     "license": "GPL-2.0-only",
     "input_sha256": {
-      "drivers/remoteproc/qcom_q6v5_pas.c": "6a3797b5148ddde7d579f04e76ed93bc98230b575959407f898237638ebc30e4",
+      "drivers/remoteproc/qcom_q6v5_pas.c": "c5e17d5768fd6d9fbd967af7e8d9fda01f6efa20c5a472495497e63dc760cf27",
       "drivers/pmdomain/qcom/rpmpd.c": "005abe9b0666e997d63b69b6403315ac884fa8a45aa52cea6c74fe78ea939a5e",
       "Documentation/devicetree/bindings/remoteproc/qcom,sm6115-pas.yaml": "451a18a179351e9cf96941280bc51a357f20391f9290219b9493788176b05631"
     },
     "patched_sha256": {
-      "drivers/remoteproc/qcom_q6v5_pas.c": "aebf0d308a2569048550e9a917df154852c7da15e1371e9a541bc5a45c9d2202",
+      "drivers/remoteproc/qcom_q6v5_pas.c": "f95f80a061b593cbf6e4c9f3bc3cb44521d2290bf223d9a030646e5e084b4937",
       "drivers/pmdomain/qcom/rpmpd.c": "7c7183f90b713ea6f0c3024be70777c32ca9cee087378e086faa64a10da57666",
       "Documentation/devicetree/bindings/remoteproc/qcom,sm6115-pas.yaml": "fc1d06924d90987dd89e76c0d37807576353698682109cc996d5cadcf270e0c2"
     },

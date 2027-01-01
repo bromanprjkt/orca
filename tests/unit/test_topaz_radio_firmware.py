@@ -123,9 +123,13 @@ umount() {
         self.mountinfo.write_text(f"3 2 8:1 / {self.target}/partition ro,nosuid,nodev,noexec - vfat /dev/sda1 ro\n")
         return proc, tree, device
 
-    def start(self, success=True):
+    def start(self, success=True, tools=""):
         return self.shell('radio_start_modem "$test_sysfs" "$test_target" "$test_helper" "$test_mountinfo"',
-                          success=success)
+                          success=success, tools=tools)
+
+    def assert_rejection(self, result, reason):
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, f"ORCA modem start rejected ({reason})\n")
 
     def test_service_syntax_and_host_guard(self):
         subprocess.run(["sh", "-n", SERVICE], check=True, timeout=5)
@@ -204,14 +208,16 @@ umount() {
 
     def test_start_requires_exact_binding_firmware_and_offline_state(self):
         proc, tree, _ = self.ready_start()
-        for path, bad, good in (
-            (tree / "compatible", b"qcom,sm6115-mpss-pas\0", b"qcom,sm6225-mpss-pas\0"),
-            (proc / "firmware", b"modem.mdt\n", b"qcom/xiaomi/topaz/modem.mdt\n"),
-            (proc / "state", b"running\n", b"offline\n"),
+        for path, bad, good, reason in (
+            (tree / "compatible", b"qcom,sm6115-mpss-pas\0", b"qcom,sm6225-mpss-pas\0",
+             "remoteproc compatible"),
+            (proc / "firmware", b"modem.mdt\n", b"qcom/xiaomi/topaz/modem.mdt\n",
+             "firmware property"),
+            (proc / "state", b"running\n", b"offline\n", "remoteproc not offline"),
         ):
             with self.subTest(path=path.name):
                 path.write_bytes(bad)
-                self.start(success=False)
+                self.assert_rejection(self.start(success=False), reason)
                 self.assertEqual(path.read_bytes(), bad)
                 self.assertFalse(self.log.exists())
                 path.write_bytes(good)
@@ -219,28 +225,28 @@ umount() {
     def test_start_rejects_missing_validator_and_duplicate_modem(self):
         proc, _, _ = self.ready_start()
         self.helper.chmod(0o600)
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "validator unavailable")
         self.assertEqual((proc / "state").read_text(), "offline\n")
         self.helper.chmod(0o700)
         self.remoteproc(1)
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "remoteproc ambiguous")
         self.assertFalse(self.log.exists())
 
     def test_start_rejects_bad_driver_mount_or_forged_source(self):
         proc, _, device = self.ready_start()
         (device / "driver").unlink()
         (device / "driver").symlink_to(self.base)
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "remoteproc driver")
         (device / "driver").unlink()
         (device / "driver").symlink_to(self.sysfs / "bus/platform/drivers/qcom_q6v5_pas")
         good_mount = self.mountinfo.read_text()
         self.mountinfo.write_text(good_mount.replace(" ro,", " rw,"))
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "firmware mount options")
         self.mountinfo.write_text(good_mount)
         link = self.target / "image/modem.mdt"
         link.unlink()
         link.symlink_to(self.base / "foreign.mdt")
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "firmware link target")
         self.assertEqual((proc / "state").read_text(), "offline\n")
         self.assertFalse(self.log.exists())
 
@@ -252,26 +258,46 @@ umount() {
 
     def test_start_requires_a_confirmed_running_state_after_request(self):
         proc, _, _ = self.ready_start()
-        self.shell('radio_start_modem "$test_sysfs" "$test_target" "$test_helper" "$test_mountinfo"',
-                   tools='radio_request_modem_start() { return 0; }', success=False)
+        result = self.start(tools='radio_request_modem_start() { return 0; }', success=False)
+        self.assert_rejection(result, "remoteproc not running")
         self.assertEqual((proc / "state").read_text(), "offline\n")
 
     def test_start_rechecks_the_source_partition_label(self):
         proc, _, _ = self.ready_start()
         node = (self.sysfs / "class/block/sda1").resolve()
         (node / "uevent").write_text("DEVTYPE=partition\nPARTNAME=userdata\n")
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "firmware partition label")
         self.assertEqual((proc / "state").read_text(), "offline\n")
         self.assertFalse(self.log.exists())
 
     def test_failed_validation_or_changed_state_prevents_start(self):
         proc, _, _ = self.ready_start()
         self.helper.write_text("#!/bin/sh\nexit 1\n")
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "firmware metadata validation")
         self.assertEqual((proc / "state").read_text(), "offline\n")
         self.helper.write_text("#!/bin/sh\nprintf 'running\\n' >" + shlex.quote(str(proc / "state")) + "\n")
-        self.start(success=False)
+        self.assert_rejection(self.start(success=False), "remoteproc state changed")
         self.assertEqual((proc / "state").read_text(), "running\n")
+
+    def test_start_reports_absent_remoteproc_without_touching_firmware(self):
+        self.assert_rejection(self.start(success=False), "remoteproc absent")
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.target.exists())
+
+    def test_start_reports_kernel_rejection_and_retains_validated_firmware(self):
+        proc, _, _ = self.ready_start()
+        result = self.start(success=False, tools='radio_request_modem_start() { return 1; }')
+        self.assert_rejection(result, "kernel start request")
+        self.assertEqual((proc / "state").read_text(), "offline\n")
+        self.assertEqual(self.log.read_text(), "validate\n")
+        self.assertTrue((self.target / "image/modem.mdt").is_symlink())
+
+    def test_start_diagnostics_do_not_echo_rejected_values(self):
+        proc, _, _ = self.ready_start()
+        (proc / "firmware").write_text("private-unit-value\n")
+        result = self.start(success=False)
+        self.assert_rejection(result, "firmware property")
+        self.assertNotIn("private-unit-value", result.stderr)
 
 
 class RadioFirmwareMetadataTests(unittest.TestCase):

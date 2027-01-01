@@ -1,6 +1,6 @@
 # Topaz userdebug
 
-Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 53091437145](INTEGRATION.md#uji-usb-build-53091437145-1-januari-2027) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA, input dan telemetri pengisian tersedia. GPU masih gagal probe pada image terpasang. Sesi Wayland, Firefox serta port radio baru memerlukan pengujian perangkat.
+Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 53108406709](INTEGRATION.md#uji-fisik-build-53108406709) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA, input serta telemetri kapasitas dan pengisian tersedia. Adreno membuat konteks FD610, lalu impor DMA-BUF gagal sehingga UI kembali ke CPU. Firefox berhenti dengan sinyal 11. Radio belum aktif.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
 
@@ -59,6 +59,12 @@ OpenRC menjalankan eudev, D-Bus, polkit dan layanan perangkat. [Aturan polkit](.
 Klien NTP menggunakan akun `ntp` tanpa login dengan kapabilitas pengaturan jam dan port istimewa. NTP standar ini belum menyediakan autentikasi waktu. Tanpa jaringan pada boot pertama, jam dapat meleset. Waktu PMIC yang tercetak pada log awal kernel tetap dapat menunjukkan tahun 1970 sebelum `swclock` berjalan.
 
 SQE dan lisensinya mengikuti [ketentuan firmware](NOTICE.md#port-gpu-dan-phy-khaje). `ORCA_FIRMWARE_INPUTS` dapat menunjuk direktori cache berisi `a630_sqe.fw` dengan hash yang sama. Build tidak mengambil shader ZAP dari server. Mount firmware perangkat tidak mengubah `userdata`, tabel partisi atau isi slot lain.
+
+### Presentasi Adreno dan buffer klien
+
+Presenter mempertahankan mode panel 1080 × 2400. Alokasi penyimpanan meminta lebar 1088 piksel agar pitch linear memenuhi kelipatan 64 byte yang diperlukan Mesa Freedreno. Pitch serta ukuran hasil driver diperiksa sebelum dikonversi menjadi atribut EGL. Nilai pitch aktual dipakai untuk framebuffer KMS dan impor DMA-BUF. Konteks FD610 serta keberhasilan impor belum cukup untuk menyatakan frame pertama sudah dipresentasikan. Periksa penanda `first frame presented via DMA-BUF and simpledrm` dan ukur interval frame fisik.
+
+Sesi Adreno memilih integrasi buffer klien `linux-dmabuf-v1` dari paket Qt terkunci. Pilihan hanya berlaku dalam subshell GPU. Jalur linuxfb mempertahankan buffer `wl_shm`. Konfigurasi compositor dan jalur pustaka grafis privat dibersihkan saat meluncurkan aplikasi eksternal. Perubahan ini belum membuktikan Firefox ARM64 dapat membuka halaman atau bahwa presentasi GPU sudah stabil pada Topaz.
 
 ### Pencarian firmware dengan batas waktu
 

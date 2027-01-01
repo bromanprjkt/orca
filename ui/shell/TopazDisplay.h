@@ -8,6 +8,7 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
+#include <limits>
 #include <drm/drm.h>
 #include <drm/drm_fourcc.h>
 #include <fcntl.h>
@@ -18,6 +19,11 @@
 class TopazDisplay final
 {
     static constexpr int width = 1080, height = 2400;
+    // Mesa 26.3.2 fdl6_layout_image requires a 64-byte aligned explicit
+    // linear pitch. simpledrm otherwise returns 4320 bytes for 1080 pixels.
+    static constexpr uint32_t pitchAlignment = 64;
+    static constexpr uint32_t allocationWidth = ((width * 4 + pitchAlignment - 1)
+                                                  / pitchAlignment * pitchAlignment) / 4;
     struct Buffer {
         uint32_t fb = 0;
         GLuint target = 0;
@@ -43,10 +49,17 @@ class TopazDisplay final
     void allocate(Buffer &buffer, EGLDisplay display)
     {
         drm_mode_create_dumb bo{};
-        bo.width = width;
+        // Pad storage only. The active mode and imported image stay 1080x2400.
+        bo.width = allocationWidth;
         bo.height = height;
         bo.bpp = 32;
         request(DRM_IOCTL_MODE_CREATE_DUMB, bo, "allocate scanout");
+        if (bo.pitch < width * 4 || bo.pitch % pitchAlignment != 0
+            || bo.pitch > uint32_t(std::numeric_limits<EGLint>::max())
+            || bo.size < uint64_t(bo.pitch) * height)
+            fail("scanout layout");
+        qInfo("ORCA graphics: Adreno linear scanout %dx%d, pitch %u, bytes %llu",
+              width, height, bo.pitch, static_cast<unsigned long long>(bo.size));
         drm_mode_fb_cmd2 fb{};
         fb.width = width;
         fb.height = height;

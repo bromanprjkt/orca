@@ -65,6 +65,75 @@ static const char *reason(unsigned int feature)
 	return topaz_radio_wifi_check(tree, &board);
 }
 
+static void bluetooth_reason(const char *expected)
+{
+	const char *actual = reason(TOPAZ_RADIO_BT);
+
+	if (!actual || strcmp(actual, expected))
+		fprintf(stderr, "Bluetooth reason %s, expected %s\n", actual ?: "none", expected);
+	assert(actual && !strcmp(actual, expected));
+}
+
+static void bluetooth_rejections(void)
+{
+	static const struct { const char *path, *property, *reason; } fields[] = {
+		{ TOPAZ_UART_PATH, "reg", "Bluetooth UART registers" },
+		{ TOPAZ_UART_PATH, "clocks", "Bluetooth UART clocks" },
+		{ TOPAZ_UART_PATH, "interrupts-extended", "Bluetooth UART interrupts" },
+		{ TOPAZ_BT_PATH, "qca,bt-sw-ctrl-gpio", "Bluetooth control GPIO" },
+	};
+	static const char * const paths[] = { TOPAZ_BT_PATH, TOPAZ_UART_PATH };
+	fdt32_t *value;
+	unsigned int i, j, count;
+	int len;
+
+	for (i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+		prepare();
+		assert(!fdt_del_node(tree, node(paths[i])));
+		bluetooth_reason("Bluetooth node missing");
+		prepare();
+		assert(!fdt_setprop_string(tree, node(paths[i]), "status", "disabled"));
+		bluetooth_reason("Bluetooth node disabled");
+		prepare();
+		assert(!fdt_setprop_string(tree, node(paths[i]), "compatible", "qcom,unknown"));
+		bluetooth_reason("Bluetooth compatible");
+	}
+	prepare();
+	input.gcc = 0;
+	bluetooth_reason("Bluetooth UART providers");
+	prepare();
+	input.gpio = 0;
+	bluetooth_reason("Bluetooth UART providers");
+	prepare();
+	input.node[TOPAZ_QUP] = node("/soc");
+	bluetooth_reason("Bluetooth UART providers");
+	prepare();
+	assert(!fdt_setprop_string(tree, node("/soc/interrupt-controller@f200000"),
+				  "status", "disabled"));
+	bluetooth_reason("Bluetooth UART providers");
+	for (i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+		prepare();
+		value = fdt_getprop_w(tree, node(fields[i].path), fields[i].property, &len);
+		assert(value && len > 0 && !(len % 4));
+		count = len / 4;
+		for (j = 0; j < count; j++) {
+			prepare();
+			value = fdt_getprop_w(tree, node(fields[i].path), fields[i].property, NULL);
+			value[j] ^= cpu_to_fdt32(1);
+			bluetooth_reason(fields[i].reason);
+		}
+		prepare();
+		assert(!fdt_delprop(tree, node(fields[i].path), fields[i].property));
+		bluetooth_reason(fields[i].reason);
+		prepare();
+		assert(!fdt_setprop(tree, node(fields[i].path), fields[i].property, "x", 1));
+		bluetooth_reason(fields[i].reason);
+	}
+	prepare();
+	assert(fdt_add_subnode(tree, node(TOPAZ_UART_PATH), "occupied") >= 0);
+	bluetooth_reason("Bluetooth UART already populated");
+}
+
 static void mutations(void)
 {
 	static const struct { const char *path, *property; unsigned int feature; } fields[] = {
@@ -209,6 +278,7 @@ int main(int argc, char **argv)
 {
 	assert(argc == 3);
 	load(argv[1], original);
+	bluetooth_rejections();
 	mutations();
 	apply(argv[2]);
 	puts("Topaz radio FDT resource and production overlay tests passed");

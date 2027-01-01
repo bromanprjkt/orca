@@ -29,11 +29,12 @@ class TopazDisplayTests(unittest.TestCase):
                 block = block.replace(name, str(target))
             command = '''set -eu
 log() { echo "$*"; }
+unset QT_WAYLAND_CLIENT_BUFFER_INTEGRATION
 export ORCA_DISPLAY_BACKEND=drm-dumb QT_QUICK_BACKEND=software QT_QPA_FB_DRM=1 kms_card=card0
-run_shell() { echo "$ORCA_DISPLAY_BACKEND $QSG_RHI_BACKEND $ORCA_KMS_CARD"; return 1; }
+run_shell() { echo "$ORCA_DISPLAY_BACKEND $QSG_RHI_BACKEND $ORCA_KMS_CARD $QT_WAYLAND_CLIENT_BUFFER_INTEGRATION"; return 1; }
 ''' + block + '''
 if find_adreno; then run_adreno || :; fi
-echo "$ORCA_DISPLAY_BACKEND $QT_QUICK_BACKEND $QT_QPA_FB_DRM"
+echo "$ORCA_DISPLAY_BACKEND $QT_QUICK_BACKEND $QT_QPA_FB_DRM ${QT_WAYLAND_CLIENT_BUFFER_INTEGRATION-unset}"
 '''
 
             def attempt():
@@ -43,7 +44,7 @@ echo "$ORCA_DISPLAY_BACKEND $QT_QUICK_BACKEND $QT_QPA_FB_DRM"
             (fw / "a630_sqe.fw").write_text("fixture")
             self.assertIn("missing a610_zap.mdt", attempt())
             (fw / "xiaomi/topaz/a610_zap.mdt").write_text("fixture")
-            self.assertEqual(attempt(), "adreno-simpledrm opengl card0\ndrm-dumb software 1\n")
+            self.assertEqual(attempt(), "adreno-simpledrm opengl card0 linux-dmabuf-v1\ndrm-dumb software 1 unset\n")
             (gpu / "driver").unlink()
             self.assertIn("no Adreno render node", attempt())
 

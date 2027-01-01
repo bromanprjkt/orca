@@ -189,17 +189,26 @@ static inline const char *topaz_radio_bt_check(const void *fdt,
 	unsigned int i, j;
 
 	irq[0] = topaz_ufs_provider(fdt, "arm,gic-v3");
-	if (bt < 0 || uart < 0 || !irq[0] || !topaz_input_available(fdt, bt) ||
-	    !topaz_input_available(fdt, uart) || !board->gcc || !board->gpio ||
-	    fdt_parent_offset(fdt, uart) != board->node[TOPAZ_QUP] ||
-	    !topaz_ufs_names(fdt, bt, "compatible", "qca,wcn3990", sizeof("qca,wcn3990")) ||
-	    !topaz_ufs_names(fdt, uart, "compatible", "qcom,msm-geni-serial-hs", sizeof("qcom,msm-geni-serial-hs")) ||
-	    !topaz_input_cells(fdt, uart, "reg", reg, 2) ||
-	    !topaz_input_cells(fdt, uart, "clocks", clocks, 2) ||
-	    !topaz_input_cells(fdt, uart, "interrupts-extended", irq, 7) ||
-	    !topaz_input_cells(fdt, bt, "qca,bt-sw-ctrl-gpio", ctrl, 3) ||
-	    fdt_first_subnode(fdt, uart) != -FDT_ERR_NOTFOUND)
-		return "Bluetooth UART resources";
+	if (bt < 0 || uart < 0)
+		return "Bluetooth node missing";
+	if (!topaz_input_available(fdt, bt) || !topaz_input_available(fdt, uart))
+		return "Bluetooth node disabled";
+	if (!irq[0] || !board->gcc || !board->gpio ||
+	    fdt_parent_offset(fdt, uart) != board->node[TOPAZ_QUP])
+		return "Bluetooth UART providers";
+	if (!topaz_ufs_names(fdt, bt, "compatible", "qca,wcn3990", sizeof("qca,wcn3990")) ||
+	    !topaz_ufs_names(fdt, uart, "compatible", "qcom,msm-geni-serial-hs", sizeof("qcom,msm-geni-serial-hs")))
+		return "Bluetooth compatible";
+	if (!topaz_input_cells(fdt, uart, "reg", reg, 2))
+		return "Bluetooth UART registers";
+	if (!topaz_input_cells(fdt, uart, "clocks", clocks, 2))
+		return "Bluetooth UART clocks";
+	if (!topaz_input_cells(fdt, uart, "interrupts-extended", irq, 7))
+		return "Bluetooth UART interrupts";
+	if (!topaz_input_cells(fdt, bt, "qca,bt-sw-ctrl-gpio", ctrl, 3))
+		return "Bluetooth control GPIO";
+	if (fdt_first_subnode(fdt, uart) != -FDT_ERR_NOTFOUND)
+		return "Bluetooth UART already populated";
 	if (!topaz_storage_ldo(fdt, bt, "qca,bt-vdd-io-supply", 9, 1504000, 2000000, 1800000) ||
 	    !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-xtal-supply", 16, 1700000, 1900000, 1700000) ||
 	    !topaz_storage_ldo(fdt, bt, "qca,bt-vdd-core-supply", 17, 1220000, 1304000, 1220000) ||

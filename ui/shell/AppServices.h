@@ -102,12 +102,9 @@ public:
             qWarning("ORCA Firefox failed to start or communicate");
             emit browserChanged();
         });
-        connect(&browserProcess, &QProcess::readyReadStandardError, this, [this] {
-            const auto data = browserProcess.readAllStandardError();
-            browserErrorBytes += quint64(data.size());
-            browserError += data.left(qMax(0, 16384 - int(browserError.size())));
-        });
+        connect(&browserProcess, &QProcess::readyReadStandardError, this, &AppServices::collectBrowserError);
         connect(&browserProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+            collectBrowserError();
             qInfo("ORCA Firefox exit status=%s code=%d stderr-bytes=%llu category=%s",
                   status == QProcess::NormalExit ? "normal" : "crash", code,
                   static_cast<unsigned long long>(browserErrorBytes), browserDiagnostic(browserError));
@@ -145,10 +142,21 @@ public:
     static const char *browserDiagnostic(const QByteArray &data)
     {
         const auto lower = data.toLower();
+        // Return only fixed categories. Stderr may contain browsing or profile data.
+        if (lower.contains("error loading shared librar") || lower.contains("error relocating ")
+            || lower.contains("xpcomglueload error") || lower.contains("couldn't load xpcom"))
+            return "libraries";
         if (lower.contains("cancreateusernamespace") || lower.contains("sandbox")) return "sandbox";
+        if (lower.contains("out of memory") || lower.contains("cannot allocate memory")
+            || lower.contains("failed to allocate")) return "memory";
+        if (lower.contains("profile cannot be loaded") || lower.contains("profile is missing")
+            || lower.contains("firefox is already running") || lower.contains("failed to lock profile"))
+            return "profile";
         if (lower.contains("wayland") || lower.contains("wl_display")) return "wayland";
-        if (lower.contains("error loading shared library")) return "libraries";
-        if (lower.contains("egl") || lower.contains("glxtest") || lower.contains("rendercompositor")) return "graphics";
+        if (lower.contains("egl") || lower.contains("glxtest") || lower.contains("rendercompositor")
+            || lower.contains("webrender") || lower.contains("wr_renderer")) return "graphics";
+        if (lower.contains("exceptionhandler::generatedump") || lower.contains("crashreporter")
+            || lower.contains("minidump")) return "crash-handler";
         return data.isEmpty() ? "none" : "unclassified";
     }
     bool cameraAvailable() const { return multimedia; }
@@ -215,6 +223,12 @@ signals:
 
 private:
     enum Step { Idle, Check, Install };
+    void collectBrowserError()
+    {
+        const auto data = browserProcess.readAllStandardError();
+        browserErrorBytes += quint64(data.size());
+        browserError += data.left(qMax(0, 16384 - int(browserError.size())));
+    }
     bool unchanged() const
     {
         QFile file;

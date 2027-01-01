@@ -117,6 +117,48 @@ static int __init topaz_radio_remove(struct of_changeset *changes, unsigned int 
 	return 0;
 }
 
+static void __init topaz_radio_report_cells(const void *fdt, int node,
+					 const char *label, const char *name)
+{
+	const fdt32_t *cells;
+	char line[160];
+	int length, used, i;
+
+	cells = fdt_getprop(fdt, node, name, &length);
+	used = scnprintf(line, sizeof(line), "%s %s bytes %d", label, name, length);
+	if (cells && length > 0 && !(length % 4))
+		for (i = 0; i < min(length / 4, 8); i++)
+			used += scnprintf(line + used, sizeof(line) - used, " %x",
+					  fdt32_to_cpu(cells[i]));
+	pr_warn("ORCA Topaz DT radio %s\n", line);
+}
+
+static void __init topaz_radio_bt_report(const void *fdt,
+					const struct topaz_input_fdt *input)
+{
+	static const char * const fields[] = { "reg", "clocks", "interrupts-extended",
+		"pinctrl-0", "pinctrl-1", "pinctrl-2", "pinctrl-3" };
+	int uart = fdt_path_offset(fdt, TOPAZ_UART_PATH);
+	int bt = fdt_path_offset(fdt, TOPAZ_BT_PATH);
+	unsigned int i;
+
+	/* Fixed public resources only. Never include a Bluetooth MAC or unit firmware. */
+	pr_warn("ORCA Topaz DT radio UART present %u enabled %u parent-match %u compatible %u child %u\n",
+		uart >= 0, uart >= 0 && topaz_input_available(fdt, uart),
+		uart >= 0 && fdt_parent_offset(fdt, uart) == input->node[TOPAZ_QUP],
+		uart >= 0 && !fdt_node_check_compatible(fdt, uart, "qcom,msm-geni-serial-hs"),
+		uart >= 0 && fdt_first_subnode(fdt, uart) >= 0);
+	pr_warn("ORCA Topaz DT radio BT present %u enabled %u compatible %u providers %x %x %x\n",
+		bt >= 0, bt >= 0 && topaz_input_available(fdt, bt),
+		bt >= 0 && !fdt_node_check_compatible(fdt, bt, "qca,wcn3990"),
+		input->gcc, input->gpio, topaz_ufs_provider(fdt, "arm,gic-v3"));
+	if (uart >= 0)
+		for (i = 0; i < ARRAY_SIZE(fields); i++)
+			topaz_radio_report_cells(fdt, uart, "UART", fields[i]);
+	if (bt >= 0)
+		topaz_radio_report_cells(fdt, bt, "BT", "qca,bt-sw-ctrl-gpio");
+}
+
 static int __init topaz_radio_init(void)
 {
 	const void *fdt = initial_boot_params;
@@ -158,10 +200,12 @@ static int __init topaz_radio_init(void)
 		reason = topaz_radio_bt_check(fdt, &input, &board);
 		if (!reason && !topaz_radio_ldo("l9", 1800000, 1800000, &live[3]))
 			reason = "Bluetooth shared L9 constraints";
-		if (reason)
+		if (reason) {
 			pr_warn("ORCA Topaz Bluetooth binding rejected (%s)\n", reason);
-		else
+			topaz_radio_bt_report(fdt, &input);
+		} else {
 			mask |= TOPAZ_RADIO_BT;
+		}
 	}
 	if (IS_ENABLED(CONFIG_ATH10K_SNOC)) {
 		reason = topaz_radio_wifi_check(fdt, &board);

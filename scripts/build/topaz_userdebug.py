@@ -34,6 +34,7 @@ RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
            "platforms/libqeglfs.so", "egldeviceintegrations/libqeglfs-kms-integration.so",
            "wayland-graphics-integration-server/libqt-wayland-compositor-wayland-egl.so",
+           "wayland-graphics-integration-server/libqt-wayland-compositor-linux-dmabuf-v1.so",
            "multimedia/libffmpegmediaplugin.so",
            "imageformats/libqsvg.so", "iconengines/libqsvgicon.so")
 GPU_DRIVERS = ("dri/msm_dri.so", "gbm/dri_gbm.so")

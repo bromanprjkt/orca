@@ -55,6 +55,16 @@ class TopazUserdebugTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "size"):
                 session.check_ext4(path, graphical)
 
+    def test_adreno_compositor_packages_the_dma_buf_client_integration(self):
+        self.assertIn("wayland-graphics-integration-server/"
+                      "libqt-wayland-compositor-linux-dmabuf-v1.so", session.PLUGINS)
+        source = session.SESSION.read_text()
+        gpu = source.split("run_adreno() (", 1)[1].split(")", 1)[0]
+        setting = "export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=linux-dmabuf-v1"
+        self.assertIn(setting, gpu)
+        self.assertEqual(source.count(setting), 1)
+        self.assertNotIn("QT_WAYLAND_IGNORE_BIND_DISPLAY", source)
+
     def test_userdebug_exposes_the_existing_nonroot_terminal(self):
         source = (ROOT / "system/userdebug/topaz-session.sh").read_text()
         command = source.split("run_shell() {\n", 1)[1].split("\n}", 1)[0]
