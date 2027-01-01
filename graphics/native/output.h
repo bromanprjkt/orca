@@ -22,6 +22,10 @@ struct orca_output {
     int alpha_present;
 };
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int orca_output_open(struct orca_output *output, const char *path, int framebuffer,
                       uint32_t width, uint32_t height);
 int orca_output_geometry(const char *path, uint32_t *width, uint32_t *height);
@@ -29,5 +33,9 @@ int orca_output_layout(struct orca_output *output, const struct fb_fix_screeninf
                         const struct fb_var_screeninfo *variable);
 int orca_output_present(struct orca_output *output, const uint8_t *rgba);
 void orca_output_close(struct orca_output *output);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

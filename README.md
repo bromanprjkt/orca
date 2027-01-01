@@ -19,17 +19,17 @@ ORCA adalah proyek sistem operasi seluler independen berbasis Linux ARM64. Targe
 | Lapisan | Tanggung jawab | Implementasi awal |
 |---|---|---|
 | **01 · Kernel** | Linux dengan konfigurasi, driver dan patch yang dipelihara ORCA. | Profil ARM64 virt, topaz dan tapas. |
-| **02 · Core** | Layanan sistem, daya dan akses perangkat. | Telemetri power_supply melalui pustaka C dan alat diagnostik. |
+| **02 · Core** | Layanan sistem, daya dan akses perangkat. | Telemetri power_supply melalui pustaka Rust, C ABI dan alat diagnostik. |
 | **03 · Framework** | API aplikasi dengan kontrak serta versi yang dikelola ORCA. | Header daya, grafis, aplikasi, permukaan dan UI. ABI masih eksperimental. |
-| **04 · UI System** | ORCA Graphics, compositor, UI Toolkit dan System UI. | Raster CPU, input evdev, Beranda dan Setelan awal. |
-| **05 · Runtime** | Peluncuran, pemantauan dan penghentian aplikasi. | Supervisor proses dengan batas sumber daya. Sandbox produksi belum tersedia. |
+| **04 · UI System** | ORCA Graphics, compositor, UI Toolkit dan System UI. | Implementasi C++20, raster CPU, input evdev, Beranda dan Setelan awal. |
+| **05 · Runtime** | Peluncuran, pemantauan dan penghentian aplikasi. | Supervisor Rust dan shim C Linux dengan batas sumber daya. Sandbox produksi belum tersedia. |
 | **06 · Applications** | Aplikasi bawaan yang memakai API ORCA. | Kalkulator dan Terminal berjalan sebagai proses terpisah dengan layar penuh. |
 
 OpenRC menjadi pengelola layanan awal. Sistem dasar memakai musl dan BusyBox upstream yang dibangun dari sumber melalui resep ORCA dan Buildroot terkunci. Wayland/XWayland direncanakan sebagai kompatibilitas aplikasi Linux. Lingkungan Android Runtime + Framework akan diisolasi dari sistem native. Kedua lingkungan kompatibilitas belum tersedia pada profil native.
 
 ## Mulai mengembangkan
 
-Pada host Linux, jalankan pengujian ringan tanpa menghubungkan ponsel.
+Siapkan compiler Rust terkunci sesuai [lingkungan pengembangan](documentation/DEVELOPMENT_ENVIRONMENT.md#compiler-rust-privat), GCC dan G++ C++20 pada host Linux. Jalankan pengujian tanpa menghubungkan ponsel.
 
 ```sh
 make -C core BUILD_DIR=/var/tmp/orca-core

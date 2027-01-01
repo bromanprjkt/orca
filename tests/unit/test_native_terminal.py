@@ -66,8 +66,8 @@ class NativeTerminalTests(unittest.TestCase):
         commands = []
         for component, name in (("graphics", "graphics"), ("graphics/native", "surface")):
             commands.append(["make", "-C", ROOT / component, "BUILD_DIR=" + str(cls.build / name)])
-        commands.append(["gcc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                         "-I", ROOT / "framework/include", "-fPIC", "-c", ROOT / "ui/native/toolkit.c",
+        commands.append(["g++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                         "-I", ROOT / "framework/include", "-fPIC", "-c", ROOT / "ui/native/toolkit.cpp",
                          "-o", cls.build / "toolkit.o"])
         cls.binary = cls.build / "orca-terminal"
         common = ["gcc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic"]
@@ -75,13 +75,13 @@ class NativeTerminalTests(unittest.TestCase):
         commands.append([*common, "-fPIC", "-shared", *sources, "-o", cls.build / "libterminal-test.so"])
         commands.append([*common, "-I", ROOT / "framework/include", ROOT / "applications/native/terminal.c",
                          *sources, cls.build / "toolkit.o", cls.build / "surface/liborca-surface.a",
-                         cls.build / "graphics/liborca-graphics.a", "-o", cls.binary])
+                         cls.build / "graphics/liborca-graphics.a", "-lstdc++", "-o", cls.binary])
         commands.append([*common, "-I", ROOT / "framework/include",
                          ROOT / "tests/unit/native_compositor_client.c", cls.build / "surface/liborca-surface.a",
-                         cls.build / "graphics/liborca-graphics.a", "-o", cls.build / "fixture-shell"])
+                         cls.build / "graphics/liborca-graphics.a", "-lstdc++", "-o", cls.build / "fixture-shell"])
         with (cls.build / "build.log").open("wb") as log:
             for command in commands:
-                subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
+                subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=120)
         cls.library_path = cls.build / "libterminal-test.so"
         cls.lib = ctypes.CDLL(str(cls.library_path))
         signatures = {

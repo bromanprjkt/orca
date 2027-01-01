@@ -4,7 +4,7 @@ Gunakan Linux x86_64 sebagai pengguna biasa. Target ORCA adalah ARM64. Pengujian
 
 | Pekerjaan | Alat |
 |---|---|
-| Core, Graphics, runtime dan UI host | GCC C11, G++ C++17, make, Python 3.12 atau lebih baru, readelf. |
+| Core, Graphics, runtime dan UI host | GCC C11, G++ C++20, Rust terkunci, make, Python 3.12 atau lebih baru dan readelf. |
 | Konfigurasi sistem dasar | Buildroot terkunci, make, GCC, ncurses dan alat host standar. |
 | Kompilasi sumber penuh | Runner GitHub Actions standar, bc, bison, cpio, file, flex, gawk, make, patch, rsync, unzip dan wget. |
 | Kernel | [Compiler terkunci](../build/toolchain/arm64.json), arsip Linux dan referensi perangkat dalam manifes. |
@@ -12,6 +12,18 @@ Gunakan Linux x86_64 sebagai pengguna biasa. Target ORCA adalah ARM64. Pengujian
 | Emulasi ARM64 | QEMU privat yang dibangun dari sumber dengan [resep alat host](../build/native/host-tools.json). |
 
 Tidak ada pemasangan apk, sysroot paket distribusi atau runtime Qt dalam jalur main. musl, BusyBox, OpenRC dan Buildroot tetap merupakan komponen upstream dengan lisensi masing-masing.
+
+## Compiler Rust privat
+
+[Resep compiler](../build/toolchain/rust.json) mengunci Rust resmi untuk host Linux x86_64 dan standard library ARM64 musl. Versi serta digest dicocokkan dengan arsip Buildroot yang sudah diautentikasi. Instalasi memakai direktori privat baru. Sistem host tidak diubah dan tidak ada crate Cargo eksternal yang diunduh.
+
+~~~sh
+python3 -B scripts/build/rust_toolchain.py /var/tmp/orca-rust
+export PATH="/var/tmp/orca-rust/install/bin:$PATH"
+python3 -B scripts/build/rust_toolchain.py /var/tmp/orca-rust --verify
+~~~
+
+Alat ini memakai compiler biner resmi sebagai bootstrap. Ia tidak mengompilasi ulang Rust. Interpreter Python dipakai pada host untuk perakitan, pemeriksaan dan pengujian. Rootfs native menjalankan program ARM64 serta skrip init shell.
 
 ## Perintah harian
 

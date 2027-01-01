@@ -6,7 +6,7 @@
   "target_architecture": "aarch64",
   "initial_service_manager": "OpenRC",
   "native_api": {
-    "language": "C",
+    "language": "C ABI",
     "stability": "EXPERIMENTAL",
     "power_revision": 1,
     "graphics_revision": 1,
@@ -14,7 +14,7 @@
     "surface_revision": 1,
     "ui_revision": 1,
     "header": "framework/include/orca/power.h",
-    "implementation": "core/power/power_supply.c"
+    "implementation": "core/power/power_supply.rs"
   },
   "layers": [
     {
@@ -88,7 +88,7 @@
   },
   "transition": {
     "base": "ORCA source recipes",
-    "ui": "ORCA C UI Toolkit",
+    "ui": "ORCA C++20 UI Toolkit",
     "compositor": "ORCA native compositor",
     "source_base": "CONFIGURATION_ONLY",
     "native_toolkit": "INTEGRATION_TESTED_HOST",
@@ -103,5 +103,14 @@
     "xwayland": "NOT_IMPLEMENTED",
     "android_environment": "NOT_IMPLEMENTED",
     "distribution_packages": false
+  },
+  "implementation_languages": {
+    "kernel": "C",
+    "graphics": "C++20",
+    "ui": "C++20",
+    "core": "Rust",
+    "runtime": "Rust with a C Linux syscall shim",
+    "framework_abi": "C",
+    "applications": "C ABI consumers"
   }
 }

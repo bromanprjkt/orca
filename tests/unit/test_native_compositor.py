@@ -62,16 +62,16 @@ class NativeCompositorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="orca-ioctl-prototype-") as temporary:
             directory = Path(temporary)
             header = directory / "ioctl-prototype.h"
-            header.write_text("#define _GNU_SOURCE\n#include <sys/ioctl.h>\n"
+            header.write_text("#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n#include <sys/ioctl.h>\n"
                               "int orca_test_ioctl(int descriptor, int request, ...);\n"
                               "#define ioctl orca_test_ioctl\n")
             # Compile the production input path against musl's signed request
             # prototype while retaining the host Linux evdev constants.
             result = subprocess.run(
-                ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                ["g++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror",
                  "-pedantic", "-include", header,
                  "-I", ROOT / "framework/include", "-fsyntax-only",
-                 ROOT / "graphics/native/compositor.c"],
+                 ROOT / "graphics/native/compositor.cpp"],
                 capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -80,16 +80,17 @@ class NativeCompositorTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="orca-native-compositor-build-")
         cls.build = Path(cls.temporary.name)
         cls.compiler = "clang" if os.environ.get("ORCA_NATIVE_SANITIZERS") == "1" else "gcc"
+        cls.cxx = "clang++" if cls.compiler == "clang" else "g++"
         cls.flags = (["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
                      if cls.compiler == "clang" else [])
         subprocess.run(["make", "-C", ROOT / "graphics/native", "BUILD_DIR=" + str(cls.build),
-                        "CC=" + cls.compiler, "CFLAGS=" + " ".join(cls.flags or ["-O2", "-g"]),
+                        "CXX=" + cls.cxx, "CXXFLAGS=" + " ".join(cls.flags or ["-O2", "-g"]),
                         "LDFLAGS=" + " ".join(cls.flags)],
-                       capture_output=True, check=True, timeout=45)
+                       capture_output=True, check=True, timeout=120)
         cls.client = cls.build / "fixture-client"
         subprocess.run([cls.compiler, *cls.flags, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                         "-I", ROOT / "framework/include", ROOT / "tests/unit/native_compositor_client.c",
-                        cls.build / "liborca-surface.a", cls.build / "raster.o", "-o", cls.client],
+                        cls.build / "liborca-surface.a", cls.build / "raster.o", "-lstdc++", "-o", cls.client],
                        capture_output=True, check=True, timeout=30)
 
     @classmethod
@@ -352,9 +353,9 @@ class NativeCompositorTests(unittest.TestCase):
 
     def test_virtio_absolute_touch_mt_and_relative_input_translation(self):
         executable = self.directory / "input-fixture"
-        subprocess.run([self.compiler, *self.flags, "-std=c11", "-Wall", "-Wextra", "-Werror",
+        subprocess.run([self.cxx, *self.flags, "-std=c++20", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror",
                         "-pedantic", "-I", ROOT / "framework/include",
-                        ROOT / "tests/unit/native_compositor_input.c", self.build / "transport.o",
+                        ROOT / "tests/unit/native_compositor_input.cpp", self.build / "transport.o",
                         self.build / "output.o", self.build / "raster.o", "-o", executable],
                        capture_output=True, check=True, timeout=30)
         result = subprocess.run([executable], capture_output=True, check=True, text=True, timeout=5)
@@ -364,7 +365,7 @@ class NativeCompositorTests(unittest.TestCase):
         executable = self.directory / "output-fixture"
         subprocess.run([self.compiler, *self.flags, "-std=c11", "-Wall", "-Wextra", "-Werror",
                         "-pedantic", ROOT / "tests/unit/native_compositor_output.c",
-                        self.build / "output.o", "-o", executable],
+                        self.build / "output.o", "-lstdc++", "-o", executable],
                        capture_output=True, check=True, timeout=20)
         result = subprocess.run([executable], capture_output=True, check=True, text=True, timeout=5)
         self.assertEqual(result.stdout, "ORCA framebuffer layout passed\n")
@@ -427,7 +428,10 @@ class NativeCompositorTests(unittest.TestCase):
 
     def test_public_header_is_usable_from_cpp(self):
         source = self.directory / "consumer.cpp"
-        source.write_text('#include <orca/surface.h>\nint main() { orca_surface_event event{}; return event.type; }\n')
-        subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        "-I", ROOT / "framework/include", source, "-o", self.directory / "consumer"],
+        source.write_text('#include <orca/surface.h>\nint main() { orca_surface_close(nullptr); return orca_surface_id(nullptr); }\n')
+        subprocess.run([self.cxx, *self.flags, "-std=c++20", "-fno-exceptions", "-fno-rtti",
+                        "-Wall", "-Wextra", "-Werror", "-pedantic",
+                        "-I", ROOT / "framework/include", source, self.build / "liborca-surface.a",
+                        self.build / "raster.o", "-o", self.directory / "consumer"],
                        capture_output=True, check=True, timeout=20)
+        subprocess.run([self.directory / "consumer"], check=True, timeout=3)

@@ -1,5 +1,8 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "wire.h"
+#include "resources.hpp"
 
 #include <errno.h>
 #include <poll.h>
@@ -22,7 +25,7 @@ int64_t orca_ipc_milliseconds(void)
 
 int orca_ipc_wait(int socket_fd, short events, int timeout_ms)
 {
-    struct pollfd descriptor = { .fd = socket_fd, .events = events };
+    struct pollfd descriptor = { .fd = socket_fd, .events = events, .revents = 0 };
     int64_t deadline = orca_ipc_milliseconds() + timeout_ms;
     int result;
 
@@ -41,12 +44,14 @@ int orca_ipc_wait(int socket_fd, short events, int timeout_ms)
 
 int orca_ipc_send(int socket_fd, const struct orca_ipc_message *message, int descriptor)
 {
-    struct iovec vector = { .iov_base = (void *)message, .iov_len = sizeof(*message) };
+    struct iovec vector = { .iov_base = const_cast<orca_ipc_message *>(message), .iov_len = sizeof(*message) };
     union {
         struct cmsghdr alignment;
         char bytes[CMSG_SPACE(sizeof(int))];
     } control;
-    struct msghdr packet = { .msg_iov = &vector, .msg_iovlen = 1 };
+    struct msghdr packet{};
+    packet.msg_iov = &vector;
+    packet.msg_iovlen = 1;
     ssize_t count;
 
     memset(&control, 0, sizeof(control));
@@ -76,12 +81,15 @@ int orca_ipc_receive(int socket_fd, struct orca_ipc_message *message, int *descr
         struct cmsghdr alignment;
         char bytes[CMSG_SPACE(4 * sizeof(int))];
     } control;
-    struct msghdr packet = { .msg_iov = &vector, .msg_iovlen = 1,
-                            .msg_control = control.bytes,
-                            .msg_controllen = sizeof(control.bytes) };
+    struct msghdr packet{};
+    packet.msg_iov = &vector;
+    packet.msg_iovlen = 1;
+    packet.msg_control = control.bytes;
+    packet.msg_controllen = sizeof(control.bytes);
     struct cmsghdr *header;
     ssize_t count;
-    int received = -1, invalid = 0;
+    orca::unique_fd received;
+    int invalid = 0;
 
     *descriptor = -1;
     memset(&control, 0, sizeof(control));
@@ -90,7 +98,7 @@ int orca_ipc_receive(int socket_fd, struct orca_ipc_message *message, int *descr
     } while (count < 0 && errno == EINTR);
     if (count < 0)
         return -errno;
-    for (header = CMSG_FIRSTHDR(&packet); header != NULL; header = CMSG_NXTHDR(&packet, header)) {
+    for (header = CMSG_FIRSTHDR(&packet); header != nullptr; header = CMSG_NXTHDR(&packet, header)) {
         size_t length, index;
 
         if (header->cmsg_level != SOL_SOCKET || header->cmsg_type != SCM_RIGHTS ||
@@ -105,22 +113,19 @@ int orca_ipc_receive(int socket_fd, struct orca_ipc_message *message, int *descr
             int current;
 
             memcpy(&current, (char *)CMSG_DATA(header) + index, sizeof(current));
-            if (received >= 0) {
-                close(current);
+            orca::unique_fd incoming(current);
+            if (received.get() >= 0)
                 invalid = 1;
-            } else {
-                received = current;
-            }
+            else
+                received = std::move(incoming);
         }
     }
     if (count != (ssize_t)sizeof(*message) ||
         packet.msg_flags & (MSG_TRUNC | MSG_CTRUNC) || invalid ||
         message->magic != ORCA_IPC_MAGIC || message->version != ORCA_IPC_VERSION) {
-        if (received >= 0)
-            close(received);
         return count == 0 ? -ECONNRESET : -EPROTO;
     }
-    *descriptor = received;
+    *descriptor = received.release();
     return 0;
 }
 
@@ -131,7 +136,7 @@ int orca_ipc_private_path(const char *path)
     struct stat status;
     size_t length;
 
-    if (path == NULL || path[0] != '/')
+    if (path == nullptr || path[0] != '/')
         return -EINVAL;
     length = strlen(path);
     if (length >= sizeof(parent) || length < 2)

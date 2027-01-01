@@ -29,14 +29,28 @@ struct orca_ipc_message {
     uint32_t data[8];
 };
 
+#ifdef __cplusplus
+static_assert(sizeof(struct orca_ipc_message) == 48, "fixed IPC message size");
+static_assert(sizeof(struct orca_surface_event) == 32, "fixed input event size");
+
+#else
 _Static_assert(sizeof(struct orca_ipc_message) == 48, "fixed IPC message size");
 _Static_assert(sizeof(struct orca_surface_event) == 32, "fixed input event size");
+#endif
 
 #define ORCA_PRIVATE __attribute__((visibility("hidden")))
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 ORCA_PRIVATE int orca_ipc_send(int socket_fd, const struct orca_ipc_message *message, int descriptor);
 ORCA_PRIVATE int orca_ipc_receive(int socket_fd, struct orca_ipc_message *message, int *descriptor);
 ORCA_PRIVATE int orca_ipc_wait(int socket_fd, short events, int timeout_ms);
 ORCA_PRIVATE int orca_ipc_private_path(const char *path);
 ORCA_PRIVATE int64_t orca_ipc_milliseconds(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -86,8 +86,9 @@ class OrcaGraphicsTests(unittest.TestCase):
         library = cls.directory / "liborca-graphics.so"
         cls.flags = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                      "-I", ROOT / "framework/include"]
-        subprocess.run(["gcc", *cls.flags, "-fPIC", "-shared",
-                        ROOT / "graphics/raster.c", "-o", library],
+        subprocess.run(["g++", "-std=c++20", "-fno-exceptions", "-fno-rtti",
+                        "-Wall", "-Wextra", "-Werror", "-pedantic", "-fPIC", "-shared",
+                        "-I", ROOT / "framework/include", ROOT / "graphics/raster.cpp", "-o", library],
                        check=True, capture_output=True, timeout=30)
         cls.library = ctypes.CDLL(str(library))
         cls.library.orca_graphics_surface_init.argtypes = [
@@ -375,7 +376,7 @@ class OrcaGraphicsTests(unittest.TestCase):
             '    return pixels[0] == 3 && pixels[3] == 6 ? 0 : 3;\n'
             '}\n')
         executable = self.directory / "consumer"
-        subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic",
+        subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-pedantic",
                         "-I", ROOT / "framework/include", consumer,
                         build / "liborca-graphics.a", "-o", executable],
                        check=True, capture_output=True, timeout=30)
@@ -383,8 +384,14 @@ class OrcaGraphicsTests(unittest.TestCase):
 
     def test_c_fixture_covers_memory_guards_and_pixel_oracle(self):
         executable = self.directory / "raster-fixture"
-        subprocess.run(["gcc", *self.flags, "-O2", ROOT / "graphics/raster.c",
-                        ROOT / "tests/unit/orca_graphics_test.c", "-o", executable],
+        fixture = self.directory / "raster-fixture.o"
+        subprocess.run(["gcc", *self.flags, "-O2", "-c",
+                        ROOT / "tests/unit/orca_graphics_test.c", "-o", fixture],
+                       check=True, capture_output=True, timeout=30)
+        subprocess.run(["g++", "-std=c++20", "-fno-exceptions", "-fno-rtti",
+                        "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2",
+                        "-I", ROOT / "framework/include", ROOT / "graphics/raster.cpp",
+                        fixture, "-o", executable],
                        check=True, capture_output=True, timeout=30)
         result = subprocess.run([executable], check=True, capture_output=True, timeout=15, text=True)
         self.assertEqual(result.stdout, "ORCA raster fixture passed\n")

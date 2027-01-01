@@ -20,6 +20,8 @@ on:
       - scripts/build/source_tools.py
       - scripts/build/toolchain.py
       - build/toolchain/**
+      - scripts/build/rust_toolchain.py
+      - tests/unit/test_rust_toolchain.py
       - tests/boot/qemu_host.py
       - tests/unit/test_orca_power.py
       - tests/unit/test_orca_graphics.py
@@ -28,6 +30,8 @@ on:
       - scripts/build/native_boot.py
       - scripts/build/native_ui_boot.py
       - tests/unit/native_*.c
+      - tests/unit/native_*.cpp
+      - tests/unit/orca_power_abi.c
       - build/kernel/**
       - scripts/build/kernel.py
       - device/xiaomi/redmi-note-12-4g/**
@@ -49,13 +53,18 @@ concurrency:
 jobs:
   core:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Prepare the pinned official Rust host compiler
+        run: |
+          python3 -B scripts/build/rust_toolchain.py "$RUNNER_TEMP/orca-rust"
+          printf '%s\n' "$RUNNER_TEMP/orca-rust/install/bin" >> "$GITHUB_PATH"
       - name: Test native Core and source recipes
         run: |
+          python3 -B -m unittest discover -s tests/unit -p test_rust_toolchain.py
           python3 -B -m unittest discover -s tests/unit -p test_orca_power.py
           python3 -B -m unittest discover -s tests/unit -p test_orca_graphics.py
           python3 -B -m unittest discover -s tests/unit -p 'test_native_*.py'

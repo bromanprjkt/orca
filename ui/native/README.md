@@ -1,6 +1,7 @@
 # Native UI development
 
-This directory contains the experimental C UI Toolkit and System UI. The
+This directory contains the experimental C++20 UI Toolkit and System UI with
+a public C API. The
 toolkit draws into an ORCA Graphics RGBA surface. System UI uses ORCA Surface
 IPC, ORCA Core power readings, and ORCA Runtime process management.
 
@@ -10,7 +11,7 @@ lock displays its authentication limit on screen. It does not protect secrets or
 provide a PIN boundary. The compositor owns input focus and the bottom Home
 gesture. No radio or audio state is fabricated.
 
-Text currently uses original 5×7 glyphs authored in `toolkit.c`. It supports
+Text currently uses original 5×7 glyphs authored in `toolkit.cpp`. It supports
 printable ASCII with distinct lowercase glyphs and has no shaping or Unicode fallback. This is a small initial interface with fixed pages. It does
 not preserve the Qt interface's styling, accessibility, animations, or application
 catalogue.
@@ -33,8 +34,11 @@ make -C applications/native BUILD_DIR="$BUILD_ROOT/applications" \
   SURFACE_DIR="$BUILD_ROOT/surface"
 ```
 
-Cross-compilation uses the same Makefiles with `CC`, `AR`, `CPPFLAGS`, `CFLAGS`
-and `LDFLAGS` supplied by the source build. The build outputs are
+Cross-compilation uses the same Makefiles with `CXX`, `AR`, `CPPFLAGS`, `CXXFLAGS`
+and `LDFLAGS` supplied by the source build. C++ sources disable exceptions and
+RTTI, retain errno results at the C API, and own descriptors, mappings, and the
+power worker with RAII. Applications remain C consumers and link `libstdc++`.
+The build outputs are
 `liborca-ui.a`, `orca-system-ui`, and the Calculator and Terminal application bundles.
 
 System UI requires a compositor-inherited descriptor. Starting it as an ordinary
@@ -56,6 +60,7 @@ application security boundary.
 
 ```sh
 python3 -B -m unittest discover -s tests/unit -p test_native_ui.py
+python3 -B -m unittest discover -s tests/unit -p test_native_surface.py
 ```
 
 The host integration test runs the actual compositor, System UI, Runtime and
@@ -63,6 +68,9 @@ Calculator, injects explicit test input through a pipe, and checks the rendered
 RGBA frame. It checks distinct process IDs, touch and key input, arithmetic,
 Home, lock, resume, process exit, and honest available or absent power data.
 `ORCA_NATIVE_UI_EVIDENCE` selects a directory for retained build and process logs.
+Surface tests check descriptor consumption on failed adoption, repeated invalid
+configuration packets, and descriptor and mmap ownership across moves and scope
+exit.
 
 Markers `ORCA_NATIVE_SYSTEM_UI frame=locked`, `frame=home`, `frame=settings`,
 `ORCA_NATIVE_APP_READY` and `ORCA_NATIVE_CALCULATOR` follow successful real

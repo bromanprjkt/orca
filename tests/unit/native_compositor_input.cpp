@@ -1,12 +1,15 @@
 #define main compositor_entry_for_test
-#include "../../graphics/native/compositor.c"
+#include "../../graphics/native/compositor.cpp"
 #undef main
 
 #include <assert.h>
 
 static void send_input(int descriptor, unsigned short type, unsigned short code, int value)
 {
-    struct input_event event = { .type = type, .code = code, .value = value };
+    struct input_event event{};
+    event.type = type;
+    event.code = code;
+    event.value = value;
 
     assert(write(descriptor, &event, sizeof(event)) == (ssize_t)sizeof(event));
 }
@@ -25,9 +28,18 @@ static struct orca_surface_event receive_event(int descriptor)
 
 int main(void)
 {
-    struct compositor server = { .width = 720, .height = 1600, .active = 0, .shell = 1 };
-    struct input_device device = { .minimum_x = 100, .maximum_x = 1100,
-        .minimum_y = 50, .maximum_y = 2050, .type = ORCA_SURFACE_POINTER };
+    struct compositor server;
+    server.width = 720;
+    server.height = 1600;
+    server.active = 0;
+    server.shell = 1;
+    server.locked = 0;
+    struct input_device device;
+    device.minimum_x = 100;
+    device.maximum_x = 1100;
+    device.minimum_y = 50;
+    device.maximum_y = 2050;
+    device.type = ORCA_SURFACE_POINTER;
     struct orca_surface_event event;
     int pipe_descriptors[2], pair[2], shell_pair[2];
     struct orca_ipc_message ignored;
@@ -89,11 +101,8 @@ int main(void)
     assert(event.type == ORCA_SURFACE_KEY && event.code == KEY_A && event.surface_id == 1);
     assert(orca_ipc_receive(pair[1], &ignored, &received) == -EAGAIN);
 
-    close(pipe_descriptors[0]);
     close(pipe_descriptors[1]);
-    close(pair[0]);
     close(pair[1]);
-    close(shell_pair[0]);
     close(shell_pair[1]);
     puts("ORCA evdev translation passed");
     return 0;

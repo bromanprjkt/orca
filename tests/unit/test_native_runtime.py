@@ -40,15 +40,18 @@ class NativeRuntimeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.build = tempfile.TemporaryDirectory(prefix="orca-native-runtime-")
         cls.output = Path(cls.build.name)
-        subprocess.run(["make", "-C", ROOT / "runtime", "BUILD_DIR=" + str(cls.output / "build")],
-                       check=True, capture_output=True, timeout=30)
-        subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
-                        "-fPIC", "-shared", ROOT / "runtime/application.c", "-o", cls.output / "runtime.so"],
-                       check=True, capture_output=True, timeout=30)
+        try:
+            subprocess.run(["make", "-C", ROOT / "runtime", "BUILD_DIR=" + str(cls.output / "build"),
+                            cls.output / "build/liborca-runtime.so"],
+                           check=True, capture_output=True, timeout=120)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
+            output = (failure.stdout or b"") + (failure.stderr or b"")
+            raise RuntimeError(type(failure).__name__ + "\n"
+                               + output[-16384:].decode("utf-8", errors="replace")) from failure
         subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
                         ROOT / "tests/unit/native_runtime_app.c", "-o", cls.output / "fixture"],
                        check=True, capture_output=True, timeout=30)
-        cls.library = ctypes.CDLL(str(cls.output / "runtime.so"))
+        cls.library = ctypes.CDLL(str(cls.output / "build/liborca-runtime.so"))
         cls.library.orca_application_read_metadata.argtypes = [ctypes.c_int, ctypes.POINTER(Metadata)]
         cls.library.orca_application_launch.argtypes = [ctypes.c_int, ctypes.POINTER(Options),
                                                         ctypes.POINTER(ctypes.c_void_p)]
@@ -172,6 +175,25 @@ class NativeRuntimeTests(unittest.TestCase):
         self.bundle.chmod(0o777)
         self.assertEqual(self.library.orca_application_read_metadata(self.directory, ctypes.byref(Metadata())),
                          -errno.EACCES)
+
+    def test_metadata_preserves_line_and_ascii_boundaries(self):
+        metadata = Metadata()
+        for suffix in (b"", b"\n"):
+            self.manifest.write_bytes(b"name=" + b"n" * 63 + b"\nid=org.orca.fixture\nexecutable=app" + suffix)
+            self.assertEqual(self.library.orca_application_read_metadata(self.directory, ctypes.byref(metadata)), 0)
+            self.assertEqual(metadata.name, b"n" * 63)
+        invalid = (b"name=" + b"n" * 64 + b"\nid=org.orca.fixture\nexecutable=app\n",
+                   b"id=org.orca.fixture\nname=Fixture\nexecutable=app\n\n",
+                   b"id=org.orca.fixture\nname=Fixture\r\nexecutable=app\n",
+                   b"id=org.orca.fixture\nname=\x7f\nexecutable=app\n",
+                   b"id=org.orca.fixture\nname=\x80\nexecutable=app\n")
+        for value in invalid:
+            with self.subTest(metadata=value):
+                self.manifest.write_bytes(value)
+                before = bytes(metadata)
+                self.assertEqual(self.library.orca_application_read_metadata(self.directory, ctypes.byref(metadata)),
+                                 -errno.EINVAL)
+                self.assertEqual(bytes(metadata), before)
 
     def test_launch_uses_literal_arguments_bundle_cwd_and_new_session(self):
         payload = "$(touch should-not-exist);* 'a b'"
@@ -332,6 +354,26 @@ class NativeRuntimeTests(unittest.TestCase):
         self.launch(self.options(arguments=("x",) * 17), -errno.E2BIG)
         self.launch(self.options(environment=("LANG=" + "x" * 256,)), -errno.E2BIG)
 
+    def test_argument_and_environment_vectors_reject_null_entries(self):
+        arguments = self.options(arguments=("argument",))
+        arguments.arguments = None
+        self.launch(arguments, -errno.EINVAL)
+        arguments = self.options(arguments=("argument",))
+        arguments.arguments[0] = None
+        self.launch(arguments, -errno.EINVAL)
+        environment = self.options(environment=("LANG=C",))
+        environment.environment = None
+        self.launch(environment, -errno.EINVAL)
+        environment = self.options(environment=("LANG=C",))
+        environment.environment[0] = None
+        self.launch(environment, -errno.EINVAL)
+
+    def test_failed_setup_closes_pinned_descriptors(self):
+        before = len(os.listdir("/proc/self/fd"))
+        for _ in range(12):
+            self.launch(self.options(stdout_fd=999999), -errno.EBADF)
+        self.assertEqual(len(os.listdir("/proc/self/fd")), before)
+
     def test_invalid_api_and_automatic_reaping_are_rejected(self):
         self.launch(self.options(api_version=2), -errno.EINVAL)
         self.launch(self.options(flags=2), -errno.EINVAL)
@@ -351,7 +393,8 @@ class NativeRuntimeTests(unittest.TestCase):
                           'int main() { orca_application_result r{}; '
                           'return orca_application_poll(nullptr, &r) == -EINVAL ? 0 : 1; }\n')
         subprocess.run(["g++", "-std=c++17", "-Wall", "-Werror", "-I", ROOT / "framework/include",
-                        source, self.output / "build/liborca-runtime.a", "-o", self.output / "consumer"],
+                        source, self.output / "build/liborca-runtime.a", "-ldl", "-lpthread", "-lm",
+                        "-o", self.output / "consumer"],
                        check=True, capture_output=True, timeout=30)
         subprocess.run([self.output / "consumer"], check=True, timeout=5)
         dependencies = subprocess.check_output(["readelf", "-dW", self.output / "consumer"], text=True)

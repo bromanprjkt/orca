@@ -8,10 +8,11 @@ Arahan produk 1 Januari 2027 menetapkan enam lapisan ORCA dan sistem dasar dari 
 |---|---|
 | Sistem dasar | Compiler target, musl, BusyBox, OpenRC serta dependensi dikompilasi dari sumber. |
 | Resep dan identitas | External tree ORCA menyediakan os-release, inittab, akun terkunci, layanan serta konfigurasi. Buildroot menjadi alat bootstrap terkunci. |
+| Bootstrap Rust | Compiler host serta standard library target resmi Rust, dengan versi dan hash yang cocok dengan Buildroot. Kode ORCA dikompilasi dari sumber tanpa crate eksternal. |
 | Compiler kernel | Compiler host terkunci tanpa mengimpor resolver APK atau sysroot paket distribusi. |
 | Alat emulasi | QEMU privat dibangun dari sumber upstream melalui resep host tersendiri. |
 | Verifikasi metadata | OpenSSL resmi dibangun dari sumber dengan provider ML-DSA-87. Tidak ada implementasi algoritme buatan ORCA. |
-| UI | Toolkit C, System UI, raster dan compositor ORCA. Tidak ada dependensi Qt pada target native. |
+| UI | Toolkit C++20, System UI, raster dan compositor ORCA. Tidak ada dependensi Qt pada target native. |
 | Aplikasi | Kalkulator dan Terminal terpisah melalui runtime ORCA. Terminal menolak root. Aplikasi lain masih perlu dibangun. |
 | Kompatibilitas | Wayland/XWayland dan lingkungan Android belum diimplementasikan pada jalur native. |
 
@@ -21,7 +22,7 @@ Pemeriksa rootfs menolak identitas distribusi, basis data apk, dependensi Qt, AB
 
 | Tahap | Implementasi | Bukti yang diperlukan |
 |---|---|---|
-| Core dan Framework | API daya, raster, runtime, permukaan serta UI C tersedia. | Uji host, ABI C/C++, batas memori dan masukan rusak. |
+| Core dan Framework | Core dan runtime Rust, Graphics/UI C++20 serta C ABI tersedia untuk integrasi. | Uji host, ABI C/C++, batas memori dan masukan rusak. |
 | Sistem sumber | Resep dan build ARM64 tersedia. Run 53154212619 telah menghasilkan artefak userspace lengkap. Pengemasan metadata tar memakai salinan dangkal yang lulus uji Python. | Artefak lengkap, inventaris lisensi, checksum dan dua boot native. |
 | Runtime | Metadata tepercaya, pidfd, execveat, lingkungan serta rlimit tersedia. | Identitas per aplikasi, sandbox, paket dan pembaruan produksi masih diperlukan. |
 | UI System | Compositor, input evdev, UI awal serta Kalkulator dan Terminal terpisah tersedia. | Uji guest ARM64, GPU, Unicode, aksesibilitas dan styling produksi masih diperlukan. |

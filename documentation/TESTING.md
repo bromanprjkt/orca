@@ -27,9 +27,15 @@ python3 -B scripts/build/native_boot.py out/native out/kernel out/native-boot
 python3 -B scripts/build/native_boot.py out/native out/kernel out/native-boot --verify
 ```
 
-Harness memeriksa keterikatan isi tar/CPIO dan menunggu eksekusi Core serta penanda OpenRC `default`. VM dihentikan dari host. Hasil ini belum menilai reboot/shutdown tamu, UI, akselerasi GPU atau driver ponsel. Log gagal tetap disimpan. `framework.tar` belum menjadi SDK lengkap dan `rootfs.cpio.gz` merupakan media uji sementara, dengan root produksi UFS masih memerlukan integrasi.
+Harness memeriksa keterikatan isi tar/CPIO dan menunggu eksekusi Core serta penanda OpenRC `default`. VM dihentikan dari host. Hasil ini belum menilai reboot/shutdown tamu, UI, akselerasi GPU atau driver ponsel. Log gagal tetap disimpan. `framework.tar` belum menjadi SDK lengkap dan `rootfs.cpio.gz` merupakan media uji sementara. [Profil native Topaz](NATIVE_TOPAZ.md) menyediakan perakitan ext4 UFS offline tersendiri. Boot fisik dan penerimaan profil tersebut masih memerlukan pengujian.
 
 Uji grafis native memakai executable sumber yang sama, virtio-gpu, virtio-tablet serta QMP. Setelah dua boot konsol lulus, jalankan `python3 -B scripts/build/native_ui_boot.py out/native out/kernel out/native-ui-boot`. Harness memeriksa presentasi lock pertama, sentuh unlock, proses Kalkulator terpisah, hasil 1+2, gesture Home dan Setelan. Lima screenshot harus memuat warna UI serta transisi yang sesuai. Piksel hasil digit 3 diperiksa terhadap glyph native. Konsol, hash input, hash screenshot serta batas sesi root laboratorium disimpan. Pengujian ini memakai raster CPU dan tidak membuktikan GPU atau keamanan produksi.
+
+## Native Topaz dan Terminal
+
+Uji `test_native_topaz.py` membuat image ext4 kecil sebagai berkas biasa. Pemeriksa membandingkan nama entri, isi, symlink, pemilik dan mode, lalu menolak perubahan payload, akun serta entri tersembunyi. Fixture `test_native_topaz_session.py` hanya membaca pohon uji untuk kontrak board, NFC, UFS, framebuffer dan input. Fixture tidak memberi akses perangkat atau menjalankan penurunan hak pada ponsel.
+
+Uji Terminal menjalankan shell PTY nyata pada host non-root. Kasus mencakup pengetikan, Ctrl-C, foreground process group, penghentian dan reaping serta penolakan root. Pengujian launcher memeriksa perpindahan Kalkulator, Home dan Terminal memakai proses terpisah. Uji ARM64 grafis awal memakai sesi root laboratorium sehingga tidak menjalankan Terminal. Terminal tetap menolak root pada seluruh profil.
 
 ## Status
 

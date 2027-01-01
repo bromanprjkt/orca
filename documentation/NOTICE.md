@@ -2,7 +2,7 @@
 
 ## Bootstrap platform native
 
-[Profil sumber ORCA](../build/native/source-base.json) memakai Buildroot 2026.11 sebagai alat build berlisensi GPL-2.0-or-later. Arsip terkunci mencakup resep, hash sumber serta lisensi masing-masing komponen. Target konsol membangun compiler dan userspace dari sumber dengan external tree ORCA, dengan komponen target dari sumber. OpenRC 0.64.3 berlisensi BSD-2-Clause dikunci terpisah. Patch sysctl BusyBox disalin utuh dari paket OpenRC dalam arsip Buildroot tersebut dengan identitas pembuat dan riwayat patch dipertahankan.
+[Profil sumber ORCA](../build/native/source-base.json) memakai Buildroot 2026.11 sebagai alat build berlisensi GPL-2.0-or-later. Arsip terkunci mencakup resep, hash sumber serta lisensi masing-masing komponen. Target konsol membangun compiler C/C++, musl, BusyBox, OpenRC dan kode ORCA dari sumber dengan external tree ORCA. Bootstrap Rust dijelaskan terpisah di bawah. OpenRC 0.64.3 berlisensi BSD-2-Clause dikunci terpisah. Patch sysctl BusyBox disalin utuh dari paket OpenRC dalam arsip Buildroot tersebut dengan identitas pembuat dan riwayat patch dipertahankan.
 
 Manifes Core memakai `NOASSERTION` karena lisensi umum userspace ORCA belum ditetapkan. Penambahan API C dan alat telemetri tidak mengubah lisensi proyek secara keseluruhan. Paket sumber, teks lisensi dan kewajiban distribusi perlu ditinjau sebelum rilis. Verifikasi signature rilis Buildroot mengikat daftar checksum bertanda tangan, kemudian SHA-256 arsip dicocokkan secara terpisah. Pemeriksaan ini tidak memakai kebijakan tanda tangan update ORCA sebagai pengganti.
 
@@ -32,7 +32,9 @@ Sumber di `device/xiaomi/redmi-note-12-4g/boot/probe/`, termasuk font bitmap kec
 
 ## Userspace dan alat uji
 
-Sistem dasar main membangun compiler target, musl, BusyBox, OpenRC serta dependensinya dari sumber melalui [resep native](../build/native/source-base.json). Buildroot menyediakan resep dan hash sumber. Inventaris legal-info, arsip sumber, patch dan sumber ORCA disertakan dalam licenses.tar. Paket dengan lisensi umum ORCA yang belum dipilih diberi NOASSERTION dan tidak dinyatakan siap distribusi.
+Sistem dasar main membangun compiler C/C++ target, musl, BusyBox, OpenRC serta kode ORCA dari sumber melalui [resep native](../build/native/source-base.json). Buildroot menyediakan resep dan hash sumber. Inventaris legal-info, arsip sumber, patch dan sumber ORCA disertakan dalam licenses.tar. Paket dengan lisensi umum ORCA yang belum dipilih diberi NOASSERTION dan tidak dinyatakan siap distribusi.
+
+[Bootstrap Rust](../build/toolchain/rust.json) memakai compiler host dan standard library ARM64 musl dari arsip biner resmi Rust. Versi dan digest cocok dengan resep rust/rust-bin dalam Buildroot terkunci. Rust memakai pilihan lisensi Apache-2.0 atau MIT. Lisensi komponen lain dalam distribusi toolchain tetap berlaku. Profil ini tidak membangun ulang compiler Rust atau standard library target. Core serta runtime ORCA dikompilasi dari sumber tanpa crate eksternal.
 
 [Alat host](../build/native/host-tools.json) membangun OpenSSL 3.5.10 dengan lisensi Apache-2.0 serta QEMU 11.0.0 dan dependensinya dari sumber. Sumber dependensi serta lisensinya mengikuti arsip Buildroot terkunci. Bundel tersebut dipakai privat di runner dan tidak menjadi payload ARM64.
 

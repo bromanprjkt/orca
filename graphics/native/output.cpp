@@ -1,5 +1,10 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "output.h"
+#include "resources.hpp"
+
+#include <bit>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,19 +24,18 @@ int orca_output_geometry(const char *path, uint32_t *width, uint32_t *height)
 {
     struct fb_var_screeninfo variable;
     struct stat status;
-    int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    orca::unique_fd descriptor(open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
     int result = 0;
 
-    if (descriptor < 0)
+    if (descriptor.get() < 0)
         return -errno;
-    if (fstat(descriptor, &status) < 0 || !S_ISCHR(status.st_mode) ||
-        ioctl(descriptor, FBIOGET_VSCREENINFO, &variable) < 0) {
+    if (fstat(descriptor.get(), &status) < 0 || !S_ISCHR(status.st_mode) ||
+        ioctl(descriptor.get(), FBIOGET_VSCREENINFO, &variable) < 0) {
         result = -EINVAL;
     } else {
         *width = variable.xres;
         *height = variable.yres;
     }
-    close(descriptor);
     return result;
 }
 
@@ -53,7 +57,7 @@ int orca_output_layout(struct orca_output *output, const struct fb_fix_screeninf
         return -ENOTSUP;
     mask = (255u << variable->red.offset) | (255u << variable->green.offset) |
            (255u << variable->blue.offset);
-    if (__builtin_popcount(mask) != 24 ||
+    if (std::popcount(mask) != 24 ||
         (variable->transp.length && (mask & (255u << variable->transp.offset))))
         return -ENOTSUP;
     offset = (uint64_t)variable->yoffset * fixed->line_length + (uint64_t)variable->xoffset * 4;
@@ -74,58 +78,42 @@ int orca_output_layout(struct orca_output *output, const struct fb_fix_screeninf
 int orca_output_open(struct orca_output *output, const char *path, int framebuffer,
                       uint32_t width, uint32_t height)
 {
-    struct stat status;
-    int result;
-
-    memset(output, 0, sizeof(*output));
+    *output = {};
     output->file = -1;
     output->width = width;
     output->height = height;
-    if (path == NULL)
+    if (path == nullptr)
         return 0;
-    output->file = open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW |
-                       (framebuffer ? 0 : O_CREAT | O_EXCL), 0600);
-    if (output->file < 0)
+    orca::unique_fd descriptor(open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW |
+                                   (framebuffer ? 0 : O_CREAT | O_EXCL), 0600));
+    if (descriptor.get() < 0)
         return -errno;
-    if (fstat(output->file, &status) < 0) {
-        result = -errno;
-        goto fail;
-    }
+    struct stat status;
+    if (fstat(descriptor.get(), &status) < 0)
+        return -errno;
     if (!framebuffer) {
-        if (!S_ISREG(status.st_mode) || ftruncate(output->file, (off_t)width * height * 4) < 0) {
-            result = -EINVAL;
-            goto fail;
-        }
+        if (!S_ISREG(status.st_mode) || ftruncate(descriptor.get(), (off_t)width * height * 4) < 0)
+            return -EINVAL;
+        output->file = descriptor.release();
         return 0;
     }
-    if (!S_ISCHR(status.st_mode)) {
-        result = -EINVAL;
-        goto fail;
-    }
-    {
-        struct fb_fix_screeninfo fixed;
-        struct fb_var_screeninfo variable;
-
-        if (ioctl(output->file, FBIOGET_FSCREENINFO, &fixed) < 0 ||
-            ioctl(output->file, FBIOGET_VSCREENINFO, &variable) < 0) {
-            result = -errno;
-            goto fail;
-        }
-        result = orca_output_layout(output, &fixed, &variable);
-        if (result != 0)
-            goto fail;
-        output->mapping = mmap(NULL, output->mapping_size, PROT_READ | PROT_WRITE,
-                               MAP_SHARED, output->file, 0);
-        if (output->mapping == MAP_FAILED) {
-            output->mapping = NULL;
-            result = -errno;
-            goto fail;
-        }
-    }
+    if (!S_ISCHR(status.st_mode))
+        return -EINVAL;
+    struct fb_fix_screeninfo fixed;
+    struct fb_var_screeninfo variable;
+    if (ioctl(descriptor.get(), FBIOGET_FSCREENINFO, &fixed) < 0 ||
+        ioctl(descriptor.get(), FBIOGET_VSCREENINFO, &variable) < 0)
+        return -errno;
+    int result = orca_output_layout(output, &fixed, &variable);
+    if (result != 0)
+        return result;
+    orca::mapped_region mapping(mmap(nullptr, output->mapping_size, PROT_READ | PROT_WRITE,
+                                    MAP_SHARED, descriptor.get(), 0), output->mapping_size);
+    if (!mapping.valid())
+        return -errno;
+    output->mapping = mapping.release();
+    output->file = descriptor.release();
     return 0;
-fail:
-    orca_output_close(output);
-    return result;
 }
 
 int orca_output_present(struct orca_output *output, const uint8_t *rgba)
@@ -134,7 +122,7 @@ int orca_output_present(struct orca_output *output, const uint8_t *rgba)
 
     if (output->file < 0)
         return 0;
-    if (output->mapping != NULL) {
+    if (output->mapping != nullptr) {
         for (y = 0; y < output->height; ++y) {
             uint8_t *row = output->mapping + output->offset + (size_t)y * output->stride;
 
@@ -169,10 +157,10 @@ int orca_output_present(struct orca_output *output, const uint8_t *rgba)
 
 void orca_output_close(struct orca_output *output)
 {
-    if (output->mapping != NULL)
+    if (output->mapping != nullptr)
         munmap(output->mapping, output->mapping_size);
     if (output->file >= 0)
         close(output->file);
-    output->mapping = NULL;
+    output->mapping = nullptr;
     output->file = -1;
 }

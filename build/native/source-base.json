@@ -29,5 +29,12 @@
   "kernel_image": false,
   "native_ui": false,
   "native_components": true,
-  "verification": "CONFIGURATION_ONLY"
+  "verification": "CONFIGURATION_ONLY",
+  "rust_bootstrap": {
+    "lock": "build/toolchain/rust.json",
+    "compiler": "official prebuilt host compiler",
+    "target_standard_library": "official prebuilt aarch64-unknown-linux-musl",
+    "orca_implementation": "compiled from source",
+    "external_crates": false
+  }
 }

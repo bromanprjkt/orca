@@ -1,6 +1,11 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "wire.h"
 #include "output.h"
+#include "resources.hpp"
+
+#include <array>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,33 +24,70 @@
 #include <unistd.h>
 
 struct client {
-    int socket_fd;
-    int failed;
-    int presented;
-    uint32_t id;
-    uint32_t last_serial;
-    const uint8_t *shared;
-    uint8_t *frame;
+    int socket_fd = -1;
+    int failed = 0;
+    int presented = 0;
+    uint32_t id = 0;
+    uint32_t last_serial = 0;
+    orca::mapped_region shared;
+    orca::byte_buffer frame;
+
+    client() = default;
+    client(const client &) = delete;
+    client &operator=(const client &) = delete;
+    ~client() { clear(); }
+    void clear() noexcept
+    {
+        if (socket_fd >= 0)
+            close(socket_fd);
+        socket_fd = -1;
+        shared.reset();
+        frame.reset();
+        failed = presented = 0;
+        id = last_serial = 0;
+    }
 };
 
 struct input_device {
-    int descriptor;
-    int minimum_x, maximum_x, minimum_y, maximum_y;
-    int x, y, slot;
-    uint32_t type, code;
-    int value, changed, button;
+    int descriptor = -1;
+    int minimum_x = 0, maximum_x = 0, minimum_y = 0, maximum_y = 0;
+    int x = 0, y = 0, slot = 0;
+    uint32_t type = 0, code = 0;
+    int value = 0, changed = 0, button = 0;
+
+    input_device() = default;
+    input_device(const input_device &) = delete;
+    input_device &operator=(const input_device &) = delete;
+    ~input_device()
+    {
+        if (descriptor >= 0)
+            close(descriptor);
+    }
 };
 
 struct compositor {
-    struct client clients[ORCA_IPC_MAX_CLIENTS];
-    struct input_device inputs[4];
-    unsigned int input_count;
-    int listener, shell, active, locked, test_input, navigation, dirty, first_frame;
-    uint32_t next_id, event_serial, width, height;
-    size_t bytes;
-    uint8_t *scratch;
-    struct orca_graphics_surface canvas;
-    struct orca_output output;
+    std::array<client, ORCA_IPC_MAX_CLIENTS> clients;
+    std::array<input_device, 4> inputs;
+    unsigned int input_count = 0;
+    int listener = -1, shell = -1, active = -1, locked = 1, test_input = -1;
+    int navigation = 0, dirty = 0, first_frame = 0;
+    uint32_t next_id = 0, event_serial = 0, width = 0, height = 0;
+    size_t bytes = 0;
+    orca::byte_buffer canvas_storage, scratch;
+    struct orca_graphics_surface canvas{};
+    struct orca_output output{};
+
+    compositor() { output.file = -1; }
+    compositor(const compositor &) = delete;
+    compositor &operator=(const compositor &) = delete;
+    ~compositor()
+    {
+        if (listener >= 0)
+            close(listener);
+        if (test_input >= 0)
+            close(test_input);
+        orca_output_close(&output);
+    }
 };
 
 static volatile sig_atomic_t running = 1;
@@ -60,14 +102,17 @@ static int event_to(struct compositor *server, int slot, uint32_t type, int valu
                      uint32_t subject, const struct orca_surface_event *input)
 {
     struct orca_ipc_message message = { .magic = ORCA_IPC_MAGIC, .version = ORCA_IPC_VERSION,
-                                      .opcode = ORCA_IPC_EVENT };
-    struct orca_surface_event event = { .type = type, .value = value, .surface_id = subject };
+                                      .opcode = ORCA_IPC_EVENT, .serial = 0, .data = {} };
+    struct orca_surface_event event{};
+    event.type = type;
+    event.value = value;
+    event.surface_id = subject;
     struct client *client;
 
     if (slot < 0 || server->clients[slot].socket_fd < 0)
         return 0;
     client = &server->clients[slot];
-    if (input != NULL)
+    if (input != nullptr)
         event = *input;
     event.surface_id = subject;
     event.flags = 0;
@@ -87,15 +132,15 @@ static int render(struct compositor *server)
     struct orca_graphics_rect all = { 0, 0, server->width, server->height };
     struct orca_graphics_color black = { 0, 0, 0, 255 };
 
-    orca_graphics_fill_rect(&server->canvas, &all, NULL, black, ORCA_GRAPHICS_SOURCE);
+    orca_graphics_fill_rect(&server->canvas, &all, nullptr, black, ORCA_GRAPHICS_SOURCE);
     if (server->active >= 0 && server->clients[server->active].presented &&
         (!server->locked || server->active == server->shell)) {
         struct orca_graphics_surface source;
 
-        orca_graphics_surface_init(&source, server->clients[server->active].frame,
+        orca_graphics_surface_init(&source, server->clients[server->active].frame.get(),
                                    server->bytes, server->width, server->height,
                                    (size_t)server->width * 4);
-        orca_graphics_blit(&server->canvas, 0, 0, &source, NULL, NULL, ORCA_GRAPHICS_SOURCE_OVER);
+        orca_graphics_blit(&server->canvas, 0, 0, &source, nullptr, nullptr, ORCA_GRAPHICS_SOURCE_OVER);
     }
     {
         int result = orca_output_present(&server->output, server->canvas.pixels);
@@ -105,7 +150,7 @@ static int render(struct compositor *server)
             if (!server->first_frame && server->output.file >= 0 && server->active >= 0 &&
                 server->clients[server->active].presented) {
                 printf("ORCA compositor first frame backend=%s width=%u height=%u\n",
-                       server->output.mapping == NULL ? "headless" : "fbdev",
+                       server->output.mapping == nullptr ? "headless" : "fbdev",
                        server->width, server->height);
                 fflush(stdout);
                 server->first_frame = 1;
@@ -125,9 +170,9 @@ static void focus(struct compositor *server, int slot)
     server->dirty = 1;
     server->navigation = 0;
     if (previous >= 0)
-        event_to(server, previous, ORCA_SURFACE_FOCUS, 0, server->clients[previous].id, NULL);
+        event_to(server, previous, ORCA_SURFACE_FOCUS, 0, server->clients[previous].id, nullptr);
     if (slot >= 0)
-        event_to(server, slot, ORCA_SURFACE_FOCUS, 1, server->clients[slot].id, NULL);
+        event_to(server, slot, ORCA_SURFACE_FOCUS, 1, server->clients[slot].id, nullptr);
 }
 
 static void go_home(struct compositor *server)
@@ -135,7 +180,7 @@ static void go_home(struct compositor *server)
     focus(server, server->shell);
     if (server->shell >= 0)
         event_to(server, server->shell, ORCA_SURFACE_HOME, 1,
-                  server->clients[server->shell].id, NULL);
+                  server->clients[server->shell].id, nullptr);
 }
 
 static void set_locked(struct compositor *server, int locked)
@@ -147,7 +192,7 @@ static void set_locked(struct compositor *server, int locked)
     if (locked)
         focus(server, server->shell);
     for (index = 0; index < ORCA_IPC_MAX_CLIENTS; ++index)
-        event_to(server, (int)index, ORCA_SURFACE_LOCK, locked, server->clients[index].id, NULL);
+        event_to(server, (int)index, ORCA_SURFACE_LOCK, locked, server->clients[index].id, nullptr);
 }
 
 static void remove_client(struct compositor *server, int slot)
@@ -158,16 +203,12 @@ static void remove_client(struct compositor *server, int slot)
 
     if (client->socket_fd < 0)
         return;
-    close(client->socket_fd);
-    munmap((void *)client->shared, server->bytes);
-    free(client->frame);
-    memset(client, 0, sizeof(*client));
-    client->socket_fd = -1;
+    client->clear();
     if (was_shell) {
         server->shell = -1;
         set_locked(server, 1);
     } else {
-        event_to(server, server->shell, ORCA_SURFACE_CLIENT, 0, id, NULL);
+        event_to(server, server->shell, ORCA_SURFACE_CLIENT, 0, id, nullptr);
         if (server->active == slot)
             go_home(server);
     }
@@ -175,18 +216,14 @@ static void remove_client(struct compositor *server, int slot)
 
 static int add_client(struct compositor *server, int descriptor, int system)
 {
-    struct orca_ipc_message config = { .magic = ORCA_IPC_MAGIC, .version = ORCA_IPC_VERSION,
-                                     .opcode = ORCA_IPC_CONFIG };
+    orca::unique_fd connection(descriptor);
     struct ucred peer;
     socklen_t length = sizeof(peer);
     unsigned int count = 0;
-    int slot = -1, backing = -1, result = -ENOMEM;
-    struct client *client;
+    int slot = -1;
 
-    if (getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &peer, &length) < 0 || peer.uid != geteuid()) {
-        result = -EACCES;
-        goto fail;
-    }
+    if (getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &peer, &length) < 0 || peer.uid != geteuid())
+        return -EACCES;
     for (int index = 0; index < ORCA_IPC_MAX_CLIENTS; ++index) {
         if (server->clients[index].socket_fd < 0)
             slot = index;
@@ -194,39 +231,32 @@ static int add_client(struct compositor *server, int descriptor, int system)
             ++count;
     }
     if (slot < 0 || (uint64_t)(count + 1) * server->bytes * 2 > ORCA_IPC_MEMORY_BUDGET ||
-        server->next_id == UINT32_MAX) {
-        result = -ENOSPC;
-        goto fail;
-    }
-    backing = memfd_create("orca-surface", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-    if (backing < 0) {
-        result = -errno;
-        goto fail;
-    }
-    if (ftruncate(backing, (off_t)server->bytes) < 0 ||
-        fcntl(backing, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0) {
-        result = -errno;
-        goto fail;
-    }
-    client = &server->clients[slot];
-    client->shared = mmap(NULL, server->bytes, PROT_READ, MAP_SHARED, backing, 0);
-    if (client->shared == MAP_FAILED) {
-        client->shared = NULL;
-        result = -errno;
-        goto fail;
-    }
-    client->frame = calloc(1, server->bytes);
-    if (client->frame == NULL) {
-        munmap((void *)client->shared, server->bytes);
-        client->shared = NULL;
-        goto fail;
-    }
-    client->socket_fd = descriptor;
+        server->next_id == UINT32_MAX)
+        return -ENOSPC;
+    orca::unique_fd backing(memfd_create("orca-surface", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+    if (backing.get() < 0)
+        return -errno;
+    if (ftruncate(backing.get(), (off_t)server->bytes) < 0 ||
+        fcntl(backing.get(), F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0)
+        return -errno;
+    orca::mapped_region shared(mmap(nullptr, server->bytes, PROT_READ, MAP_SHARED,
+                                   backing.get(), 0), server->bytes);
+    if (!shared.valid())
+        return -errno;
+    orca::byte_buffer frame = orca::allocate_bytes(server->bytes);
+    if (!frame)
+        return -ENOMEM;
+    struct client *client = &server->clients[slot];
+    client->shared = std::move(shared);
+    client->frame = std::move(frame);
+    client->socket_fd = connection.release();
     client->id = ++server->next_id;
     if (system) {
         server->shell = slot;
         server->active = slot;
     }
+    struct orca_ipc_message config = { .magic = ORCA_IPC_MAGIC, .version = ORCA_IPC_VERSION,
+        .opcode = ORCA_IPC_CONFIG, .serial = 0, .data = {} };
     config.data[0] = client->id;
     config.data[1] = server->width;
     config.data[2] = server->height;
@@ -235,20 +265,14 @@ static int add_client(struct compositor *server, int descriptor, int system)
     config.data[5] = (uint32_t)system;
     config.data[6] = (uint32_t)server->locked;
     config.data[7] = (uint32_t)(server->active == slot);
-    result = orca_ipc_send(descriptor, &config, backing);
-    close(backing);
+    int result = orca_ipc_send(descriptor, &config, backing.get());
     if (result != 0) {
         remove_client(server, slot);
         return result;
     }
     if (!system)
-        event_to(server, server->shell, ORCA_SURFACE_CLIENT, 1, client->id, NULL);
+        event_to(server, server->shell, ORCA_SURFACE_CLIENT, 1, client->id, nullptr);
     return 0;
-fail:
-    if (backing >= 0)
-        close(backing);
-    close(descriptor);
-    return result;
 }
 
 static int capture_frame(struct compositor *server, int slot)
@@ -257,7 +281,7 @@ static int capture_frame(struct compositor *server, int slot)
     int first = !client->presented;
     size_t index;
 
-    memcpy(server->scratch, client->shared, server->bytes);
+    memcpy(server->scratch.get(), client->shared.data(), server->bytes);
     for (index = 0; index < server->bytes; index += 4) {
         if (server->scratch[index] > server->scratch[index + 3] ||
             server->scratch[index + 1] > server->scratch[index + 3] ||
@@ -265,7 +289,7 @@ static int capture_frame(struct compositor *server, int slot)
             return -EINVAL;
         }
     }
-    memcpy(client->frame, server->scratch, server->bytes);
+    memcpy(client->frame.get(), server->scratch.get(), server->bytes);
     client->presented = 1;
     if (slot == server->active)
         server->dirty = 1;
@@ -277,7 +301,7 @@ static int capture_frame(struct compositor *server, int slot)
 static void request(struct compositor *server, int slot)
 {
     struct orca_ipc_message message, reply = { .magic = ORCA_IPC_MAGIC,
-        .version = ORCA_IPC_VERSION, .opcode = ORCA_IPC_REPLY };
+        .version = ORCA_IPC_VERSION, .opcode = ORCA_IPC_REPLY, .serial = 0, .data = {} };
     struct client *client = &server->clients[slot];
     int descriptor = -1, result;
 
@@ -392,12 +416,11 @@ static int open_input(struct input_device *device, const char *path)
     struct stat status;
     int version;
 
-    memset(device, 0, sizeof(*device));
     device->descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (device->descriptor < 0)
         return -errno;
     /* Linux uses the low 32 request bits. musl exposes an int argument. */
-    _Static_assert(sizeof(int) == sizeof(uint32_t), "Linux ioctl requires 32-bit int");
+    static_assert(sizeof(int) == sizeof(uint32_t), "Linux ioctl requires 32-bit int");
     if (fstat(device->descriptor, &status) < 0 || !S_ISCHR(status.st_mode) ||
         ioctl(device->descriptor, (int)EVIOCGVERSION, &version) < 0) {
         close(device->descriptor);
@@ -454,13 +477,14 @@ static void read_input(struct compositor *server, struct input_device *device)
                 device->value = event.value;
                 device->button = 1;
             } else {
-                input_event(server, (struct orca_surface_event){ .type = ORCA_SURFACE_KEY,
+                input_event(server, orca_surface_event{ .type = ORCA_SURFACE_KEY,
+                    .serial = 0, .surface_id = 0, .flags = 0, .x = 0, .y = 0,
                     .code = event.code, .value = event.value });
             }
         } else if (event.type == EV_SYN && event.code == SYN_REPORT) {
             if (device->button || device->changed)
-                input_event(server, (struct orca_surface_event){ .type = device->type,
-                    .x = device->x, .y = device->y, .code = device->code,
+                input_event(server, orca_surface_event{ .type = device->type,
+                    .serial = 0, .surface_id = 0, .flags = 0, .x = device->x, .y = device->y, .code = device->code,
                     .value = device->button ? device->value : ORCA_SURFACE_MOTION });
             device->button = 0;
             device->changed = 0;
@@ -510,7 +534,7 @@ static pid_t launch_shell(struct compositor *server, const char *program, const 
     }
     if (add_client(server, pair[0], 1) != 0) {
         kill(child, SIGTERM);
-        waitpid(child, NULL, 0);
+        waitpid(child, nullptr, 0);
         return -1;
     }
     return child;
@@ -518,18 +542,16 @@ static pid_t launch_shell(struct compositor *server, const char *program, const 
 
 int main(int argc, char **argv)
 {
-    struct compositor server = { .listener = -1, .shell = -1, .active = -1, .locked = 1,
-                                 .test_input = -1, .output.file = -1 };
-    struct sockaddr_un address = { .sun_family = AF_UNIX };
-    struct stat socket_status = { 0 }, current;
-    const char *socket_path = NULL, *output_path = NULL, *shell_program = NULL;
-    char *shell_arguments[10] = { NULL };
+    struct compositor server;
+    struct sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    struct stat socket_status{}, current;
+    const char *socket_path = nullptr, *output_path = nullptr, *shell_program = nullptr;
+    char *shell_arguments[10] = { nullptr };
     unsigned int argument_count = 0;
     int framebuffer = 0, bound = 0, ready = 0, exit_status = 1;
     pid_t child = 0;
 
-    for (int index = 0; index < ORCA_IPC_MAX_CLIENTS; ++index)
-        server.clients[index].socket_fd = -1;
     for (int index = 1; index < argc; ++index) {
         const char *option = argv[index];
         uint32_t value;
@@ -547,7 +569,7 @@ int main(int argc, char **argv)
         else if (!strcmp(option, "--shell-arg") && argument_count < 8)
             shell_arguments[++argument_count] = argv[index];
         else if (!strcmp(option, "--output") || !strcmp(option, "--fbdev")) {
-            if (output_path != NULL)
+            if (output_path != nullptr)
                 goto done;
             output_path = argv[index];
             framebuffer = !strcmp(option, "--fbdev");
@@ -571,7 +593,7 @@ int main(int argc, char **argv)
     if (!server.width || !server.height || server.width > ORCA_IPC_MAX_DIMENSION ||
         server.height > ORCA_IPC_MAX_DIMENSION || server.bytes > ORCA_IPC_MAX_BYTES ||
         orca_ipc_private_path(socket_path) != 0 || (shell_program && shell_program[0] != '/') ||
-        (argument_count != 0 && shell_program == NULL))
+        (argument_count != 0 && shell_program == nullptr))
         goto done;
     if (server.test_input >= 0) {
         struct stat input_status;
@@ -581,9 +603,10 @@ int main(int argc, char **argv)
             fcntl(server.test_input, F_SETFL, O_NONBLOCK) < 0)
             goto done;
     }
-    server.canvas.pixels = calloc(1, server.bytes);
-    server.scratch = calloc(1, server.bytes);
-    if (server.canvas.pixels == NULL || server.scratch == NULL)
+    server.canvas_storage = orca::allocate_bytes(server.bytes);
+    server.scratch = orca::allocate_bytes(server.bytes);
+    server.canvas.pixels = server.canvas_storage.get();
+    if (!server.canvas_storage || !server.scratch)
         goto done;
     orca_graphics_surface_init(&server.canvas, server.canvas.pixels, server.bytes,
                                server.width, server.height, (size_t)server.width * 4);
@@ -600,7 +623,7 @@ int main(int argc, char **argv)
     if (lstat(socket_path, &socket_status) < 0 || listen(server.listener, ORCA_IPC_MAX_CLIENTS) < 0)
         goto done;
     shell_arguments[0] = (char *)shell_program;
-    if (shell_program != NULL &&
+    if (shell_program != nullptr &&
         (child = launch_shell(&server, shell_program, socket_path, shell_arguments)) < 0)
         goto done;
     signal(SIGTERM, stop_compositor);
@@ -614,18 +637,18 @@ int main(int argc, char **argv)
         struct pollfd descriptors[ORCA_IPC_MAX_CLIENTS + 6];
         int result;
 
-        descriptors[0] = (struct pollfd){ .fd = server.listener, .events = POLLIN };
+        descriptors[0] = pollfd{ .fd = server.listener, .events = POLLIN, .revents = 0 };
         for (int index = 0; index < ORCA_IPC_MAX_CLIENTS; ++index)
-            descriptors[index + 1] = (struct pollfd){ .fd = server.clients[index].socket_fd, .events = POLLIN };
-        descriptors[ORCA_IPC_MAX_CLIENTS + 1] = (struct pollfd){ .fd = server.test_input, .events = POLLIN };
+            descriptors[index + 1] = pollfd{ .fd = server.clients[index].socket_fd, .events = POLLIN, .revents = 0 };
+        descriptors[ORCA_IPC_MAX_CLIENTS + 1] = pollfd{ .fd = server.test_input, .events = POLLIN, .revents = 0 };
         for (unsigned int index = 0; index < server.input_count; ++index)
             descriptors[ORCA_IPC_MAX_CLIENTS + 2 + index] =
-                (struct pollfd){ .fd = server.inputs[index].descriptor, .events = POLLIN };
+                pollfd{ .fd = server.inputs[index].descriptor, .events = POLLIN, .revents = 0 };
         result = poll(descriptors, ORCA_IPC_MAX_CLIENTS + 2 + server.input_count, 200);
         if (result < 0 && errno != EINTR)
             goto done;
         if (descriptors[0].revents & POLLIN) {
-            int peer = accept4(server.listener, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
+            int peer = accept4(server.listener, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
 
             if (peer >= 0)
                 add_client(&server, peer, 0);
@@ -661,7 +684,7 @@ int main(int argc, char **argv)
                 remove_client(&server, index);
         if (server.dirty && render(&server) != 0)
             goto done;
-        if (child > 0 && waitpid(child, NULL, WNOHANG) == child)
+        if (child > 0 && waitpid(child, nullptr, WNOHANG) == child)
             child = 0;
     }
     exit_status = 0;
@@ -671,12 +694,12 @@ done:
         server.locked = 1;
         render(&server);
         for (int index = 0; index < ORCA_IPC_MAX_CLIENTS; ++index)
-            event_to(&server, index, ORCA_SURFACE_CLOSE, 1, server.clients[index].id, NULL);
+            event_to(&server, index, ORCA_SURFACE_CLOSE, 1, server.clients[index].id, nullptr);
     }
     if (child > 0) {
         kill(child, SIGTERM);
         for (unsigned int index = 0; index < 20; ++index) {
-            if (waitpid(child, NULL, WNOHANG) == child) {
+            if (waitpid(child, nullptr, WNOHANG) == child) {
                 child = 0;
                 break;
             }
@@ -684,24 +707,14 @@ done:
         }
         if (child > 0) {
             kill(child, SIGKILL);
-            waitpid(child, NULL, 0);
+            waitpid(child, nullptr, 0);
         }
     }
     for (int index = 0; index < ORCA_IPC_MAX_CLIENTS; ++index)
         remove_client(&server, index);
-    for (unsigned int index = 0; index < server.input_count; ++index)
-        if (server.inputs[index].descriptor >= 0)
-            close(server.inputs[index].descriptor);
-    if (server.listener >= 0)
-        close(server.listener);
-    if (server.test_input >= 0)
-        close(server.test_input);
     if (bound && lstat(socket_path, &current) == 0 && current.st_dev == socket_status.st_dev &&
         current.st_ino == socket_status.st_ino)
         unlink(socket_path);
-    orca_output_close(&server.output);
-    free(server.canvas.pixels);
-    free(server.scratch);
     if (exit_status != 0)
         fputs("ORCA compositor initialization or output failed\n", stderr);
     return exit_status;

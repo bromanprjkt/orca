@@ -256,6 +256,19 @@ def unpack(archive, output):
                 total += entry.size
             return entry
 
+    def preserve_inventory_metadata(entry, destination):
+        filtered = tarfile.data_filter(entry, destination)
+        # The authenticated inventory binds read-only modes and exact link
+        # text. data_filter adds owner write permission and normalizes links.
+        if entry.isfile():
+            filtered = filtered.replace(mode=entry.mode & 0o777, deep=False)
+        elif entry.issym():
+            target = Path(destination) / PurePosixPath(entry.name).parent / entry.linkname
+            require(target.resolve().is_relative_to(Path(destination).resolve()),
+                    "host bundle link escapes destination")
+            filtered = filtered.replace(linkname=entry.linkname, deep=False)
+        return filtered
+
     with tarfile.open(archive, "r|gz", tarinfo=BoundedTarInfo) as source:
         for entry in source:
             name = PurePosixPath(entry.name)
@@ -267,7 +280,7 @@ def unpack(archive, output):
             entries.add(str(name))
             total += entry.size
             # Enforce declared limits before extracting the member body.
-            source.extract(entry, output, filter="data")
+            source.extract(entry, output, filter=preserve_inventory_metadata)
     verify(output, "qemu")
 
 

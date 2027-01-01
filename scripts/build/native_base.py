@@ -13,10 +13,13 @@ import tarfile
 import tempfile
 import urllib.request
 
+import rust_toolchain
+
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "build/native/source-base.json"
 EXTERNAL = LOCK.parent / "external"
 SOURCES = [Path(__file__).resolve(), LOCK, ROOT / "build/platform/orca.json",
+           Path(rust_toolchain.__file__).resolve(), rust_toolchain.LOCK,
            ROOT / ".github/workflows/native-platform.yml",
            *sorted(EXTERNAL.rglob("*")), *sorted((ROOT / "core").rglob("*")),
            *sorted((ROOT / "framework").rglob("*")), *sorted((ROOT / "graphics").rglob("*")),
@@ -141,7 +144,8 @@ def check_config(text):
     required = {"BR2_aarch64=y", "BR2_TOOLCHAIN_BUILDROOT=y", "BR2_TOOLCHAIN_BUILDROOT_MUSL=y",
                 "BR2_INIT_OPENRC=y", "BR2_PACKAGE_ORCA_CORE=y", "BR2_PACKAGE_ORCA_GRAPHICS=y", "BR2_REPRODUCIBLE=y",
                 "BR2_DOWNLOAD_FORCE_CHECK_HASHES=y", "BR2_TARGET_ROOTFS_CPIO=y",
-                "BR2_TARGET_ROOTFS_TAR=y", "BR2_DEFAULT_KERNEL_VERSION=\"7.3.11\""}
+                "BR2_TARGET_ROOTFS_TAR=y", "BR2_DEFAULT_KERNEL_VERSION=\"7.3.11\"",
+                "BR2_TOOLCHAIN_BUILDROOT_CXX=y", "BR2_PACKAGE_HOST_RUSTC=y", "BR2_PACKAGE_HOST_RUST_BIN=y"}
     if json.loads(LOCK.read_text()).get("native_components", False):
         required.add("BR2_PACKAGE_ORCA_NATIVE=y")
     require(required <= set(text.splitlines()), "native configuration lost required options")
@@ -153,7 +157,8 @@ def check_config(text):
 def check_core_elf(data):
     report = elf_report(data, program=True)
     needed = re.findall(r"\(NEEDED\).*?\[([^]\n]+)\]", report)
-    require(needed == ["libc.so"], "different Core dependencies")
+    require('libc.so' in needed and len(needed) == len(set(needed))
+            and set(needed) <= {'libc.so', 'libgcc_s.so.1'}, 'different Core dependencies')
 
 
 def elf_report(data, program=False):
@@ -318,7 +323,7 @@ def check_framework(path, native_components=False):
                 and {item.name for item in entries} == headers.keys() | libraries.keys(),
                 "different native interface set")
         for item in entries:
-            require(item.isfile() and item.mode == 0o644 and item.size <= 16 * 1024 * 1024,
+            require(item.isfile() and item.mode == 0o644 and item.size <= 128 * 1024 * 1024,
                     "unsafe native interface")
             data = archive.extractfile(item).read()
             if item.name in headers:
@@ -335,7 +340,8 @@ def check_framework(path, native_components=False):
             symbols = readelf_report(library, "-sW")
             exported = set(re.findall(r"^\s*\d+:\s+[0-9a-f]+\s+\d+\s+FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+(\S+)$",
                                       symbols, re.M))
-            require(exported == libraries[item.name], "different native library interface")
+            require({name for name in exported if name.startswith("orca_")} == libraries[item.name],
+                    "different native C ABI")
 
 
 def verify(output):
@@ -380,6 +386,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
     with tempfile.TemporaryDirectory(prefix="orca-source-base-") as temporary, (output / "build.log").open("w") as log:
         work = Path(temporary)
         tree = acquire(work, offline)
+        rust_toolchain.check_buildroot(tree)
         selected = work / "source"
         for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native", "system/native", "system/debug"):
             (selected / part).parent.mkdir(parents=True, exist_ok=True)

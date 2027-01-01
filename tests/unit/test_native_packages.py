@@ -22,18 +22,29 @@ class NativePackageTests(unittest.TestCase):
                 (source / part).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(ROOT / part, source / part)
             for part in ("core", "graphics"):
-                subprocess.run(["make", "-C", source / part, "BUILD_DIR=" + str(staging / "usr/lib")],
-                               check=True, capture_output=True, timeout=30)
+                try:
+                    subprocess.run(["make", "-C", source / part, "BUILD_DIR=" + str(staging / "usr/lib")],
+                                   check=True, capture_output=True, timeout=120)
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
+                    output = (failure.stdout or b'') + (failure.stderr or b'')
+                    self.fail(type(failure).__name__ + '\n' + output[-16384:].decode('utf-8', errors='replace'))
             recipe = native.EXTERNAL / "package/orca-native/orca-native.mk"
             makefile = work / "package.mk"
+            compiler = Path(shutil.which('rustc')).resolve()
             makefile.write_text(
                 f"TARGET_DIR = {target}\nSTAGING_DIR = {staging}\n"
-                "TARGET_CONFIGURE_OPTS = CC=gcc AR=ar\nTARGET_CFLAGS = -O2\nINSTALL = install\n"
+                f"HOST_DIR = {compiler.parent.parent}\nRUSTC_TARGET_NAME = \n"
+                "ORCA_RUSTFLAGS = -C opt-level=2 -C panic=abort -C relocation-model=pic\n"
+                "TARGET_CONFIGURE_OPTS = CC=gcc CXX=g++ AR=ar\nTARGET_CFLAGS = -O2\nTARGET_CXXFLAGS = -O2\nINSTALL = install\n"
                 f"include {recipe}\n{source}/package-stamp:\n"
                 "\t$(ORCA_NATIVE_BUILD_CMDS)\n\t$(ORCA_NATIVE_INSTALL_TARGET_CMDS)\n"
                 "\t$(ORCA_NATIVE_INSTALL_STAGING_CMDS)\n")
-            subprocess.run(["make", "--no-print-directory", "-f", makefile],
-                           check=True, capture_output=True, timeout=90)
+            try:
+                subprocess.run(["make", "--no-print-directory", "-f", makefile],
+                               check=True, capture_output=True, timeout=240)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
+                output = (failure.stdout or b'') + (failure.stderr or b'')
+                self.fail(type(failure).__name__ + '\n' + output[-16384:].decode('utf-8', errors='replace'))
             for name in native.NATIVE_PROGRAMS:
                 with self.subTest(program=name):
                     program = target / name
@@ -52,7 +63,7 @@ class NativePackageTests(unittest.TestCase):
                 exported = set(re.findall(
                     r"^\s*\d+:\s+[0-9a-f]+\s+\d+\s+FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+(\S+)$",
                     report, re.M))
-                self.assertEqual(exported, expected, name)
+                self.assertEqual({symbol for symbol in exported if symbol.startswith('orca_')}, expected, name)
             metadata = "usr/lib/orca/applications/org.orca.calculator/application.conf"
             self.assertEqual((target / metadata).read_bytes(),
                              (ROOT / "applications/native/org.orca.calculator/application.conf").read_bytes())

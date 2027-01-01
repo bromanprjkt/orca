@@ -438,6 +438,7 @@ esac
 
     def test_core_elf_rejects_wrong_abi_and_dependencies(self):
         native.check_core_elf(synthetic_core_elf())
+        native.check_core_elf(synthetic_core_elf(needed=("libc.so", "libgcc_s.so.1")))
         cases = {"not-elf": b"x" * 64,
                  "wrong-machine": synthetic_core_elf(machine=62),
                  "not-pie": synthetic_core_elf(elf_type=2),
@@ -448,6 +449,8 @@ esac
                  "additional-dependency": synthetic_core_elf(needed=("libc.so", "libQt6Core.so.6")),
                  "alpine-soname": synthetic_core_elf(needed=("libc.musl-aarch64.so.1",)),
                  "missing-libc": synthetic_core_elf(needed=()),
+                 "duplicate-libc": synthetic_core_elf(needed=("libc.so", "libc.so")),
+                 "duplicate-libgcc": synthetic_core_elf(needed=("libc.so", "libgcc_s.so.1", "libgcc_s.so.1")),
                  "rpath": synthetic_core_elf(dynamic_path=(15, "/tmp/libraries")),
                  "runpath": synthetic_core_elf(dynamic_path=(29, "/tmp/libraries"))}
         for name, data in cases.items():
@@ -459,6 +462,36 @@ esac
             archive = Path(temporary) / "rootfs.tar"
             write_native_rootfs(archive, native_rootfs_records())
             native.check_rootfs(archive)
+
+    def test_rootfs_checks_rust_support_library_and_transitive_dependencies(self):
+        # Structural ELF fixtures are parsed by readelf and never executed.
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "rootfs.tar"
+            for case in ("valid", "missing-libgcc", "wrong-libgcc-architecture",
+                         "missing-transitive-library", "wrong-transitive-architecture"):
+                records = native_rootfs_records()
+
+                def store(name, data):
+                    entry = tarfile.TarInfo(name)
+                    entry.size, entry.mode = len(data), 0o755
+                    records[name] = entry, data
+
+                store("usr/bin/orca-power", synthetic_core_elf(needed=("libc.so", "libgcc_s.so.1")))
+                if case != "missing-libgcc":
+                    dependencies = ("libc.so", "libsupport.so") if "transitive" in case else ("libc.so",)
+                    store("usr/lib/libgcc_s.so.1", synthetic_core_elf(
+                        needed=dependencies, interpreter=None, entry=0,
+                        machine=62 if case == "wrong-libgcc-architecture" else 183))
+                if case == "wrong-transitive-architecture":
+                    store("usr/lib/libsupport.so", synthetic_core_elf(
+                        needed=("libc.so",), interpreter=None, entry=0, machine=62))
+                write_native_rootfs(archive, records)
+                with self.subTest(case=case):
+                    if case == "valid":
+                        native.check_rootfs(archive)
+                    else:
+                        with self.assertRaises(ValueError):
+                            native.check_rootfs(archive)
 
     def test_rootfs_requires_init_shell_loader_and_boot_programs(self):
         with tempfile.TemporaryDirectory() as temporary:

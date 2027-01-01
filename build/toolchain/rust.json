@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "version": "1.99.1",
+  "edition": "2021",
+  "license": "Apache-2.0 OR MIT",
+  "buildroot_version": "2026.11",
+  "buildroot_sha256": "55ca95e9c864403ebd87e346110a68d8c079644e9922cd886872674e4797d616",
+  "host": {
+    "triple": "x86_64-unknown-linux-gnu",
+    "url": "https://static.rust-lang.org/dist/rust-1.99.1-x86_64-unknown-linux-gnu.tar.xz",
+    "sha256": "231fcae47ee950621374725b5fc3b5441d2fbda2955ac45dd7dc816d8876cfe7"
+  },
+  "target_std": {
+    "triple": "aarch64-unknown-linux-musl",
+    "url": "https://static.rust-lang.org/dist/rust-std-1.99.1-aarch64-unknown-linux-musl.tar.xz",
+    "sha256": "2f3eb0d0610e2b7f6b2121d106e2490ac648decfa0c09b30873bdfc60de6c1ab"
+  },
+  "compiler_source": {
+    "url": "https://static.rust-lang.org/dist/rustc-1.99.1-src.tar.xz",
+    "sha256": "6451598a99e77f07571960f6b21d577399d3a30f33e80cbd2e3a4aae6535d265"
+  },
+  "provenance": "Version and archive digests from the authenticated Buildroot 2026.11 rust/rust-bin recipes.",
+  "bootstrap": "Official prebuilt host compiler and target Rust standard library. ORCA source is cross-compiled. The compiler is not rebuilt by this profile.",
+  "external_crates": false
+}

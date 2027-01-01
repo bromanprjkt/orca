@@ -62,14 +62,17 @@ class NativeUITests(unittest.TestCase):
             ["make", "-C", ROOT / "applications/native", "BUILD_DIR=" + str(cls.build / "applications"),
              "UI_DIR=" + str(cls.build / "ui"), "GRAPHICS_DIR=" + str(cls.build / "graphics"),
              "SURFACE_DIR=" + str(cls.build / "surface")],
-            ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-fPIC", "-shared",
-             "-I", ROOT / "framework/include", ROOT / "ui/native/toolkit.c",
-             ROOT / "graphics/raster.c", ROOT / "applications/native/calculator_engine.c",
+            ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-fPIC", "-c",
+             "-I", ROOT / "framework/include", ROOT / "applications/native/calculator_engine.c",
+             "-o", cls.build / "calculator-engine.o"],
+            ["g++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-pedantic", "-fPIC", "-shared",
+             "-I", ROOT / "framework/include", ROOT / "ui/native/toolkit.cpp",
+             ROOT / "graphics/raster.cpp", cls.build / "calculator-engine.o",
              "-o", cls.build / "libui-test.so"],
         ]
         with (cls.build / "build.log").open("wb") as log:
             for command in commands:
-                subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=45)
+                subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=120)
         cls.lib = ctypes.CDLL(str(cls.build / "libui-test.so"))
         definitions = {
             "orca_ui_init": [ctypes.POINTER(Context), ctypes.POINTER(Surface)],
@@ -238,7 +241,7 @@ class NativeUITests(unittest.TestCase):
     def test_public_header_is_cxx_compatible_and_programs_have_no_qt_dependency(self):
         source = self.build / "ui-consumer.cpp"
         source.write_text('#include <orca/ui.h>\nint main() { orca_ui_pointer p{}; orca_ui_cancel(&p); return p.down; }\n')
-        subprocess.run(["g++", "-std=c++17", "-Wall", "-Werror", "-I", ROOT / "framework/include",
+        subprocess.run(["g++", "-std=c++20", "-Wall", "-Werror", "-I", ROOT / "framework/include",
                         source, self.build / "ui/liborca-ui.a", self.build / "graphics/liborca-graphics.a",
                         "-o", self.build / "ui-consumer"], check=True, capture_output=True, timeout=30)
         subprocess.run([self.build / "ui-consumer"], check=True, timeout=3)
@@ -259,7 +262,7 @@ class NativeUITests(unittest.TestCase):
         subprocess.run(["gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                         "-I", ROOT / "framework/include", ROOT / "tests/unit/native_ui_stress.c",
                         ROOT / "applications/native/calculator_engine.c", self.build / "ui/liborca-ui.a",
-                        self.build / "graphics/liborca-graphics.a", "-o", program],
+                        self.build / "graphics/liborca-graphics.a", "-lstdc++", "-o", program],
                        check=True, capture_output=True, timeout=30)
         result = subprocess.run([program], capture_output=True, check=True, text=True, timeout=5)
         self.assertIn("Native UI raster and calculator sanitizer stress passed", result.stdout)

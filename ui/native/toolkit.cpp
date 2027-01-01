@@ -1,5 +1,9 @@
 #include <orca/ui.h>
 
+#include <array>
+#include <iterator>
+#include <span>
+
 #include <errno.h>
 #include <limits.h>
 #include <stddef.h>
@@ -9,8 +13,8 @@
  * the low five bits, with bit four at the left edge. This is a limited text
  * renderer for the first native interface, without imported font data.
  */
-struct glyph { char character; uint8_t rows[7]; };
-static const struct glyph glyphs[] = {
+struct glyph { char character; std::array<uint8_t, 7> rows; };
+static constexpr struct glyph glyphs[] = {
     { 'A', { 14, 17, 17, 31, 17, 17, 17 } },
     { 'B', { 30, 17, 17, 30, 17, 17, 30 } },
     { 'C', { 14, 17, 16, 16, 16, 17, 14 } },
@@ -108,10 +112,18 @@ static const struct glyph glyphs[] = {
     { ' ', { 0, 0, 0, 0, 0, 0, 0 } }
 };
 
+static_assert([] {
+    for (const auto &glyph : glyphs)
+        for (uint8_t row : glyph.rows)
+            if (row > 31)
+                return false;
+    return true;
+}(), "glyph rows must fit the five-pixel cell");
+
 static int valid_context(const struct orca_ui_context *context)
 {
     struct orca_graphics_surface checked;
-    if (context == NULL || context->api_version != ORCA_UI_API_VERSION ||
+    if (context == nullptr || context->api_version != ORCA_UI_API_VERSION ||
         context->surface.api_version != ORCA_GRAPHICS_API_VERSION)
         return -EINVAL;
     return orca_graphics_surface_init(&checked, context->surface.pixels,
@@ -123,14 +135,14 @@ int orca_ui_init(struct orca_ui_context *out, const struct orca_graphics_surface
 {
     struct orca_ui_context candidate;
     int result;
-    if (out == NULL || surface == NULL || surface->api_version != ORCA_GRAPHICS_API_VERSION)
+    if (out == nullptr || surface == nullptr || surface->api_version != ORCA_GRAPHICS_API_VERSION)
         return -EINVAL;
     candidate.api_version = ORCA_UI_API_VERSION;
     result = orca_graphics_surface_init(&candidate.surface, surface->pixels, surface->size_bytes,
                                       surface->width, surface->height, surface->stride_bytes);
     if (result != 0)
         return result;
-    candidate.clip = (struct orca_graphics_rect){ 0, 0, surface->width, surface->height };
+    candidate.clip = orca_graphics_rect{ 0, 0, surface->width, surface->height };
     *out = candidate;
     return 0;
 }
@@ -141,8 +153,8 @@ int orca_ui_clear(struct orca_ui_context *context, struct orca_graphics_color co
     int result = valid_context(context);
     if (result != 0)
         return result;
-    all = (struct orca_graphics_rect){ 0, 0, context->surface.width, context->surface.height };
-    return orca_graphics_fill_rect(&context->surface, &all, NULL, color, ORCA_GRAPHICS_SOURCE);
+    all = orca_graphics_rect{ 0, 0, context->surface.width, context->surface.height };
+    return orca_graphics_fill_rect(&context->surface, &all, nullptr, color, ORCA_GRAPHICS_SOURCE);
 }
 
 int orca_ui_panel(struct orca_ui_context *context, struct orca_graphics_rect rectangle,
@@ -178,7 +190,7 @@ int orca_ui_panel(struct orca_ui_context *context, struct orca_graphics_rect rec
         while (inset > 0 && (int64_t)(radius - inset) * (radius - inset) +
                (int64_t)distance * distance < (int64_t)radius * radius)
             --inset;
-        row = (struct orca_graphics_rect){ rectangle.x + (int32_t)inset,
+        row = orca_graphics_rect{ rectangle.x + (int32_t)inset,
                                          rectangle.y + (int32_t)y, rectangle.width - inset * 2, 1 };
         result = orca_graphics_fill_rect(&context->surface, &row, &context->clip, color, ORCA_GRAPHICS_SOURCE_OVER);
         if (result != 0)
@@ -194,7 +206,7 @@ int orca_ui_panel(struct orca_ui_context *context, struct orca_graphics_rect rec
 int orca_ui_text_width(const char *text, uint32_t scale, uint32_t *out)
 {
     size_t index;
-    if (text == NULL || out == NULL || scale == 0 || scale > 8)
+    if (text == nullptr || out == nullptr || scale == 0 || scale > 8)
         return -EINVAL;
     for (index = 0; index <= ORCA_UI_TEXT_MAXIMUM; ++index) {
         unsigned char character = (unsigned char)text[index];
@@ -208,13 +220,12 @@ int orca_ui_text_width(const char *text, uint32_t scale, uint32_t *out)
     return -E2BIG;
 }
 
-static const uint8_t *glyph_rows(unsigned char character)
+static std::span<const uint8_t, 7> glyph_rows(unsigned char character)
 {
-    size_t index;
-    for (index = 0; index < sizeof(glyphs) / sizeof(glyphs[0]); ++index)
-        if ((unsigned char)glyphs[index].character == character)
-            return glyphs[index].rows;
-    return glyphs[sizeof(glyphs) / sizeof(glyphs[0]) - 1].rows;
+    for (const auto &glyph : glyphs)
+        if (static_cast<unsigned char>(glyph.character) == character)
+            return glyph.rows;
+    return glyphs[std::size(glyphs) - 1].rows;
 }
 
 int orca_ui_text(struct orca_ui_context *context, int32_t x, int32_t y,
@@ -233,7 +244,7 @@ int orca_ui_text(struct orca_ui_context *context, int32_t x, int32_t y,
     if (color.red > color.alpha || color.green > color.alpha || color.blue > color.alpha)
         return -EINVAL;
     for (index = 0; text[index] != '\0'; ++index) {
-        const uint8_t *rows = glyph_rows((unsigned char)text[index]);
+        const auto rows = glyph_rows((unsigned char)text[index]);
         for (row = 0; row < 7; ++row)
             for (column = 0; column < 5; ++column)
                 if (rows[row] & (1u << (4 - column))) {
@@ -286,7 +297,7 @@ int orca_ui_contains(struct orca_graphics_rect rectangle, int32_t x, int32_t y)
 int orca_ui_press(struct orca_ui_pointer *pointer, uint32_t id,
                   struct orca_graphics_rect rectangle, int32_t x, int32_t y)
 {
-    if (pointer == NULL || id == 0)
+    if (pointer == nullptr || id == 0)
         return -EINVAL;
     if (pointer->active_id != 0 || !orca_ui_contains(rectangle, x, y))
         return 0;
@@ -301,7 +312,7 @@ int orca_ui_release(struct orca_ui_pointer *pointer, uint32_t id,
                     struct orca_graphics_rect rectangle, int32_t x, int32_t y)
 {
     int activated;
-    if (pointer == NULL || id == 0)
+    if (pointer == nullptr || id == 0)
         return -EINVAL;
     if (pointer->active_id != id)
         return 0;
@@ -312,6 +323,6 @@ int orca_ui_release(struct orca_ui_pointer *pointer, uint32_t id,
 
 void orca_ui_cancel(struct orca_ui_pointer *pointer)
 {
-    if (pointer != NULL)
+    if (pointer != nullptr)
         memset(pointer, 0, sizeof(*pointer));
 }

@@ -43,6 +43,27 @@ def write_bundle_fixture(output):
 
 
 class NativeHostToolTests(unittest.TestCase):
+    def test_bundle_roundtrip_preserves_read_only_modes_and_lexical_symlink_targets(self):
+        with tempfile.TemporaryDirectory(prefix="orca-host-readonly-roundtrip-") as temporary:
+            root = Path(temporary)
+            output = root / "built"
+            prefix, report = write_bundle_fixture(output)
+            for mode in (0o400, 0o440, 0o444, 0o500, 0o550, 0o555):
+                path = prefix / "bin" / ("read-only-" + oct(mode))
+                path.write_bytes(b"Authenticated read-only contents.\n")
+                path.chmod(mode)
+            (prefix / "bin/lexical-alias").symlink_to("./qemu-system-aarch64")
+            report["files"] = tools.inventory(prefix)
+            (output / "manifest.json").write_text(json.dumps(report))
+            archive = root / "host.tar.gz"
+            unpacked = root / "relocated"
+            with patch.object(tools, "check_program", return_value="fixture"):
+                tools.bundle(output, archive)
+                tools.unpack(archive, unpacked)
+                self.assertEqual(tools.verify(unpacked, "qemu")["files"], report["files"])
+            self.assertEqual(os.readlink(unpacked / tools.PREFIX / "bin/lexical-alias"),
+                             "./qemu-system-aarch64")
+
     def test_bundle_roundtrip_preserves_links_without_tar_hardlinks(self):
         with tempfile.TemporaryDirectory(prefix="orca-host-roundtrip-") as temporary:
             root = Path(temporary)
@@ -124,6 +145,35 @@ class NativeHostToolTests(unittest.TestCase):
                         tools.unpack(archive, root / "output")
                     verify.assert_not_called()
                 self.assertFalse((root / "escape").exists())
+
+    def test_unpack_rejects_original_link_target_that_escapes_through_internal_link(self):
+        with tempfile.TemporaryDirectory(prefix="orca-host-lexical-link-") as temporary:
+            root = Path(temporary)
+            archive = root / "host.tar.gz"
+            with tarfile.open(archive, "w:gz") as destination:
+                for name, target in (("bridge", "."), ("alias", "bridge/../escape")):
+                    entry = tarfile.TarInfo(name)
+                    entry.type, entry.mode, entry.linkname = tarfile.SYMTYPE, 0o777, target
+                    destination.addfile(entry)
+            with patch.object(tools, "verify") as verify:
+                with self.assertRaises((ValueError, tarfile.FilterError)):
+                    tools.unpack(archive, root / "output")
+                verify.assert_not_called()
+            self.assertFalse((root / "output/alias").is_symlink())
+
+    def test_unpack_rejects_writable_and_set_id_regular_files(self):
+        for mode in (0o620, 0o602, 0o4700, 0o2700):
+            with tempfile.TemporaryDirectory(prefix="orca-host-file-mode-") as temporary:
+                root = Path(temporary)
+                archive = root / "host.tar.gz"
+                with tarfile.open(archive, "w:gz") as destination:
+                    entry = tarfile.TarInfo("program")
+                    entry.mode, entry.size = mode, 1
+                    destination.addfile(entry, io.BytesIO(b"x"))
+                with self.subTest(mode=oct(mode)), patch.object(tools, "verify") as verify:
+                    with self.assertRaisesRegex(ValueError, "unsafe host bundle entry"):
+                        tools.unpack(archive, root / "output")
+                    verify.assert_not_called()
 
     def test_unpack_rejects_oversized_member_header_before_reading_its_body(self):
         with tempfile.TemporaryDirectory(prefix="orca-host-size-bound-") as temporary:

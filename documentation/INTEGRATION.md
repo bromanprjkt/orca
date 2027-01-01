@@ -1,5 +1,23 @@
 # Hasil integrasi ARM64
 
+## Migrasi implementasi C++20 dan Rust, 1 Januari 2027
+
+UI Toolkit, System UI, compositor dan raster dimigrasikan ke C++20. Kepemilikan descriptor, mapping, buffer serta worker memakai RAII. Core daya dan supervisor aplikasi dimigrasikan ke Rust. Header Framework serta C ABI tetap dipertahankan. Aplikasi C menjadi konsumen lintas bahasa yang ditautkan dan dijalankan oleh tes. Shim C kecil menangani layout libc/Linux dan jalur child sesudah fork menuju exec. Implementasi awal memakai panic=abort pada Rust serta tanpa exceptions/RTTI pada C++.
+
+Uji diferensial host membandingkan 804 fixture daya serta 4.964 input metadata dengan implementasi C asal tanpa perbedaan. Pengujian arsip Core dan runtime bersama lulus dalam kedua urutan link. Regresi C++ mencakup enum tidak valid dari konsumen C, kebocoran descriptor, pemindahan kepemilikan serta batas buffer. Uji compositor terarah ASan/UBSan meluluskan 15 kasus. Bukti ini berlaku untuk Linux x86_64 dan belum memverifikasi ARM64 atau perangkat fisik.
+
+Putaran suite gabungan awal menjalankan 387 tes dalam 681,838 detik dan mencatat satu kegagalan, dua error serta empat kasus dilewati. Kegagalan berasal dari tautan dokumentasi yang masih menuju sumber C yang telah dipindah. Kedua error adalah TimeoutExpired pada tenggat kompilasi host 30 detik. Tenggat build fixture menjadi 120 detik dan kegagalan menampilkan keluaran compiler yang dibatasi. Tenggat operasi aplikasi tetap sama. Log awal dipertahankan di luar Git.
+
+Buildroot menerima konfigurasi compiler C++ dan bootstrap Rust pada pemeriksaan lokal yang bersih. Versi serta hash arsip host, standard library ARM64 musl dan sumber compiler cocok dengan resep rust/rust-bin dari Buildroot terkunci. Instalasi compiler host resmi beserta inventarisnya diverifikasi ulang. Profil ini memakai compiler Rust dan standard library target biner resmi. Kode ORCA dikompilasi dari sumber, tanpa crate eksternal. Tidak ada klaim bahwa compiler atau standard library Rust sudah dibangun ulang dari sumber.
+
+Pengulangan suite gabungan menjalankan 411 tes dalam 548,040 detik dengan 407 lulus, empat dilewati, nol kegagalan dan nol error. Satu kasus khusus root tidak berlaku pada host non-root. Tiga kasus kernel memerlukan pohon sumber PAS/SNOC hasil patch yang tidak disediakan pada putaran ini. Semua tes migrasi Core, runtime, C ABI, compositor, UI, Terminal dan paket gabungan berjalan. Lint seluruh workflow, pemeriksaan konfigurasi bersih serta checksum keluarannya lulus. Status integrasi migrasi bahasa adalah INTEGRATION_TESTED pada host Linux x86_64. Kompilasi dan eksekusi ARM64 tetap memerlukan CI.
+
+### Pengemasan alat host
+
+Run 53161879794 pada revisi 952406d meluluskan Core, sistem sumber, alat host, kernel virt, kernel Topaz serta perakitan image Topaz. Job boot berhenti sebelum menjalankan QEMU karena inventaris alat host berubah setelah ekstraksi, walaupun checksum arsip lulus. Pemeriksaan arsip terdahulu menemukan normalisasi teks symlink bin/qemu-system dari ./qemu-system-aarch64 menjadi qemu-system-aarch64 oleh filter tar Python. Fixture kecil mereproduksi kegagalan inventaris sebelum perbaikan.
+
+Ekstraksi kini mempertahankan teks symlink internal dan mode berkas sesudah pemeriksaan data_filter serta validasi containment target asli. Hash, inventaris, pemeriksaan revisi dan penolakan tar hardlink tetap berlaku. Lima belas tes pengemasan lulus, termasuk roundtrip mode baca saja, target symlink leksikal, penolakan tautan keluar dan mode berkas tidak aman. Audit arsip asli run 53161879794 kemudian meluluskan inventaris penuh 5.910 entri, terdiri dari 5.818 berkas dan 92 symlink, serta pemeriksaan versi QEMU 11.0.0 dan provider OpenSSL 3.5.10. SHA-256 host-tools.tar.gz adalah 0b65ec2e37e178b0394cf1287e7c4417501396c9d9dde64580ba7fc0002ad1b0. Harness memakai pemeriksa revisi historis yang dinyatakan eksplisit, sesudah mencocokkan kelima berkas sumber asli dengan digest dalam manifest. Kode produksi dan manifest payload tetap utuh. Hasil ini memverifikasi koreksi ekstraksi untuk payload terdahulu. Pengujian boot QEMU sesudah koreksi serta kompilasi ARM64 migrasi bahasa masih memerlukan hasil CI berikutnya. Tidak ada flash atau akses perangkat pada pekerjaan ini.
+
 ## Pemisahan dependensi main dan kegagalan pengemasan tar
 
 Pada 1 Januari 2027, run 53149049888 untuk efed0df mengompilasi userspace ARM64 dan mengumpulkan legal-info. Pengemasan framework.tar gagal pada Python 3.12 karena TarInfo.replace melakukan deep copy atas pemilik arsip yang menyertakan BufferedWriter. Kernel serta validasi umum run 53149050119 lulus. Artefak rootfs parsial tidak dinyatakan sebagai build lengkap.

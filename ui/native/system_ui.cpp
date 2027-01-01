@@ -1,8 +1,11 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include <orca/application.h>
 #include <orca/power.h>
 #include <orca/surface.h>
 #include <orca/ui.h>
+#include "../../graphics/native/resources.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -18,31 +21,67 @@
 enum page { PAGE_LOCK, PAGE_HOME, PAGE_SETTINGS };
 enum control { CONTROL_OPEN = 1, CONTROL_CALCULATOR, CONTROL_SETTINGS, CONTROL_TERMINAL, CONTROL_LOCK, CONTROL_BACK };
 
+class power_lock {
+public:
+    explicit power_lock(pthread_mutex_t &mutex) noexcept : mutex_(mutex)
+    {
+        pthread_mutex_lock(&mutex_);
+    }
+    ~power_lock() { pthread_mutex_unlock(&mutex_); }
+    power_lock(const power_lock &) = delete;
+    power_lock &operator=(const power_lock &) = delete;
+
+private:
+    pthread_mutex_t &mutex_;
+};
+
 struct power_worker {
-    pthread_t thread;
-    pthread_mutex_t mutex;
-    pthread_cond_t changed;
-    const char *directory;
-    struct orca_power_snapshot snapshot;
-    int error;
-    int stopping;
+    pthread_t thread{};
+    pthread_mutex_t mutex{};
+    pthread_cond_t changed{};
+    const char *directory = nullptr;
+    struct orca_power_snapshot snapshot{};
+    int error = 0;
+    int stopping = 0;
+    bool mutex_ready = false, condition_ready = false, thread_ready = false;
+
+    power_worker() = default;
+    power_worker(const power_worker &) = delete;
+    power_worker &operator=(const power_worker &) = delete;
+    ~power_worker() { shutdown(); }
+    int start();
+    void shutdown() noexcept;
 };
 
 struct session {
-    struct orca_surface *surface;
-    struct orca_ui_context ui;
-    struct orca_ui_pointer pointer;
-    struct orca_application_process *application;
-    const char *application_id;
+    struct orca_surface *surface = nullptr;
+    struct orca_ui_context ui{};
+    struct orca_ui_pointer pointer{};
+    struct orca_application_process *application = nullptr;
+    const char *application_id = nullptr;
     struct power_worker power;
-    struct orca_power_snapshot rendered_power;
-    enum page page;
-    uint32_t application_surface;
-    const char *applications;
-    const char *display;
-    const char *message;
-    int visible;
-    int lab_root;
+    struct orca_power_snapshot rendered_power{};
+    enum page page = PAGE_LOCK;
+    uint32_t application_surface = 0;
+    const char *applications = "/usr/lib/orca/applications";
+    const char *display = nullptr;
+    const char *message = nullptr;
+    int visible = 1;
+    int lab_root = 0;
+
+    session() = default;
+    session(const session &) = delete;
+    session &operator=(const session &) = delete;
+    ~session()
+    {
+        if (application != nullptr) {
+            struct orca_application_result child;
+            orca_application_terminate(application, 1500, &child);
+            orca_application_destroy(application);
+        }
+        power.shutdown();
+        orca_surface_close(surface);
+    }
 };
 
 static const struct orca_graphics_color white = { 239, 245, 255, 255 };
@@ -59,20 +98,21 @@ static void stop(int signal_number)
 
 static void unavailable(struct orca_power_snapshot *snapshot)
 {
-    *snapshot = (struct orca_power_snapshot){ .api_version = ORCA_POWER_API_VERSION,
-        .capacity_percent = -1, .voltage_mv = -1, .cycle_count = -1 };
+    *snapshot = {};
+    snapshot->api_version = ORCA_POWER_API_VERSION;
+    snapshot->capacity_percent = snapshot->voltage_mv = snapshot->cycle_count = -1;
 }
 
 static void *read_power(void *argument)
 {
-    struct power_worker *worker = argument;
+    auto *worker = static_cast<power_worker *>(argument);
     for (;;) {
         struct orca_power_snapshot snapshot;
         struct timespec next;
         int error = orca_power_read(worker->directory, &snapshot);
         if (error != 0)
             unavailable(&snapshot);
-        pthread_mutex_lock(&worker->mutex);
+        power_lock lock(worker->mutex);
         worker->snapshot = snapshot;
         worker->error = error;
         clock_gettime(CLOCK_REALTIME, &next);
@@ -82,13 +122,54 @@ static void *read_power(void *argument)
             if (result != 0)
                 break;
         }
-        if (worker->stopping) {
-            pthread_mutex_unlock(&worker->mutex);
+        if (worker->stopping)
             break;
-        }
-        pthread_mutex_unlock(&worker->mutex);
     }
-    return NULL;
+    return nullptr;
+}
+
+int power_worker::start()
+{
+    int result = pthread_mutex_init(&mutex, nullptr);
+    if (result != 0) {
+        fprintf(stderr, "ORCA power mutex failed errno=%d\n", result);
+        return result;
+    }
+    mutex_ready = true;
+    result = pthread_cond_init(&changed, nullptr);
+    if (result != 0) {
+        fprintf(stderr, "ORCA power condition failed errno=%d\n", result);
+        return result;
+    }
+    condition_ready = true;
+    result = pthread_create(&thread, nullptr, read_power, this);
+    if (result != 0) {
+        fprintf(stderr, "ORCA power worker failed errno=%d\n", result);
+        return result;
+    }
+    thread_ready = true;
+    return 0;
+}
+
+void power_worker::shutdown() noexcept
+{
+    if (thread_ready) {
+        {
+            power_lock lock(mutex);
+            stopping = 1;
+            pthread_cond_signal(&changed);
+        }
+        pthread_join(thread, nullptr);
+        thread_ready = false;
+    }
+    if (condition_ready) {
+        pthread_cond_destroy(&changed);
+        condition_ready = false;
+    }
+    if (mutex_ready) {
+        pthread_mutex_destroy(&mutex);
+        mutex_ready = false;
+    }
 }
 
 static uint32_t unit(const struct session *session)
@@ -103,25 +184,25 @@ static struct orca_graphics_rect control_rectangle(const struct session *session
     uint32_t margin = 20 * u, button_height = 52 * u;
     switch (control) {
     case CONTROL_OPEN:
-        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h * 2 / 3),
+        return orca_graphics_rect{ (int32_t)margin, (int32_t)(h * 2 / 3),
                                             w - margin * 2, button_height };
     case CONTROL_CALCULATOR:
-        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h / 3),
+        return orca_graphics_rect{ (int32_t)margin, (int32_t)(h / 3),
                                             w - margin * 2, button_height };
     case CONTROL_SETTINGS:
-        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h / 3 + 68 * u),
+        return orca_graphics_rect{ (int32_t)margin, (int32_t)(h / 3 + 68 * u),
                                             w - margin * 2, button_height };
     case CONTROL_TERMINAL:
-        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h / 3 + 136 * u),
+        return orca_graphics_rect{ (int32_t)margin, (int32_t)(h / 3 + 136 * u),
                                             w - margin * 2, button_height };
     case CONTROL_LOCK:
-        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h - 92 * u),
+        return orca_graphics_rect{ (int32_t)margin, (int32_t)(h - 92 * u),
                                             w - margin * 2, button_height };
     case CONTROL_BACK:
-        return (struct orca_graphics_rect){ (int32_t)margin, (int32_t)(h - 92 * u),
+        return orca_graphics_rect{ (int32_t)margin, (int32_t)(h - 92 * u),
                                             w - margin * 2, button_height };
     }
-    return (struct orca_graphics_rect){ 0, 0, 0, 0 };
+    return orca_graphics_rect{ 0, 0, 0, 0 };
 }
 
 static int text(struct session *session, int32_t x, int32_t y, const char *label,
@@ -165,21 +246,22 @@ static int render(struct session *session)
 {
     struct orca_power_snapshot power;
     struct tm local;
-    time_t now = time(NULL);
+    time_t now = time(nullptr);
     char clock[16], capacity[32], value[64];
     uint32_t u = unit(session), w = session->ui.surface.width, h = session->ui.surface.height;
     int result;
-    pthread_mutex_lock(&session->power.mutex);
-    power = session->power.snapshot;
-    pthread_mutex_unlock(&session->power.mutex);
+    {
+        power_lock lock(session->power.mutex);
+        power = session->power.snapshot;
+    }
     session->rendered_power = power;
-    if (localtime_r(&now, &local) == NULL || strftime(clock, sizeof(clock), "%H:%M", &local) == 0)
+    if (localtime_r(&now, &local) == nullptr || strftime(clock, sizeof(clock), "%H:%M", &local) == 0)
         memcpy(clock, "--:--", 6);
     if (power.valid & ORCA_POWER_CAPACITY)
         snprintf(capacity, sizeof(capacity), "%d%%", power.capacity_percent);
     else
         memcpy(capacity, "--%", 4);
-    result = orca_ui_clear(&session->ui, (struct orca_graphics_color){ 8, 20, 38, 255 });
+    result = orca_ui_clear(&session->ui, orca_graphics_color{ 8, 20, 38, 255 });
     if (result != 0)
         return result;
     result = text(session, (int32_t)(20 * u), (int32_t)(14 * u), clock, u * 2, white);
@@ -241,45 +323,47 @@ static int render(struct session *session)
         if (result == 0)
             result = button(session, CONTROL_BACK, "Home", panel);
     }
-    if (result == 0 && session->message != NULL)
+    if (result == 0 && session->message != nullptr)
         result = centered(session, (int32_t)(h - 118 * u), session->message, u, secondary);
     if (result == 0)
-        result = orca_ui_panel(&session->ui, (struct orca_graphics_rect){ (int32_t)(w / 2 - 30 * u),
+        result = orca_ui_panel(&session->ui, orca_graphics_rect{ (int32_t)(w / 2 - 30 * u),
                           (int32_t)(h - 15 * u), 60 * u, 3 * u }, u, white);
     return result;
 }
 
 static int launch_application(struct session *session, const char *application_id)
 {
-    struct orca_application_options options = { .api_version = ORCA_APPLICATION_API_VERSION,
-        .stdin_fd = -1, .stdout_fd = STDOUT_FILENO, .stderr_fd = STDERR_FILENO, .ipc_fd = -1 };
+    struct orca_application_options options{};
+    options.api_version = ORCA_APPLICATION_API_VERSION;
+    options.stdin_fd = options.ipc_fd = -1;
+    options.stdout_fd = STDOUT_FILENO;
+    options.stderr_fd = STDERR_FILENO;
     struct orca_application_metadata metadata;
     char display[ORCA_APPLICATION_MAX_STRING + 1];
     const char *environment[1];
-    int directory, bundle, result;
-    if (session->application != NULL && strcmp(session->application_id, application_id) == 0) {
+    int result;
+    if (session->application != nullptr && strcmp(session->application_id, application_id) == 0) {
         if (session->application_surface != 0)
             return orca_surface_activate(session->surface, session->application_surface);
         return 0;
     }
-    if (session->application != NULL) {
+    if (session->application != nullptr) {
         struct orca_application_result child;
         result = orca_application_terminate(session->application, 1500, &child);
         if (result != 0)
             return result;
         orca_application_destroy(session->application);
-        session->application = NULL;
-        session->application_id = NULL;
+        session->application = nullptr;
+        session->application_id = nullptr;
         session->application_surface = 0;
     }
-    directory = open(session->applications, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if (directory < 0)
+    orca::unique_fd directory(open(session->applications, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (directory.get() < 0)
         return -errno;
-    bundle = openat(directory, application_id, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    close(directory);
-    if (bundle < 0)
+    orca::unique_fd bundle(openat(directory.get(), application_id, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (bundle.get() < 0)
         return -errno;
-    result = orca_application_read_metadata(bundle, &metadata);
+    result = orca_application_read_metadata(bundle.get(), &metadata);
     if (result == 0 && strcmp(metadata.id, application_id) != 0)
         result = -EINVAL;
     if (result == 0 && snprintf(display, sizeof(display), "ORCA_DISPLAY=%s", session->display) >= (int)sizeof(display))
@@ -289,18 +373,17 @@ static int launch_application(struct session *session, const char *application_i
         options.environment_count = 1;
         options.environment = environment;
         options.flags = session->lab_root ? ORCA_APPLICATION_LAB_ALLOW_ROOT : 0;
-        result = orca_application_launch(bundle, &options, &session->application);
+        result = orca_application_launch(bundle.get(), &options, &session->application);
         if (result == 0)
             session->application_id = application_id;
     }
-    close(bundle);
     return result;
 }
 
 static int activate(struct session *session, enum control control)
 {
     int result = 0;
-    session->message = NULL;
+    session->message = nullptr;
     orca_ui_cancel(&session->pointer);
     if (control == CONTROL_OPEN && session->page == PAGE_LOCK) {
         result = orca_surface_set_locked(session->surface, 0);
@@ -401,14 +484,10 @@ int main(int argc, char **argv)
     struct sigaction action;
     const char *descriptor = getenv("ORCA_SURFACE_FD");
     const char *power_directory = "/sys/class/power_supply";
-    char *end = NULL;
+    char *end = nullptr;
     long socket_fd;
     int index, result, last_page = -1;
-    memset(&session, 0, sizeof(session));
-    session.applications = "/usr/lib/orca/applications";
     session.display = getenv("ORCA_DISPLAY");
-    session.page = PAGE_LOCK;
-    session.visible = 1;
     for (index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "--help") == 0) {
             usage();
@@ -426,9 +505,9 @@ int main(int argc, char **argv)
         }
     }
     errno = 0;
-    socket_fd = descriptor == NULL ? -1 : strtol(descriptor, &end, 10);
-    if (descriptor == NULL || !*descriptor || end == NULL || *end || errno != 0 || socket_fd < 3 ||
-        socket_fd > 1048575 || session.display == NULL) {
+    socket_fd = descriptor == nullptr ? -1 : strtol(descriptor, &end, 10);
+    if (descriptor == nullptr || !*descriptor || end == nullptr || *end || errno != 0 || socket_fd < 3 ||
+        socket_fd > 1048575 || session.display == nullptr) {
         fputs("ORCA System UI requires its compositor-owned session descriptor.\n", stderr);
         return 2;
     }
@@ -436,8 +515,8 @@ int main(int argc, char **argv)
     memset(&action, 0, sizeof(action));
     action.sa_handler = stop;
     sigemptyset(&action.sa_mask);
-    sigaction(SIGTERM, &action, NULL);
-    sigaction(SIGINT, &action, NULL);
+    sigaction(SIGTERM, &action, nullptr);
+    sigaction(SIGINT, &action, nullptr);
     result = orca_surface_adopt((int)socket_fd, &session.surface);
     if (result == 0 && !orca_surface_is_system(session.surface))
         result = -EPERM;
@@ -447,38 +526,18 @@ int main(int argc, char **argv)
         result = -ENOTSUP;
     if (result != 0) {
         fprintf(stderr, "ORCA System UI initialization failed errno=%d\n", -result);
-        orca_surface_close(session.surface);
         return 1;
     }
     unavailable(&session.power.snapshot);
     session.power.directory = power_directory;
-    result = pthread_mutex_init(&session.power.mutex, NULL);
-    if (result != 0) {
-        fprintf(stderr, "ORCA power mutex failed errno=%d\n", result);
-        orca_surface_close(session.surface);
+    if (session.power.start() != 0)
         return 1;
-    }
-    result = pthread_cond_init(&session.power.changed, NULL);
-    if (result != 0) {
-        fprintf(stderr, "ORCA power condition failed errno=%d\n", result);
-        pthread_mutex_destroy(&session.power.mutex);
-        orca_surface_close(session.surface);
-        return 1;
-    }
-    result = pthread_create(&session.power.thread, NULL, read_power, &session.power);
-    if (result != 0) {
-        fprintf(stderr, "ORCA power worker failed errno=%d\n", result);
-        orca_surface_close(session.surface);
-        pthread_cond_destroy(&session.power.changed);
-        pthread_mutex_destroy(&session.power.mutex);
-        return 1;
-    }
     result = orca_surface_set_locked(session.surface, 1);
     printf("ORCA_NATIVE_SYSTEM_UI_PROCESS pid=%ld\n", (long)getpid());
     while (running && result == 0) {
         struct orca_surface_event next;
         int received;
-        if (session.application != NULL) {
+        if (session.application != nullptr) {
             struct orca_application_result child;
             result = orca_application_poll(session.application, &child);
             if (result != 0)
@@ -487,8 +546,8 @@ int main(int argc, char **argv)
                 printf("ORCA_NATIVE_APP_EXIT state=%u code=%d signal=%d\n", child.state,
                        child.exit_code, child.term_signal);
                 orca_application_destroy(session.application);
-                session.application = NULL;
-                session.application_id = NULL;
+                session.application = nullptr;
+                session.application_id = nullptr;
                 session.application_surface = 0;
                 last_page = -1;
                 result = orca_surface_home(session.surface);
@@ -527,19 +586,6 @@ int main(int argc, char **argv)
             result = event(&session, &next);
         }
     }
-    if (session.application != NULL) {
-        struct orca_application_result child;
-        orca_application_terminate(session.application, 1500, &child);
-        orca_application_destroy(session.application);
-    }
-    pthread_mutex_lock(&session.power.mutex);
-    session.power.stopping = 1;
-    pthread_cond_signal(&session.power.changed);
-    pthread_mutex_unlock(&session.power.mutex);
-    pthread_join(session.power.thread, NULL);
-    pthread_cond_destroy(&session.power.changed);
-    pthread_mutex_destroy(&session.power.mutex);
-    orca_surface_close(session.surface);
     if (result != 0)
         fprintf(stderr, "ORCA System UI stopped errno=%d\n", -result);
     return result == 0 ? 0 : 1;

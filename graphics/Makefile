@@ -1,9 +1,9 @@
-CC = gcc
+CXX = g++
 AR = ar
-CFLAGS ?= -O2 -g
+CXXFLAGS ?= -O2 -g
 CPPFLAGS ?=
 BUILD_DIR ?= ../out/graphics
-WARNINGS = -std=c11 -Wall -Wextra -Werror -pedantic
+WARNINGS = -std=c++20 -fno-exceptions -fno-rtti -Wall -Wextra -Werror -pedantic
 
 .PHONY: all clean
 all: $(BUILD_DIR)/liborca-graphics.a
@@ -11,8 +11,8 @@ all: $(BUILD_DIR)/liborca-graphics.a
 $(BUILD_DIR):
 	mkdir -p "$@"
 
-$(BUILD_DIR)/raster.o: raster.c ../framework/include/orca/graphics.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARNINGS) -I../framework/include -fPIC -c $< -o $@
+$(BUILD_DIR)/raster.o: raster.cpp ../framework/include/orca/graphics.h | $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WARNINGS) -I../framework/include -fPIC -c $< -o $@
 
 $(BUILD_DIR)/liborca-graphics.a: $(BUILD_DIR)/raster.o
 	$(AR) rcs $@ $<

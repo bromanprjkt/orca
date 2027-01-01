@@ -1,5 +1,10 @@
 #include <orca/graphics.h>
 
+#include <algorithm>
+#include <array>
+#include <span>
+#include <type_traits>
+
 #include <errno.h>
 #include <string.h>
 
@@ -18,12 +23,12 @@ struct blit_axis {
 
 static int64_t maximum(int64_t a, int64_t b)
 {
-    return a > b ? a : b;
+    return std::max(a, b);
 }
 
 static int64_t minimum(int64_t a, int64_t b)
 {
-    return a < b ? a : b;
+    return std::min(a, b);
 }
 
 static int multiply_size(size_t a, size_t b, size_t *result)
@@ -44,7 +49,7 @@ static int surface_span(const struct orca_graphics_surface *surface, size_t *spa
         return -EINVAL;
     if (surface->width == 0 || surface->height == 0)
         return 0;
-    if (surface->pixels == NULL)
+    if (surface->pixels == nullptr)
         return -EINVAL;
     status = multiply_size(surface->width, 4, &row_bytes);
     if (status != 0)
@@ -79,7 +84,7 @@ int orca_graphics_surface_init(struct orca_graphics_surface *out,
     size_t span;
     int status;
 
-    if (out == NULL)
+    if (out == nullptr)
         return -EINVAL;
     status = surface_span(&candidate, &span);
     if (status != 0)
@@ -99,7 +104,7 @@ static int fill_bounds(const struct orca_graphics_surface *surface,
     int64_t bottom = minimum((int64_t)rectangle->y + rectangle->height,
                              surface->height);
 
-    if (clip != NULL) {
+    if (clip != nullptr) {
         left = maximum(left, clip->x);
         top = maximum(top, clip->y);
         right = minimum(right, (int64_t)clip->x + clip->width);
@@ -114,12 +119,15 @@ static int fill_bounds(const struct orca_graphics_surface *surface,
     return 1;
 }
 
-static int valid_blend(enum orca_graphics_blend blend)
+static int valid_blend(const enum orca_graphics_blend &blend)
 {
-    return blend == ORCA_GRAPHICS_SOURCE || blend == ORCA_GRAPHICS_SOURCE_OVER;
+    /* Validate C caller representations before loading a C++ enum value. */
+    std::underlying_type_t<orca_graphics_blend> value;
+    memcpy(&value, &blend, sizeof(value));
+    return value == ORCA_GRAPHICS_SOURCE || value == ORCA_GRAPHICS_SOURCE_OVER;
 }
 
-static void source_over(uint8_t *destination, const uint8_t *source)
+static void source_over(std::span<uint8_t, 4> destination, std::span<const uint8_t, 4> source)
 {
     unsigned int inverse = 255u - source[3];
     unsigned int channel;
@@ -137,12 +145,12 @@ int orca_graphics_fill_rect(const struct orca_graphics_surface *surface,
 {
     struct orca_graphics_surface destination;
     struct bounds bounds;
-    const uint8_t pixel[4] = { color.red, color.green, color.blue, color.alpha };
+    const std::array<uint8_t, 4> pixel{ color.red, color.green, color.blue, color.alpha };
     size_t span;
     uint32_t x, y;
     int status;
 
-    if (surface == NULL || rectangle == NULL || !valid_blend(blend) ||
+    if (surface == nullptr || rectangle == nullptr || !valid_blend(blend) ||
         color.red > color.alpha || color.green > color.alpha ||
         color.blue > color.alpha)
         return -EINVAL;
@@ -161,9 +169,9 @@ int orca_graphics_fill_rect(const struct orca_graphics_surface *surface,
 
         for (x = bounds.left; x < bounds.right; ++x, row += 4) {
             if (blend == ORCA_GRAPHICS_SOURCE || color.alpha == 255)
-                memcpy(row, pixel, 4);
+                memcpy(row, pixel.data(), pixel.size());
             else
-                source_over(row, pixel);
+                source_over(std::span<uint8_t, 4>(row, 4), pixel);
         }
     }
     return 0;
@@ -204,7 +212,7 @@ int orca_graphics_blit(const struct orca_graphics_surface *destination,
     uint32_t x, y;
     int status;
 
-    if (destination == NULL || source == NULL || !valid_blend(blend))
+    if (destination == nullptr || source == nullptr || !valid_blend(blend))
         return -EINVAL;
     target = *destination;
     origin = *source;
@@ -214,16 +222,16 @@ int orca_graphics_blit(const struct orca_graphics_surface *destination,
     status = surface_span(&origin, &source_span);
     if (status != 0)
         return status;
-    requested = source_rectangle == NULL ?
-        (struct orca_graphics_rect){ 0, 0, origin.width, origin.height } :
+    requested = source_rectangle == nullptr ?
+        orca_graphics_rect{ 0, 0, origin.width, origin.height } :
         *source_rectangle;
     if (!clip_blit_axis(requested.x, destination_x, requested.width, origin.width,
-                        target.width, clip == NULL ? 0 : clip->x,
-                        clip == NULL ? target.width : (int64_t)clip->x + clip->width,
+                        target.width, clip == nullptr ? 0 : clip->x,
+                        clip == nullptr ? target.width : (int64_t)clip->x + clip->width,
                         &horizontal) ||
         !clip_blit_axis(requested.y, destination_y, requested.height, origin.height,
-                        target.height, clip == NULL ? 0 : clip->y,
-                        clip == NULL ? target.height : (int64_t)clip->y + clip->height,
+                        target.height, clip == nullptr ? 0 : clip->y,
+                        clip == nullptr ? target.height : (int64_t)clip->y + clip->height,
                         &vertical))
         return 0;
 
@@ -246,7 +254,7 @@ int orca_graphics_blit(const struct orca_graphics_surface *destination,
             continue;
         }
         for (x = 0; x < horizontal.length; ++x, to += 4, from += 4)
-            source_over(to, from);
+            source_over(std::span<uint8_t, 4>(to, 4), std::span<const uint8_t, 4>(from, 4));
     }
     return 0;
 }

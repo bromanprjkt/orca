@@ -12,12 +12,14 @@ Main menargetkan [enam lapisan ORCA](ARCHITECTURE.md). Kernel, sistem dasar, Fra
 | ABI | ELF AArch64 PIE, loader /lib/ld-musl-aarch64.so.1 dan SONAME libc.so dari musl upstream. Tidak ada RPATH atau RUNPATH target. |
 | Sistem dasar | Toolchain, musl, BusyBox, OpenRC dan dependensi dibangun dari sumber dengan Buildroot terkunci dan external tree ORCA. |
 | Init | BusyBox PID 1 membaca inittab ORCA dan menjalankan OpenRC sysinit, boot serta default. Root terkunci, tanpa getty. |
-| Core | Pustaka C membaca power_supply dengan batas ukuran, validasi atribut dan status tidak tersedia yang eksplisit. |
-| Runtime | Metadata tepercaya, execveat, pidfd, lingkungan terbatas, no_new_privs dan rlimit. Identitas per aplikasi serta sandbox produksi belum tersedia. |
+| Core | Pustaka Rust dengan C ABI membaca power_supply dengan batas ukuran, validasi atribut dan status tidak tersedia yang eksplisit. |
+| Runtime | Rust memvalidasi metadata dan mengelola proses. Shim C menyediakan execveat, pidfd, lingkungan terbatas, no_new_privs dan rlimit. Identitas per aplikasi serta sandbox produksi belum tersedia. |
 | Permukaan | AF_UNIX SOCK_SEQPACKET, memfd berukuran tetap, snapshot RGBA8 premultiplied, fokus tunggal dan channel System UI yang diwariskan. |
-| Tampilan | Backend CPU ke fbdev 32-bit atau berkas RGBA untuk uji. GPU dan DRM/KMS native belum terintegrasi. |
+| Tampilan | Implementasi C++20 dengan backend CPU ke fbdev 32-bit atau berkas RGBA untuk uji. GPU dan DRM/KMS native belum terintegrasi. |
 | Input | evdev, posisi absolut/multitouch utama dan gestur Home. Teks toolkit awal ASCII. |
 | Aplikasi | Kalkulator dan Terminal terpisah, Beranda serta Setelan daya baca saja. Lock awal tidak memakai autentikasi. |
+
+Compiler host Rust dan standard library target memakai arsip biner resmi dengan versi serta digest yang dikunci. Compiler Rust tidak dibangun ulang pada profil ini. Kode ORCA tetap dikompilasi dari sumber tanpa crate eksternal. [D11](DECISIONS.md#d11-pembagian-bahasa-implementasi) mencatat pembagian bahasa dan batas bootstrap.
 
 API masih eksperimental. Batas ini mencegah klaim bahwa supervisor proses sudah menjadi sandbox atau layar pembuka sudah menjadi batas keamanan.
 

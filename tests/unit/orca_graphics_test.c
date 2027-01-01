@@ -220,6 +220,14 @@ static void test_rejection_and_extremes(void)
     color.red = 5;
     assert(orca_graphics_fill_rect(&surface, &rectangle, NULL, color, ORCA_GRAPHICS_SOURCE) == -EINVAL);
     color.red = 1;
+    for (size_t index = 0; index < 3; ++index) {
+        const int invalid[] = { -1, 2, INT_MAX };
+        enum orca_graphics_blend blend = (enum orca_graphics_blend)invalid[index];
+
+        assert(orca_graphics_fill_rect(&surface, &rectangle, NULL, color, blend) == -EINVAL);
+        assert(orca_graphics_blit(&surface, 0, 0, &surface, NULL, NULL, blend) == -EINVAL);
+        assert(memcmp(storage, before, sizeof(storage)) == 0);
+    }
     assert(orca_graphics_fill_rect(NULL, &rectangle, NULL, color, ORCA_GRAPHICS_SOURCE) == -EINVAL);
     assert(orca_graphics_fill_rect(&surface, NULL, NULL, color, ORCA_GRAPHICS_SOURCE) == -EINVAL);
     assert(orca_graphics_blit(NULL, 0, 0, &surface, NULL, NULL, ORCA_GRAPHICS_SOURCE) == -EINVAL);
