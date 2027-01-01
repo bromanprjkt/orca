@@ -58,6 +58,23 @@ class ClientProcess:
 
 
 class NativeCompositorTests(unittest.TestCase):
+    def test_evdev_requests_compile_with_musl_integer_ioctl_prototype(self):
+        with tempfile.TemporaryDirectory(prefix="orca-ioctl-prototype-") as temporary:
+            directory = Path(temporary)
+            header = directory / "ioctl-prototype.h"
+            header.write_text("#define _GNU_SOURCE\n#include <sys/ioctl.h>\n"
+                              "int orca_test_ioctl(int descriptor, int request, ...);\n"
+                              "#define ioctl orca_test_ioctl\n")
+            # Compile the production input path against musl's signed request
+            # prototype while retaining the host Linux evdev constants.
+            result = subprocess.run(
+                ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                 "-pedantic", "-include", header,
+                 "-I", ROOT / "framework/include", "-fsyntax-only",
+                 ROOT / "graphics/native/compositor.c"],
+                capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory(prefix="orca-native-compositor-build-")

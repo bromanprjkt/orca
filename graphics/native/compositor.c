@@ -396,19 +396,21 @@ static int open_input(struct input_device *device, const char *path)
     device->descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (device->descriptor < 0)
         return -errno;
+    /* Linux uses the low 32 request bits. musl exposes an int argument. */
+    _Static_assert(sizeof(int) == sizeof(uint32_t), "Linux ioctl requires 32-bit int");
     if (fstat(device->descriptor, &status) < 0 || !S_ISCHR(status.st_mode) ||
-        ioctl(device->descriptor, EVIOCGVERSION, &version) < 0) {
+        ioctl(device->descriptor, (int)EVIOCGVERSION, &version) < 0) {
         close(device->descriptor);
         device->descriptor = -1;
         return -EINVAL;
     }
-    if (ioctl(device->descriptor, EVIOCGABS(ABS_MT_POSITION_X), &axis) == 0 ||
-        ioctl(device->descriptor, EVIOCGABS(ABS_X), &axis) == 0) {
+    if (ioctl(device->descriptor, (int)EVIOCGABS(ABS_MT_POSITION_X), &axis) == 0 ||
+        ioctl(device->descriptor, (int)EVIOCGABS(ABS_X), &axis) == 0) {
         device->minimum_x = axis.minimum;
         device->maximum_x = axis.maximum;
     }
-    if (ioctl(device->descriptor, EVIOCGABS(ABS_MT_POSITION_Y), &axis) == 0 ||
-        ioctl(device->descriptor, EVIOCGABS(ABS_Y), &axis) == 0) {
+    if (ioctl(device->descriptor, (int)EVIOCGABS(ABS_MT_POSITION_Y), &axis) == 0 ||
+        ioctl(device->descriptor, (int)EVIOCGABS(ABS_Y), &axis) == 0) {
         device->minimum_y = axis.minimum;
         device->maximum_y = axis.maximum;
     }
