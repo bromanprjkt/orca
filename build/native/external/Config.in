@@ -1,2 +1,3 @@
 source "$BR2_EXTERNAL_ORCA_PATH/package/orca-core/Config.in"
 source "$BR2_EXTERNAL_ORCA_PATH/package/orca-graphics/Config.in"
+source "$BR2_EXTERNAL_ORCA_PATH/package/orca-native/Config.in"

@@ -9,3 +9,6 @@ done
 [ "$(hostname)" = orca ]
 printf 'ORCA_NATIVE_DEFAULT_READY kernel=%s\n' "$(uname -r)"
 trap - EXIT
+if [ -x /usr/libexec/orca/native-ui-check ]; then
+    /usr/libexec/orca/native-ui-check
+fi

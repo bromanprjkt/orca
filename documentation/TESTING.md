@@ -27,6 +27,8 @@ python3 -B scripts/build/native_boot.py out/native out/kernel out/native-boot --
 
 Harness memeriksa keterikatan isi tar/CPIO dan menunggu eksekusi Core serta penanda OpenRC `default`. VM dihentikan dari host. Hasil ini belum menilai reboot/shutdown tamu, UI, akselerasi GPU atau driver ponsel. Log gagal tetap disimpan. `framework.tar` belum menjadi SDK lengkap dan `rootfs.cpio.gz` merupakan media uji sementara, dengan root produksi UFS masih memerlukan integrasi.
 
+Uji grafis native memakai executable sumber yang sama, virtio-gpu, virtio-tablet serta QMP. Setelah dua boot konsol lulus, jalankan `python3 -B scripts/build/native_ui_boot.py out/native out/kernel out/native-ui-boot`. Harness memeriksa presentasi lock pertama, sentuh unlock, proses Kalkulator terpisah, hasil 1+2, gesture Home dan Setelan. Lima screenshot harus memuat warna UI serta transisi yang sesuai. Piksel hasil digit 3 diperiksa terhadap glyph native. Konsol, hash input, hash screenshot serta batas sesi root laboratorium disimpan. Pengujian ini memakai raster CPU dan tidak membuktikan GPU atau keamanan produksi.
+
 ## Status
 
 Laporkan satu status implementasi dan satu status verifikasi untuk setiap fungsi. Gunakan `NOT_STARTED` saat pekerjaan belum dimulai, `IN_PROGRESS` selama pengembangan, `IMPLEMENTED` saat lingkup kode terpenuhi, atau `BLOCKED` bila suatu prasyarat menghalangi pekerjaan.

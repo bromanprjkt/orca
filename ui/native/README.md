@@ -1,0 +1,72 @@
+# Native UI development
+
+This directory contains the experimental C UI Toolkit and System UI. The
+toolkit draws into an ORCA Graphics RGBA surface. System UI uses ORCA Surface
+IPC, ORCA Core power readings, and ORCA Runtime process management.
+
+The initial interface provides an unauthenticated preview lock, Home, read-only
+battery settings, and a separate full-screen Calculator process. The preview
+lock displays its authentication limit on screen. It does not protect secrets or
+provide a PIN boundary. The compositor owns input focus and the bottom Home
+gesture. No radio or audio state is fabricated.
+
+Text currently uses original 5×7 glyphs authored in `toolkit.c`. It supports
+printable ASCII, displays lowercase letters as uppercase, and has no shaping or
+Unicode fallback. This is a small initial interface with fixed pages. It does
+not preserve the Qt interface's styling, accessibility, animations, or application
+catalogue.
+
+## Host build
+
+Use absolute output paths. Build Core, Graphics, Runtime and Surface first.
+
+```sh
+BUILD_ROOT=$(mktemp -d /var/tmp/orca-native-ui.XXXXXXXX)
+make -C core BUILD_DIR="$BUILD_ROOT/core"
+make -C graphics BUILD_DIR="$BUILD_ROOT/graphics"
+make -C runtime BUILD_DIR="$BUILD_ROOT/runtime"
+make -C graphics/native BUILD_DIR="$BUILD_ROOT/surface"
+make -C ui/native BUILD_DIR="$BUILD_ROOT/ui" \
+  CORE_DIR="$BUILD_ROOT/core" GRAPHICS_DIR="$BUILD_ROOT/graphics" \
+  RUNTIME_DIR="$BUILD_ROOT/runtime" SURFACE_DIR="$BUILD_ROOT/surface"
+make -C applications/native BUILD_DIR="$BUILD_ROOT/applications" \
+  UI_DIR="$BUILD_ROOT/ui" GRAPHICS_DIR="$BUILD_ROOT/graphics" \
+  SURFACE_DIR="$BUILD_ROOT/surface"
+```
+
+Cross-compilation uses the same Makefiles with `CC`, `AR`, `CPPFLAGS`, `CFLAGS`
+and `LDFLAGS` supplied by the source build. The build outputs are
+`liborca-ui.a`, `orca-system-ui`, and the Calculator application bundle.
+
+System UI requires a compositor-inherited descriptor. Starting it as an ordinary
+application is rejected. The compositor launches it using `--shell`, passes
+`ORCA_SURFACE_FD`, and publishes the private socket through `ORCA_DISPLAY`.
+System UI removes the inherited descriptor variable before launching apps.
+
+The default bundle path is `/usr/lib/orca/applications`. The power reader uses
+`/sys/class/power_supply`. Development options `--applications` and
+`--power-sysfs` select explicit fixture directories. Apps run as the current
+identity. Root launch requires `--lab-allow-root`, reserved for an isolated VM.
+The runtime and socket isolation remain experimental. This is not a production
+application security boundary.
+
+## Tests
+
+```sh
+python3 -B -m unittest discover -s tests/unit -p test_native_ui.py
+```
+
+The host integration test runs the actual compositor, System UI, Runtime and
+Calculator, injects explicit test input through a pipe, and checks the rendered
+RGBA frame. It checks distinct process IDs, touch and key input, arithmetic,
+Home, lock, resume, process exit, and honest available or absent power data.
+`ORCA_NATIVE_UI_EVIDENCE` selects a directory for retained build and process logs.
+
+Markers `ORCA_NATIVE_SYSTEM_UI frame=locked`, `frame=home`, `frame=settings`,
+`ORCA_NATIVE_APP_READY` and `ORCA_NATIVE_CALCULATOR` follow successful real
+surface presentation. They support CI evidence and do not prove physical display
+operation or GPU acceleration. The host test uses a headless output file.
+
+For a 720×1600 canvas, tap centers are Open `(360,1118)`, Calculator `(360,585)`,
+Settings `(360,721)` and Lock or Home `(360,1468)`. A bottom gesture at
+`(360,1595)` returns to Home.

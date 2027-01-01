@@ -1,0 +1,9 @@
+config BR2_PACKAGE_ORCA_NATIVE
+	bool "ORCA native platform experiments"
+	select BR2_PACKAGE_ORCA_CORE
+	select BR2_PACKAGE_ORCA_GRAPHICS
+	help
+	  Native application supervision, local compositor, C UI toolkit,
+	  System UI and calculator. All components are built from ORCA
+	  sources without Qt, Wayland or a target package manager.
+	  These experimental programs are not started by the console profile.

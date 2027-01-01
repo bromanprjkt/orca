@@ -16,8 +16,10 @@ install -m 0755 "$BR2_EXTERNAL_ORCA_PATH/orca-native-check" "$root/etc/init.d/or
 ln -snf ../../init.d/orca-native-check "$root/etc/runlevels/default/orca-native-check"
 install -d "$root/usr/libexec/orca"
 install -m 0755 "$BR2_EXTERNAL_ORCA_PATH/native-ready" "$root/usr/libexec/orca/native-ready"
-printf '%s\n' 'architecture_status=MIGRATING' 'native_toolkit=not-implemented' \
-    'native_runtime=not-implemented' 'android_environment=not-implemented' \
+install -m 0755 "$BR2_EXTERNAL_ORCA_PATH/native-ui-check" "$root/usr/libexec/orca/native-ui-check"
+printf '%s\n' 'architecture_status=MIGRATING' 'native_toolkit=experimental' \
+    'native_runtime=experimental' 'native_compositor=experimental' 'native_ui_autostart=disabled' \
+    'android_environment=not-implemented' \
     > "$root/usr/share/orca/platform-status"
 # Retain BusyBox PID 1 and ORCA's existing init -> OpenRC contract.
 ln -snf ../bin/busybox "$root/sbin/init"

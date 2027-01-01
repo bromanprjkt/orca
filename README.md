@@ -2,13 +2,13 @@
 
 ORCA dikembangkan sebagai sistem operasi seluler independen berbasis Linux untuk Redmi Note 12 4G, dengan profil `topaz` (NFC) dan `tapas` (tanpa NFC). Target platform terdiri dari ORCA Kernel, Core, Framework, UI System, Runtime dan Applications. OpenRC dipertahankan pada tahap awal. Wayland/XWayland serta lingkungan Android menjadi kompatibilitas opsional.
 
-**Status pada 1 Januari 2027.** `main` mengembangkan platform independen, sedangkan `alpine` mempertahankan jalur Alpine. [Transisi](documentation/PLATFORM_MIGRATION.md) masih berlangsung. Profil native membangun sistem dasar ARM64 dari sumber dan menyediakan Core daya serta pustaka raster C. Build grafis yang sudah diuji fisik masih memakai paket Alpine dan Qt. Runtime, toolkit serta compositor native ORCA yang lengkap belum tersedia.
+**Status pada 1 Januari 2027.** `main` mengembangkan platform independen, sedangkan `alpine` mempertahankan jalur Alpine. [Transisi](documentation/PLATFORM_MIGRATION.md) masih berlangsung. Core daya, runtime proses, raster, compositor, toolkit C, System UI awal dan Kalkulator terpisah lulus pengujian host. Build grafis yang sudah diuji fisik masih memakai paket Alpine dan Qt. Profil native belum memenuhi keamanan, fitur atau penerimaan perangkat untuk penggunaan harian.
 
 [Uji fisik Topaz](documentation/INTEGRATION.md#uji-fisik-build-53116858329) mengonfirmasi root UFS, OpenRC, sentuhan, tombol, baterai, status pengisian serta frame Adreno FD610 melalui DMA-BUF/simpledrm. Interval median 99–108 ms masih gagal memenuhi sasaran 60 Hz. Wi-Fi, Bluetooth, modem dan audio belum aktif. Firefox masih memerlukan perbaikan serta pengujian perangkat.
 
 ## Fondasi native pada main
 
-[Workflow platform native](.github/workflows/native-platform.yml) memisahkan uji Core/Graphics, kompilasi userspace sumber, kompilasi kernel dan dua uji boot konsol QEMU. Build penuh memakai penanda commit `[build-native]` atau dispatch manual. Profil awal memakai Buildroot terkunci sebagai alat bootstrap, musl, BusyBox dan OpenRC. Paket target Alpine serta Qt tidak disertakan.
+[Workflow platform native](.github/workflows/native-platform.yml) memisahkan uji host, kompilasi userspace sumber, kompilasi kernel, dua boot konsol dan uji tampilan/input native QEMU. Build penuh memakai penanda commit `[build-native]` atau dispatch manual. Profil awal memakai Buildroot terkunci sebagai alat bootstrap, musl, BusyBox dan OpenRC. Paket target Alpine serta Qt tidak disertakan.
 
 Pengembangan lokal memakai uji ringan dan konfigurasi sumber.
 
@@ -18,7 +18,7 @@ make -C graphics
 python3 -B scripts/build/native_base.py out/native-config --configure-only
 ```
 
-Profil ini belum menyediakan antarmuka grafis native atau kontainer boot Topaz. Initramfs dipakai untuk uji `virt` yang sementara. Rancangan root produksi pada UFS tetap memerlukan integrasi tersendiri.
+Antarmuka native awal memiliki layar pembuka tanpa autentikasi, Beranda, Setelan daya baca saja dan Kalkulator dalam proses terpisah. Raster CPU, teks ASCII dan kebijakan sesama UID membatasi percobaan ini. Jalur grafis hanya diaktifkan dengan opsi eksplisit pada VM laboratorium. Initramfs dipakai untuk uji `virt` sementara. Kontainer boot Topaz, root produksi UFS, keamanan aplikasi dan grafis GPU native masih memerlukan integrasi.
 
 ## Menjalankan build transisi
 

@@ -13,7 +13,7 @@ ORCA memisahkan validasi, kompilasi silang, perakitan rootfs dan pengujian kerne
 | Workflow | Pemicu | Batas waktu | Hasil |
 |---|---|---|---|
 | [Validate ORCA](../.github/workflows/validate.yml) | Pull request, push ke `main`, manual | 5 menit | Lint workflow, uji unit dan pemeriksaan tautan. |
-| [ORCA native platform](../.github/workflows/native-platform.yml) | `main`, penanda `[build-native]` atau manual untuk kompilasi penuh | 5 menit uji, 120 userspace, 75 kernel, 15 boot | Rootfs sumber, header/pustaka Framework, kernel ORCA, inventaris/sumber lisensi dan dua cold boot `virt`. Status boot dicatat sesudah eksekusi. |
+| [ORCA native platform](../.github/workflows/native-platform.yml) | `main`, penanda `[build-native]` atau manual untuk kompilasi penuh | 5 menit uji, 120 userspace, 75 kernel, 20 boot | Rootfs sumber, header/pustaka Framework, kernel, inventaris/sumber lisensi, dua cold boot dan uji UI `virt` dengan tangkapan layar. Status boot dicatat sesudah eksekusi. |
 | [ORCA ARM64 musl probe](../.github/workflows/arm64-probe.yml) | Manual pada `alpine` | 10 menit | Dua build ELF, pemeriksaan ulang setelah unduhan. |
 | [ORCA Alpine ARM64 rootfs](../.github/workflows/build-rootfs.yml) | Manual pada `alpine` | 10 menit | Dua rakitan, pemeriksaan tar dan uji siklus paket. Manifes dan log tersedia di job. |
 | [ORCA ARM64 Linux kernel](../.github/workflows/build-kernel.yml) | Manual | 75 menit untuk kompilasi, 30 menit untuk boot | Konfigurasi, manifes, log dan checksum. DTB uji untuk profil ponsel. Image ARM64 opsional. |

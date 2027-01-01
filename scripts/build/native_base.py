@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -18,8 +19,30 @@ EXTERNAL = LOCK.parent / "external"
 SOURCES = [Path(__file__).resolve(), LOCK, ROOT / "build/platform/orca.json",
            ROOT / ".github/workflows/native-platform.yml",
            *sorted(EXTERNAL.rglob("*")), *sorted((ROOT / "core").rglob("*")),
-           *sorted((ROOT / "framework").rglob("*")), *sorted((ROOT / "graphics").rglob("*"))]
+           *sorted((ROOT / "framework").rglob("*")), *sorted((ROOT / "graphics").rglob("*")),
+           *sorted((ROOT / "runtime").rglob("*")), *sorted((ROOT / "ui/native").rglob("*")),
+           *sorted((ROOT / "applications/native").rglob("*"))]
 SOURCES = [path for path in SOURCES if path.is_file()]
+FRAMEWORK_HEADERS = {name: ROOT / ("framework/" + name) for name in
+                     ("include/orca/power.h", "include/orca/graphics.h")}
+FRAMEWORK_LIBRARIES = {
+    "lib/liborca-core.a": {"orca_power_read"},
+    "lib/liborca-graphics.a": {"orca_graphics_surface_init", "orca_graphics_fill_rect", "orca_graphics_blit"},
+}
+NATIVE_HEADERS = {name: ROOT / ("framework/" + name) for name in
+                  ("include/orca/application.h", "include/orca/surface.h", "include/orca/ui.h")}
+NATIVE_LIBRARIES = {
+    "lib/liborca-runtime.a": {"orca_application_" + name for name in
+                                ("read_metadata", "launch", "poll", "wait", "signal", "terminate", "destroy")},
+    "lib/liborca-surface.a": {"orca_surface_" + name for name in
+                                ("connect", "adopt", "graphics", "id", "is_system", "present",
+                                 "wait_event", "set_locked", "activate", "home", "close")},
+    "lib/liborca-ui.a": {"orca_ui_" + name for name in
+                           ("init", "clear", "panel", "text_width", "text", "button",
+                            "contains", "press", "release", "cancel")},
+}
+NATIVE_PROGRAMS = ("usr/bin/orca-compositor", "usr/bin/orca-system-ui",
+                   "usr/lib/orca/applications/org.orca.calculator/orca-calculator")
 
 
 def require(condition, message):
@@ -30,6 +53,23 @@ def require(condition, message):
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def run_logged(command, environment, log, timeout):
+    try:
+        subprocess.run(command, env=environment, stdout=log, stderr=subprocess.STDOUT,
+                       check=True, timeout=timeout)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        log.flush()
+        with Path(log.name).open("rb") as recorded:
+            recorded.seek(max(0, recorded.seek(0, os.SEEK_END) - 32768))
+            tail = recorded.read().decode("utf-8", errors="replace").splitlines()[-60:]
+        print("Build command failed. Final log lines follow.", file=sys.stderr)
+        for line in tail:
+            print(re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "?", line), file=sys.stderr)
+        raise
+    finally:
+        log.flush()
 
 
 def source_digest():
@@ -83,6 +123,8 @@ def check_config(text):
                 "BR2_INIT_OPENRC=y", "BR2_PACKAGE_ORCA_CORE=y", "BR2_PACKAGE_ORCA_GRAPHICS=y", "BR2_REPRODUCIBLE=y",
                 "BR2_DOWNLOAD_FORCE_CHECK_HASHES=y", "BR2_TARGET_ROOTFS_CPIO=y",
                 "BR2_TARGET_ROOTFS_TAR=y", "BR2_DEFAULT_KERNEL_VERSION=\"7.3.11\""}
+    if json.loads(LOCK.read_text()).get("native_components", False):
+        required.add("BR2_PACKAGE_ORCA_NATIVE=y")
     require(required <= set(text.splitlines()), "native configuration lost required options")
     for forbidden in ("BR2_LINUX_KERNEL=y", "BR2_PACKAGE_QT6=y", "BR2_PACKAGE_XWAYLAND=y",
                       "BR2_PACKAGE_APK_TOOLS=y", "BR2_TARGET_ENABLE_ROOT_LOGIN=y"):
@@ -114,13 +156,16 @@ def elf_report(data, program=False):
     return report
 
 
-def check_rootfs(path, build_id=None):
+def check_rootfs(path, build_id=None, native_components=False):
     required = {"etc/inittab", "etc/os-release", "usr/bin/orca-power",
                 "usr/share/orca/platform-status", "etc/shadow", "etc/passwd",
                 "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
                 "usr/bin/rc-status", "usr/sbin/rc-service",
                 "sbin/init", "bin/sh", "lib/ld-musl-aarch64.so.1",
                 "usr/libexec/orca/native-ready", "etc/runlevels/default/orca-native-check"}
+    if native_components:
+        required |= set(NATIVE_PROGRAMS) | {"usr/lib/orca/applications/org.orca.calculator/application.conf",
+                                             "usr/libexec/orca/native-ui-check"}
     with tarfile.open(path, "r:") as archive:
         entries = {}
         members = archive.getmembers()
@@ -189,6 +234,11 @@ def check_rootfs(path, build_id=None):
                              ("etc/init.d/orca-native-check", "orca-native-check")):
             require(read(name) == (EXTERNAL / source).read_bytes() and entries[resolve(name)].mode & 0o111,
                     "different native readiness script")
+        if native_components:
+            for source in ("native-ui-check",):
+                name = "usr/libexec/orca/" + source
+                require(read(name) == (EXTERNAL / source).read_bytes() and entries[resolve(name)].mode & 0o111,
+                        "different native UI lab script")
         accounts = [line.split(b":") for line in read("etc/passwd").splitlines()]
         roots = [fields for fields in accounts if fields[0] == b"root"]
         require(len(roots) == 1 and len(roots[0]) == 7 and roots[0][2:4] == [b"0", b"0"]
@@ -202,14 +252,26 @@ def check_rootfs(path, build_id=None):
         require(resolve("sbin/init") == resolve("bin/sh") == "usr/bin/busybox", "wrong native PID 1 or shell")
         require(resolve("lib/ld-musl-aarch64.so.1") == "usr/lib/libc.so", "different native libc layout")
         reports = [elf_report(read("lib/ld-musl-aarch64.so.1", 4 * 1024 * 1024))]
-        for name in ("usr/bin/orca-power", "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
-                     "usr/bin/rc-status", "usr/sbin/rc-service"):
+        programs = ("usr/bin/orca-power", "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
+                    "usr/bin/rc-status", "usr/sbin/rc-service") + (NATIVE_PROGRAMS if native_components else ())
+        for name in programs:
             entry = entries[resolve(name)]
             require(entry.mode & 0o111 and not entry.mode & 0o022, "unsafe native executable")
             data = read(name, 4 * 1024 * 1024)
             if name == "usr/bin/orca-power":
                 check_core_elf(data)
             reports.append(elf_report(data, program=True))
+        if native_components:
+            for name in ("usr", "usr/lib", "usr/lib/orca", "usr/lib/orca/applications",
+                         "usr/lib/orca/applications/org.orca.calculator"):
+                require(name in entries and entries[name].isdir() and not entries[name].mode & 0o022,
+                        "unsafe native application directory")
+            for name in (*NATIVE_PROGRAMS, "usr/lib/orca/applications/org.orca.calculator/application.conf"):
+                require(entries[name].isfile() and not entries[name].islnk() and not entries[name].issym()
+                        and not entries[name].mode & 0o022, "unsafe native application file")
+            name = "usr/lib/orca/applications/org.orca.calculator/application.conf"
+            require(read(name) == (ROOT / "applications/native/org.orca.calculator/application.conf").read_bytes()
+                    and not entries[resolve(name)].mode & 0o022, "different or unsafe native application metadata")
         visited = set()
         while reports:
             report = reports.pop()
@@ -227,12 +289,9 @@ def check_rootfs(path, build_id=None):
                 require(service.isfile() and service.mode & 0o111, "invalid OpenRC runlevel service")
 
 
-def check_framework(path):
-    headers = {"include/orca/power.h": ROOT / "framework/include/orca/power.h",
-               "include/orca/graphics.h": ROOT / "framework/include/orca/graphics.h"}
-    libraries = {"lib/liborca-core.a": {"orca_power_read"},
-                 "lib/liborca-graphics.a": {"orca_graphics_surface_init", "orca_graphics_fill_rect",
-                                              "orca_graphics_blit"}}
+def check_framework(path, native_components=False):
+    headers = FRAMEWORK_HEADERS | (NATIVE_HEADERS if native_components else {})
+    libraries = FRAMEWORK_LIBRARIES | (NATIVE_LIBRARIES if native_components else {})
     with tarfile.open(path, "r:") as archive, tempfile.TemporaryDirectory(prefix="orca-interface-") as temporary:
         entries = archive.getmembers()
         require(len(entries) == len(headers) + len(libraries)
@@ -277,19 +336,22 @@ def verify(output):
             and report["native_ui"] is False and report["boot"] == "NOT_TESTED", "wrong native profile")
     require(report["recipe"] == json.loads(LOCK.read_text()) and report["source_sha256"] == source_digest(),
             "different native source or recipe")
+    components = bool(report["recipe"].get("native_components", False))
+    require(report.get("native_components", False) is components, "different native components")
     require(report["build_id"] == "native-" + report["source_sha256"][:12], "wrong native build ID")
     if os.environ.get("GITHUB_ACTIONS") == "true":
         require(report["revision"] == os.environ["GITHUB_SHA"], "different native revision")
     check_config((output / "buildroot.config").read_text())
     if report["verification"] == "COMPILED":
-        check_rootfs(output / "rootfs.tar", report["build_id"])
-        check_framework(output / "framework.tar")
+        check_rootfs(output / "rootfs.tar", report["build_id"], components)
+        check_framework(output / "framework.tar", components)
     return report
 
 
 def build(output, offline=None, configure_only=False, jobs=2):
     require(os.geteuid() != 0 and not output.exists(), "use a new output directory as a regular user")
     require(1 <= jobs <= 4, "job count must be between 1 and 4")
+    require(os.access(EXTERNAL / "post-build.sh", os.X_OK), "native post-build hook is not executable")
     minimum = 256 * 1024 ** 2 if configure_only else 8 * 1024 ** 3
     require(shutil.disk_usage(tempfile.gettempdir()).free >= minimum, "insufficient build workspace")
     spec = json.loads(LOCK.read_text())
@@ -299,7 +361,8 @@ def build(output, offline=None, configure_only=False, jobs=2):
         work = Path(temporary)
         tree = acquire(work, offline)
         selected = work / "source"
-        for part in ("core", "framework", "graphics"):
+        for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native"):
+            (selected / part).parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(ROOT / part, selected / part)
         target = work / "output"
         environment = dict(os.environ, LC_ALL="C", TZ="UTC",
@@ -309,9 +372,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
                    "ORCA_CORE_SOURCE=" + str(selected)]
 
         def run(*arguments, timeout=6600):
-            subprocess.run([*command, *arguments], env=environment, stdout=log, stderr=subprocess.STDOUT,
-                           check=True, timeout=timeout)
-            log.flush()
+            run_logged([*command, *arguments], environment, log, timeout)
 
         run(spec["defconfig"], timeout=180)
         config = target / ".config"
@@ -322,18 +383,21 @@ def build(output, offline=None, configure_only=False, jobs=2):
             run("legal-info", timeout=600)
             for name in ("rootfs.tar", "rootfs.cpio.gz"):
                 shutil.copyfile(target / "images" / name, output / name)
-            check_rootfs(output / "rootfs.tar", environment["ORCA_NATIVE_BUILD_ID"])
+            components = bool(spec.get("native_components", False))
+            check_rootfs(output / "rootfs.tar", environment["ORCA_NATIVE_BUILD_ID"], components)
             def stable_metadata(item):
                 return item.replace(uid=0, gid=0, uname="root", gname="root", mtime=spec["source_date_epoch"])
 
             with tarfile.open(output / "framework.tar", "x:") as archive:
                 staging = target / "staging/usr"
-                for name in ("include/orca/power.h", "include/orca/graphics.h",
-                             "lib/liborca-core.a", "lib/liborca-graphics.a"):
+                interfaces = FRAMEWORK_HEADERS.keys() | FRAMEWORK_LIBRARIES.keys()
+                if components:
+                    interfaces |= NATIVE_HEADERS.keys() | NATIVE_LIBRARIES.keys()
+                for name in sorted(interfaces):
                     path = staging / name
                     require(path.is_file() and not path.is_symlink(), "missing native interface output")
                     archive.add(path, arcname=name, recursive=False, filter=stable_metadata)
-            check_framework(output / "framework.tar")
+            check_framework(output / "framework.tar", components)
             with tarfile.open(output / "licenses.tar", "x:") as archive:
                 legal = target / "legal-info"
                 require((legal / "manifest.csv").is_file() and (legal / "host-manifest.csv").is_file(),
@@ -356,6 +420,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
                   "source_sha256": source, "build_id": environment["ORCA_NATIVE_BUILD_ID"],
                   "verification": "CONFIGURATION_ONLY" if configure_only else "COMPILED",
                   "boot": "NOT_TESTED", "native_ui": False, "alpine_packages": False,
+                  "native_components": bool(spec.get("native_components", False)),
                   "revision": os.environ.get("GITHUB_SHA"), "recipe": spec, "build_jobs": jobs}
         (output / "manifest.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     (output / "SHA256SUMS").write_text("".join(

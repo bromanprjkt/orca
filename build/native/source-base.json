@@ -28,5 +28,6 @@
   "qt": false,
   "kernel_image": false,
   "native_ui": false,
+  "native_components": true,
   "verification": "CONFIGURATION_ONLY"
 }

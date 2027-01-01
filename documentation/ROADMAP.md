@@ -2,7 +2,7 @@
 
 ## Platform independen
 
-Arahan 1 Januari 2027 menetapkan [enam lapisan ORCA](ARCHITECTURE.md) dan [migrasi platform](PLATFORM_MIGRATION.md). `alpine` mempertahankan implementasi Alpine. `main` mengembangkan basis independen. Resep awal sistem dasar dari sumber tersedia dengan verifikasi konfigurasi. Core daya dan raster referensi C beserta header Framework lulus pengujian host. Workflow mengatur kompilasi ARM64 dan dua cold boot konsol, yang hasilnya dicatat setelah eksekusi CI. Runtime, UI Toolkit serta compositor native ORCA masih memerlukan implementasi. Status perangkat di bawah tetap merujuk pada build transisi Alpine/Qt sampai penggantiannya diuji.
+Arahan 1 Januari 2027 menetapkan [enam lapisan ORCA](ARCHITECTURE.md) dan [migrasi platform](PLATFORM_MIGRATION.md). `alpine` mempertahankan implementasi Alpine. `main` mengembangkan basis independen. Core daya, runtime proses, raster, compositor, UI Toolkit, System UI awal dan Kalkulator terpisah lulus uji host. Build sumber pertama mencapai tahap finalisasi dan gagal karena izin hook yang belum tercatat. Perbaikannya menambah uji eksekusi langsung. Workflow berikutnya menguji ARM64, dua boot konsol dan interaksi UI virtio. Hasil CI serta batas keamanan dan fitur dicatat terpisah. Status perangkat di bawah tetap merujuk pada build transisi Alpine/Qt sampai penggantiannya diuji.
 
 ## Sistem transisi
 

@@ -212,7 +212,7 @@ def check_initramfs(tar_path, cpio_path, config):
     return len(actual)
 
 
-def check_console(data, release):
+def check_console(data, release, graphical=False):
     lines = console_lines(data)
     require(len(data) <= MAXIMUM_LOG, "native console exceeds limit")
     text = "\n".join(lines)
@@ -229,6 +229,11 @@ def check_console(data, release):
     core = "ORCA_NATIVE_CORE_READY kernel=" + release
     default = "ORCA_NATIVE_DEFAULT_READY kernel=" + release
     events = [line for line in lines if line.startswith("ORCA_NATIVE_")]
+    if graphical:
+        require(not any("_FAILED" in line for line in events), "failed native UI experiment")
+        readiness = [line for line in events if line.startswith(("ORCA_NATIVE_CORE_", "ORCA_NATIVE_DEFAULT_"))]
+        require(events[:2] == readiness, "native UI preceded OpenRC readiness")
+        events = readiness
     require(events == [core, default], "incomplete or different native OpenRC readiness")
     require(lines.index(boots[0]) < lines.index(init) < lines.index(core) < lines.index(default),
             "wrong native boot order")

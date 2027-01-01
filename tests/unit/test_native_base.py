@@ -1,4 +1,5 @@
 import io
+from contextlib import redirect_stderr
 import json
 import os
 from pathlib import Path
@@ -116,6 +117,7 @@ def write_native_fixture(directory):
               "source_sha256": source, "build_id": "native-" + source[:12],
               "verification": "CONFIGURATION_ONLY", "boot": "NOT_TESTED",
               "native_ui": False, "alpine_packages": False,
+              "native_components": bool(recipe.get("native_components", False)),
               "revision": os.environ.get("GITHUB_SHA"), "recipe": recipe}
     (directory / "manifest.json").write_text(json.dumps(report))
     config = (native.EXTERNAL / "configs/orca_virt_defconfig").read_text()
@@ -127,6 +129,40 @@ def write_native_fixture(directory):
 
 
 class NativeBaseTests(unittest.TestCase):
+    def test_post_build_executable_mode_is_recorded_in_git(self):
+        record = subprocess.check_output(
+            ["git", "ls-files", "--stage", "--", "build/native/external/post-build.sh"],
+            cwd=ROOT, text=True, timeout=10)
+        self.assertEqual(record.split()[0], "100755")
+
+    def test_build_failure_prints_bounded_tail_and_preserves_log_and_exit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "build.log"
+            errors = io.StringIO()
+            source = ("import sys; print('x' * 40000); "
+                      "[print('line-' + str(n)) for n in range(100)]; "
+                      "print('post-build hook Permission denied'); sys.exit(126)")
+            with path.open("w") as log, redirect_stderr(errors):
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
+                    native.run_logged([sys.executable, "-c", source], dict(os.environ), log, 10)
+            self.assertEqual(raised.exception.returncode, 126)
+            self.assertIn("Permission denied", errors.getvalue())
+            self.assertNotIn("line-0\n", errors.getvalue())
+            self.assertLessEqual(len(errors.getvalue().splitlines()), 61)
+            self.assertGreater(path.stat().st_size, 40000)
+
+    def test_build_timeout_preserves_original_exception_and_partial_log(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "build.log"
+            errors = io.StringIO()
+            with path.open("w") as log, redirect_stderr(errors):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    native.run_logged([sys.executable, "-u", "-c",
+                                       "import time; print('partial build log'); time.sleep(10)"],
+                                      dict(os.environ), log, 0.2)
+            self.assertIn("partial build log", path.read_text())
+            self.assertIn("partial build log", errors.getvalue())
+
     def test_framework_rejects_changed_headers_incomplete_and_host_libraries(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -192,7 +228,7 @@ class NativeBaseTests(unittest.TestCase):
         config += "\nBR2_TOOLCHAIN_BUILDROOT=y\n"
         native.check_config(config)
         for original in ("BR2_INIT_OPENRC=y", "BR2_PACKAGE_ORCA_CORE=y",
-                         "BR2_PACKAGE_ORCA_GRAPHICS=y", "BR2_REPRODUCIBLE=y"):
+                         "BR2_PACKAGE_ORCA_GRAPHICS=y", "BR2_PACKAGE_ORCA_NATIVE=y", "BR2_REPRODUCIBLE=y"):
             with self.subTest(option=original), self.assertRaises(ValueError):
                 native.check_config(config.replace(original, ""))
         for forbidden in ("BR2_PACKAGE_QT6=y", "BR2_LINUX_KERNEL=y", "BR2_TARGET_ENABLE_ROOT_LOGIN=y"):
@@ -248,7 +284,8 @@ class NativeBaseTests(unittest.TestCase):
             sysv.symlink_to("/etc/init.d/sysv-rcs")
             environment = dict(os.environ, ORCA_NATIVE_BUILD_ID="native-test",
                                BR2_EXTERNAL_ORCA_PATH=str(native.EXTERNAL))
-            subprocess.run(["sh", native.EXTERNAL / "post-build.sh", root], env=environment, check=True, timeout=10)
+            self.assertTrue(os.access(native.EXTERNAL / "post-build.sh", os.X_OK))
+            subprocess.run([native.EXTERNAL / "post-build.sh", root], env=environment, check=True, timeout=10)
             identity = (root / "etc/os-release").read_text().splitlines()
             self.assertIn("ID=orca", identity)
             self.assertIn("BUILD_ID=native-test", identity)
@@ -267,7 +304,9 @@ class NativeBaseTests(unittest.TestCase):
             ready = root / "usr/libexec/orca/native-ready"
             self.assertEqual(ready.read_bytes(), (native.EXTERNAL / "native-ready").read_bytes())
             self.assertTrue(ready.stat().st_mode & 0o111)
-            self.assertIn("native_toolkit=not-implemented", (root / "usr/share/orca/platform-status").read_text())
+            status = (root / "usr/share/orca/platform-status").read_text()
+            self.assertIn("native_toolkit=experimental", status)
+            self.assertIn("native_ui_autostart=disabled", status)
 
     def test_native_readiness_requires_runlevel_services_pid1_and_hostname(self):
         # Controlled commands exercise the shell predicate. This does not boot OpenRC.
@@ -527,6 +566,7 @@ esac
     def test_artifact_verification_binds_profile_source_recipe_and_status(self):
         cases = (("target", "x86_64-linux-gnu"), ("source_sha256", "0" * 64),
                  ("native_ui", True), ("alpine_packages", True), ("boot", "EMULATOR_TESTED"),
+                 ("native_components", False),
                  ("verification", "EMULATOR_TESTED"), ("verification", "COMPILED"),
                  ("recipe", {}))
         with tempfile.TemporaryDirectory() as temporary:

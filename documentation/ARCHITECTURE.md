@@ -25,7 +25,7 @@ Linux applications → optional Wayland/XWayland compatibility
 Android applications → isolated Android Runtime + Framework environment
 ```
 
-Wayland dan XWayland menjadi jalur kompatibilitas opsional pada arsitektur target. Core, kontrak aplikasi native dan logika UI Toolkit perlu dapat dibangun serta diuji tanpa keduanya. Protokol transport permukaan native, format paket produksi dan ABI aplikasi stabil belum ditetapkan oleh implementasi saat ini. Definisi enam lapisan tidak menyatakan ketiga kontrak itu telah tersedia.
+Wayland dan XWayland menjadi jalur kompatibilitas opsional pada arsitektur target. Core, kontrak aplikasi native dan logika UI Toolkit dapat dibangun serta diuji host tanpa keduanya. Transport permukaan AF_UNIX dan memfd tersedia dengan API eksperimental. Format paket produksi dan ABI aplikasi stabil belum ditetapkan. Definisi enam lapisan tidak menyatakan kontrak produksi tersebut telah tersedia.
 
 ## Implementasi yang tersedia
 
@@ -34,10 +34,10 @@ Wayland dan XWayland menjadi jalur kompatibilitas opsional pada arsitektur targe
 | Kernel | Linux `7.3.11-orca`, patch dan konfigurasi ORCA, referensi driver Android terkunci. |
 | Sistem dasar | Profil native merakit toolchain, musl, BusyBox dan OpenRC dari sumber melalui external tree ORCA. Rakitan APK tetap tersedia untuk regresi sistem transisi. |
 | Core dan Framework awal | [Modul daya C](../core/power/power_supply.c) dan [header API](../framework/include/orca/power.h) berdiri terpisah dari Qt. Adaptor `Battery.h` memanggil modul ini melalui worker. Layanan lain masih banyak berada di shell. |
-| UI dan compositor | Qt Quick dan Qt Wayland Compositor menjadi implementasi transisi. Klien Linux memakai XDG Shell. XWayland belum terintegrasi. |
-| Graphics awal | Pustaka C referensi menyediakan surface RGBA8, clipping, fill dan blit dengan uji piksel serta batas memori. Integrasi compositor dan akselerasi perangkat belum tersedia pada pustaka ini. |
-| Runtime | Peluncuran Firefox dan alat pengujian Android masih berada di adaptor shell. Runtime native ORCA yang lengkap serta lingkungan Android belum tersedia. |
-| Aplikasi | Berkas, Setelan dan Terminal masih menyatu dengan shell. Pemisahan proses serta pemindahan ke API native merupakan pekerjaan migrasi. |
+| UI dan compositor | Toolkit C, System UI awal serta compositor eksperimental memakai permukaan native dan proses terpisah. Qt/Wayland tetap menjadi jalur transisi yang diuji fisik. |
+| Graphics awal | Raster CPU menyediakan RGBA8, clipping, fill dan blit. Compositor menulis berkas RGBA atau fbdev 32-bit. GPU, DRM/vsync dan compositor produksi belum tersedia pada jalur native. |
+| Runtime | Supervisor C memeriksa metadata, membuka executable dan mengelola proses melalui pidfd. UID/GID serta akses sistem berkas dan jaringan tetap milik pemanggil. Sandbox, pemasangan paket dan lingkungan Android belum tersedia. |
+| Aplikasi | Kalkulator native memakai proses terpisah, toolkit dan transport ORCA. Berkas, Terminal, browser serta fitur Setelan lengkap masih berada pada implementasi Qt. |
 
 Daftar target tersimpan dalam [manifes platform](../build/platform/orca.json). [Roadmap](ROADMAP.md) dan [hasil integrasi](INTEGRATION.md) mencatat verifikasi yang sudah dilakukan. Paket dan lisensi upstream tetap dicatat selama maupun sesudah migrasi. Identitas sistem, nama pustaka atau tampilan saja belum memenuhi kriteria migrasi.
 

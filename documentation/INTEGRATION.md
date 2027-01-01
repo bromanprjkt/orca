@@ -1,5 +1,13 @@
 # Hasil integrasi ARM64
 
+## Integrasi native dan build sumber pertama
+
+Commit `fc16b6a` memulai run `53138125652` pada 1 Januari 2027. Uji Core serta kernel `virt` lulus. Build sistem dasar mengompilasi toolchain, musl, BusyBox, OpenRC, Core dan raster sampai finalisasi, lalu gagal ketika Buildroot mengeksekusi `post-build.sh` yang tercatat mode 0644. Kegagalan dipertahankan dalam artefak log. Mode Git diperbaiki menjadi 0755 dan uji post-build kini mengeksekusi skrip secara langsung. Hasil itu belum menjadi rootfs atau boot native yang lulus.
+
+Implementasi berikutnya menambah supervisor aplikasi C, compositor lokal, toolkit C, System UI awal serta bundle Kalkulator. Uji host menjalankan compositor, System UI dan Kalkulator sebagai proses nyata. Frame, pointer, fokus, lock, Home, arithmetic dan lifecycle diperiksa. Full suite lokal final menghasilkan 450 tes dalam 198,342 detik, dengan 449 lulus dan satu skip khusus root pada host nonroot. Pemeriksaan mode Git hook, penampilan log kegagalan serta timeout build ikut lulus. Konfigurasi Buildroot terbaru, lint workflow, sintaks shell dan whitespace lulus. ASan/UBSan lulus pada 14 uji compositor dan stress UI 20.000 iterasi. Runtime sanitizer serta lima arsip AArch64 dari SDK cache juga lulus inspeksi. Kompilasi arsip menggunakan SDK transisi dan belum membuktikan build sumber independen.
+
+UI ini memakai raster CPU, teks ASCII dan lock tanpa autentikasi. Aplikasi mempertahankan UID/GID pemanggil. Sandbox, format paket produksi, renderer GPU native, aplikasi lain serta integrasi Topaz tetap belum lengkap. Tidak ada flash atau perubahan partisi pada pekerjaan ini.
+
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
 ## Fondasi platform independen, 1 Januari 2027

@@ -10,6 +10,9 @@
     "stability": "EXPERIMENTAL",
     "power_revision": 1,
     "graphics_revision": 1,
+    "application_revision": 1,
+    "surface_revision": 1,
+    "ui_revision": 1,
     "header": "framework/include/orca/power.h",
     "implementation": "core/power/power_supply.c"
   },
@@ -18,8 +21,8 @@
     {"id": "core", "name": "ORCA Core", "depends": ["kernel"], "status": "IN_PROGRESS"},
     {"id": "framework", "name": "ORCA Framework", "depends": ["core"], "status": "IN_PROGRESS"},
     {"id": "ui", "name": "ORCA UI System", "depends": ["framework"], "status": "IN_PROGRESS"},
-    {"id": "runtime", "name": "ORCA Runtime", "depends": ["framework"], "status": "PLANNED"},
-    {"id": "applications", "name": "ORCA Applications", "depends": ["framework", "ui", "runtime"], "status": "PLANNED"}
+    {"id": "runtime", "name": "ORCA Runtime", "depends": ["framework"], "status": "IN_PROGRESS"},
+    {"id": "applications", "name": "ORCA Applications", "depends": ["framework", "ui", "runtime"], "status": "IN_PROGRESS"}
   ],
   "ui_components": ["ORCA UI Toolkit", "ORCA Graphics", "ORCA compositor", "ORCA System UI"],
   "compatibility": {
@@ -31,9 +34,12 @@
     "ui": "Qt Quick",
     "compositor": "Qt Wayland Compositor",
     "source_base": "CONFIGURATION_ONLY",
-    "native_toolkit": "NOT_IMPLEMENTED",
+    "native_toolkit": "INTEGRATION_TESTED_HOST",
+    "native_compositor": "INTEGRATION_TESTED_HOST_CPU",
     "graphics_reference": "UNIT_TESTED_HOST",
-    "native_runtime": "NOT_IMPLEMENTED",
+    "native_runtime": "INTEGRATION_TESTED_HOST_NO_SANDBOX",
+    "native_system_ui": "INTEGRATION_TESTED_HOST_PREVIEW_LOCK",
+    "native_applications": ["org.orca.calculator"],
     "xwayland": "NOT_IMPLEMENTED",
     "android_environment": "NOT_IMPLEMENTED"
   }

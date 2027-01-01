@@ -7,15 +7,19 @@ on:
       - core/**
       - framework/**
       - graphics/**
+      - runtime/**
+      - ui/native/**
+      - applications/native/**
       - build/native/**
       - build/platform/**
       - scripts/build/native_base.py
       - tests/unit/test_orca_power.py
       - tests/unit/test_orca_graphics.py
       - tests/unit/orca_graphics_test.c
-      - tests/unit/test_native_base.py
+      - tests/unit/test_native_*.py
       - scripts/build/native_boot.py
-      - tests/unit/test_native_boot.py
+      - scripts/build/native_ui_boot.py
+      - tests/unit/native_*.c
       - build/kernel/**
       - scripts/build/kernel.py
       - device/xiaomi/redmi-note-12-4g/**
@@ -115,7 +119,7 @@ jobs:
   boot:
     needs: [source-base, kernel]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,10 +134,19 @@ jobs:
           path: out/kernel
       - name: Verify transferred inputs and boot the native console twice
         run: python3 -B scripts/build/native_boot.py out/console/native out/kernel out/native-boot
+      - name: Test the native System UI and separate calculator on virtio display and input
+        run: python3 -B scripts/build/native_ui_boot.py out/console/native out/kernel out/native-ui-boot
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: orca-native-boot-${{ github.run_id }}-${{ github.run_attempt }}
           path: out/native-boot/
           if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: orca-native-ui-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/native-ui-boot/
+          if-no-files-found: warn
           retention-days: 1
