@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 import zlib
 
-from alpine_sysroot import require
+from alpine_sysroot import require, retryable_download_error
 from arm64_probe import LOCK, ROOT, digest_files, tools
 
 sys.path.insert(0, str(ROOT / "scripts/validation"))
@@ -139,12 +139,10 @@ def download(item, path, maximum=None):
             os.link(temporary, path)
             return
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+            retry = retryable_download_error(error)
             if isinstance(error, urllib.error.HTTPError):
-                retry = error.code in (429, 500, 502, 503, 504)
                 error.close()
-                if not retry:
-                    raise
-            if attempt == 2:
+            if attempt == 2 or not retry:
                 raise
             time.sleep(attempt + 1)
         finally:

@@ -6,7 +6,7 @@ Jalankan perintah dari akar repositori sebagai pengguna biasa pada Linux x86_64.
 
 | Pekerjaan | Dependensi |
 |---|---|
-| Validasi dasar | Git, Python 3.12 atau lebih baru, OpenSSL 3, GNU readelf, XZ Utils minimal 5.4 untuk fixture ARM64 dan shell POSIX. Gunakan [actionlint 1.7.12](https://github.com/rhysd/actionlint/tree/914e7df21a07ef503a81201c76d2b11c789d3fca) dan ShellCheck untuk lint tambahan. |
+| Validasi dasar | Git, Python 3.12 atau lebih baru, OpenSSL dengan ML-DSA-87 atau bundel privat terkunci, GNU readelf, XZ Utils minimal 5.4 untuk fixture ARM64 dan shell POSIX. Gunakan [actionlint 1.7.12](https://github.com/rhysd/actionlint/tree/914e7df21a07ef503a81201c76d2b11c789d3fca) dan ShellCheck untuk lint tambahan. |
 | Rootfs | Akses HTTPS atau cache paket yang cocok dengan [manifes Alpine](../build/rootfs/alpine.json). Perakit memverifikasi apk statis dan QEMU user sebelum digunakan. |
 | Kompilasi silang | Clang dan LLD sesuai [manifes toolchain](../build/toolchain/arm64-musl.json). CI memakai 18.1.3, klien ARM64 lokal memakai 23.1.7. |
 | Shell native | Kompilator C++17, make, qmake6, qmllint, Qt 6.12.1 dengan Quick Controls, Test, SVG dan dukungan Wayland. Uji Wayland memakai Weston 16.0.93. |
@@ -16,6 +16,8 @@ Jalankan perintah dari akar repositori sebagai pengguna biasa pada Linux x86_64.
 | Initramfs Topaz | GNU ar dan tar untuk mengekstrak encoder AMD64 serta liblzma dari paket Ubuntu terkunci. Perakit menjalankan XZ 5.4.5 dari direktori sementara. Alat build tersebut tidak dipasang ke host atau payload ponsel. |
 
 Pemeriksa membandingkan hash executable yang dikunci. Dua paket dengan nomor versi sama dapat menghasilkan byte berbeda. Tinjau revisi dan asal paket jika pemeriksaan gagal.
+
+Untuk uji tanda tangan, siapkan bundel native privat dengan `python3 -B scripts/validation/prepare_openssl.py /var/tmp/orca-signature-tools`, lalu tetapkan `ORCA_OPENSSL=/var/tmp/orca-signature-tools/bin/openssl` pada lingkungan pengujian. Bundel memakai OpenSSL 3.5.10 serta loader musl sendiri tanpa memasang paket global. Pilih direktori keluaran baru. OpenSSL dari PATH dapat digunakan jika menyediakan ML-DSA-87. [Panduan keamanan](SECURITY.md#verifikasi-metadata) menjelaskan batas dan migrasi metadata.
 
 ## Direktori kerja
 

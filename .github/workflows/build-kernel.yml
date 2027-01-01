@@ -60,6 +60,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Prepare pinned OpenSSL for lab signature tests
+        run: |
+          python3 -B scripts/validation/prepare_openssl.py "$RUNNER_TEMP/orca-openssl"
+          printf 'ORCA_OPENSSL=%s\n' "$RUNNER_TEMP/orca-openssl/bin/openssl" >> "$GITHUB_ENV"
       - name: Test and assemble Alpine ARM64
         run: |
           python3 -B -m unittest discover -s tests/unit
@@ -85,12 +89,24 @@ jobs:
           path: out/rootfs
       - name: Assemble console userdata.ext4
         if: env.TOPAZ_QT != 'true'
-        run: python3 -B scripts/build/topaz_userdebug.py out/rootfs out/userdebug
+        run: |
+          set -euo pipefail
+          mkdir -p out/logs
+          python3 -B scripts/build/topaz_userdebug.py out/rootfs out/userdebug 2>&1 | tee out/logs/topaz-userdebug-stage.log
       - name: Cross-compile Qt shell, test on ARM64 and assemble graphical userdata.ext4
         if: env.TOPAZ_QT == 'true'
         run: |
+          set -euo pipefail
           df -h .
-          python3 -B scripts/build/topaz_qt.py out/rootfs out/userdebug out/qt
+          mkdir -p out/logs
+          python3 -B scripts/build/topaz_qt.py out/rootfs out/userdebug out/qt 2>&1 | tee out/logs/topaz-userdebug-stage.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('out/logs/topaz-userdebug-stage.log') != ''
+        with:
+          name: topaz-userdebug-log-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/logs/topaz-userdebug-stage.log
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: topaz-userdebug-${{ env.TOPAZ_QT == 'true' && 'qt' || 'console' }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -175,6 +191,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Prepare pinned OpenSSL for lab signature tests
+        run: |
+          python3 -B scripts/validation/prepare_openssl.py "$RUNNER_TEMP/orca-openssl"
+          printf 'ORCA_OPENSSL=%s\n' "$RUNNER_TEMP/orca-openssl/bin/openssl" >> "$GITHUB_ENV"
       - name: Check inputs
         run: |
           df -h .

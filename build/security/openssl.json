@@ -1,0 +1,86 @@
+{
+  "purpose": "Native OpenSSL for ORCA lab metadata validation and unit tests",
+  "openssl": "3.5.10",
+  "architecture": "x86_64",
+  "repository": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/",
+  "provider": "default",
+  "algorithm": "ML-DSA-87",
+  "upstream": "https://www.openssl.org/",
+  "packages": {
+    "openssl": {
+      "version": "3.5.10-r0",
+      "sha256": "40819d892e70710bf458c42c9d53acefd942c2a1dd72bd413cd9a328c0599c03",
+      "bytes": 340475,
+      "license": "Apache-2.0",
+      "aports_commit": "50ad5d792191f346db948d0ca6614c561e3d3b4b",
+      "origin": "openssl"
+    },
+    "libcrypto3": {
+      "version": "3.5.10-r0",
+      "sha256": "9c3030ec11ed1e93de79ed2075e2621d3f40595581df91fe75935d70b68a7b1a",
+      "bytes": 1981258,
+      "license": "Apache-2.0",
+      "aports_commit": "50ad5d792191f346db948d0ca6614c561e3d3b4b",
+      "origin": "openssl"
+    },
+    "libssl3": {
+      "version": "3.5.10-r0",
+      "sha256": "6a470f7a398d115425f2e0393408f5e13e6eba2eebb11091f488e51c91e5d5da",
+      "bytes": 383412,
+      "license": "Apache-2.0",
+      "aports_commit": "50ad5d792191f346db948d0ca6614c561e3d3b4b",
+      "origin": "openssl"
+    },
+    "musl": {
+      "version": "1.2.6-r9",
+      "sha256": "abd5638563409610d200098550575d482d8d8da2115052659beed0a4d905f688",
+      "bytes": 415514,
+      "license": "MIT",
+      "aports_commit": "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7",
+      "origin": "musl"
+    }
+  },
+  "files": {
+    "libexec/openssl": {
+      "package": "openssl",
+      "source": "usr/bin/openssl",
+      "bytes": 820288,
+      "sha256": "a569bb671be89ea79bf982675014caeb1c3b3b6b7730fc7316d467747b2ca323",
+      "mode": "0700",
+      "needed": [
+        "libssl.so.3",
+        "libcrypto.so.3",
+        "libc.musl-x86_64.so.1"
+      ]
+    },
+    "lib/libcrypto.so.3": {
+      "package": "libcrypto3",
+      "source": "usr/lib/libcrypto.so.3",
+      "bytes": 4997904,
+      "sha256": "562391bace1db9f892b4c99fbba2d682b0035eb0374fe7e90e073c7189297c19",
+      "mode": "0600",
+      "needed": [
+        "libc.musl-x86_64.so.1"
+      ]
+    },
+    "lib/libssl.so.3": {
+      "package": "libssl3",
+      "source": "usr/lib/libssl.so.3",
+      "bytes": 851832,
+      "sha256": "8209a47c8a56c45ff5499e34b4e4a583520eb920ed3da76650bd3185ffe1b31c",
+      "mode": "0600",
+      "needed": [
+        "libcrypto.so.3",
+        "libc.musl-x86_64.so.1"
+      ]
+    },
+    "lib/ld-musl-x86_64.so.1": {
+      "package": "musl",
+      "source": "lib/ld-musl-x86_64.so.1",
+      "bytes": 670312,
+      "sha256": "881d01b57ec8c8ba8746ae0d005ff7e140316d6aac26c105c3409484c5ee0803",
+      "mode": "0700",
+      "needed": []
+    }
+  }
+}

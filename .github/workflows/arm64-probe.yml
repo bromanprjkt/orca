@@ -14,6 +14,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Prepare pinned OpenSSL for lab signature tests
+        run: |
+          python3 -B scripts/validation/prepare_openssl.py "$RUNNER_TEMP/orca-openssl"
+          printf 'ORCA_OPENSSL=%s\n' "$RUNNER_TEMP/orca-openssl/bin/openssl" >> "$GITHUB_ENV"
       - name: Validate inputs
         run: |
           df -h .

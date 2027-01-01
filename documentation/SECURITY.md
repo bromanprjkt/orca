@@ -32,15 +32,25 @@ Saat menerima peristiwa tombol daya, shell Topaz mengunci sesi dan menampilkan b
 
 ## Verifikasi metadata
 
-[Pemeriksa artefak](../scripts/validation/signed_artifact.py) memakai OpenSSL 3 untuk memeriksa tanda tangan Ed25519 terpisah. [Uji integrasi](../tests/unit/test_signatures.py) membuat kunci sementara di memori dan meneruskan materi privat melalui stdin. Uji membutuhkan [tar rootfs](BUILD.md#rootfs-alpine) yang sesuai.
+[Pemeriksa artefak](../scripts/validation/signed_artifact.py) memakai ML-DSA-87 dari provider OpenSSL resmi yang mendukung algoritme tersebut, mulai OpenSSL 3.5. Pemeriksa tidak mengimplementasikan algoritme kriptografi sendiri. Kebijakan ini mengikuti [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), [antarmuka ML-DSA OpenSSL](https://docs.openssl.org/3.5/man7/EVP_PKEY-ML-DSA/) serta pengkodean kunci publik [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html). Hasil verifikasi tidak menyatakan sertifikasi FIPS atau kepatuhan CNSA seluruh sistem.
+
+Skema 2 memakai JSON kanonis UTF-8 satu baris, kunci terurut dan LF penutup. Metadata mengikat proyek ORCA, kanal `lab`, target `virt-aarch64`, jenis `rootfs`, nama tetap `orca-aarch64.tar`, algoritme tetap `ML-DSA-87`, nomor urut positif, ukuran dan SHA-256. Konteks tanda tangan ditetapkan sebagai `ORCA-lab-rootfs-v2`. Algoritme serta konteks berasal dari kebijakan pemeriksa dan tidak dipilih oleh metadata yang diterima.
+
+Pemeriksa memeriksa sidik jari SHA-256 atas byte PEM, lalu memeriksa SubjectPublicKeyInfo dengan OID ML-DSA-87, tanpa parameter dan dengan panjang kunci yang tetap. Tanda tangan harus tepat 4.627 byte. Batas lainnya adalah 20 MB untuk artefak serta 4 KiB untuk metadata dan kunci publik. OpenSSL yang tidak menyediakan ML-DSA-87 menyebabkan verifikasi gagal. Kunci Ed25519, parameter ML-DSA lain, skema lama, metadata yang berubah, konteks berbeda, urutan lama atau sama serta tar yang tidak cocok ditolak.
+
+[Uji integrasi](../tests/unit/test_signatures.py) membuat kunci sementara di memori dan meneruskan materi privat melalui stdin. Tidak ada kunci produksi yang dibuat atau disimpan oleh pengujian. Untuk Linux x86_64, [penyiap alat](../scripts/validation/prepare_openssl.py) menyediakan OpenSSL 3.5.10 privat dari empat paket Alpine resmi yang dikunci pada [manifes](../build/security/openssl.json). Penyiap memeriksa tanda tangan paket, checksum paket dan ELF, ABI serta dependensi pustaka. Tidak ada pemasangan global atau perubahan paket ponsel. Workflow unit menyiapkan alat ini sebelum pengujian.
 
 ```sh
+python3 -B scripts/validation/prepare_openssl.py /var/tmp/orca-signature-tools
+export ORCA_OPENSSL=/var/tmp/orca-signature-tools/bin/openssl
 python3 -B tests/unit/test_signatures.py out/rootfs/orca-aarch64.tar
 ```
 
-Skema 1 memakai JSON kanonis UTF-8 satu baris, kunci terurut dan LF penutup. Metadata mengikat proyek ORCA, kanal `lab`, target `virt-aarch64`, jenis `rootfs`, nama tetap `orca-aarch64.tar`, nomor urut positif, ukuran dan SHA-256. Batas uji adalah 20 MB untuk data, 4 KiB untuk metadata dan 64 byte untuk tanda tangan.
+Gunakan direktori keluaran baru untuk setiap penyiapan. Variabel `ORCA_OPENSSL` menunjuk satu executable yang dipilih operator. Tanpa variabel tersebut, pemeriksa memakai `openssl` pada PATH dan tetap memeriksa dukungan ML-DSA-87. Alat serta konfigurasi lingkungan harus berasal dari komputer tepercaya.
 
-Kunci publik, sidik jari SHA-256 atas byte PEM dan nomor urut tepercaya harus berasal dari luar direktori artefak. Pemeriksa memverifikasi tanda tangan sebelum menerima isi metadata. Uji menolak kunci berbeda, metadata yang berubah, urutan lama atau sama, target keliru dan tar yang tidak cocok. Penyimpanan nomor urut secara permanen masih menjadi syarat [rilis](RELEASE.md).
+Kunci publik, sidik jari dan nomor urut tepercaya harus berasal dari luar direktori artefak. Migrasi memerlukan kunci tepercaya ML-DSA-87 baru dan penerbitan ulang metadata serta tanda tangan. Pemeriksa tidak menerima tanda tangan Ed25519 sebagai jalur cadangan. Penyimpanan nomor urut secara permanen masih menjadi syarat [rilis](RELEASE.md).
+
+Pemeriksa ini hanya memvalidasi metadata lab untuk rootfs `virt-aarch64`. Alat tersebut tidak memasang pembaruan, menandatangani boot Topaz, mengenkripsi penyimpanan atau mengautentikasi USB debug. Kontainer boot pengembangan tetap belum ditandatangani.
 
 ## Pelaporan masalah
 

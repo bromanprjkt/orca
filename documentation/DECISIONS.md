@@ -1,6 +1,6 @@
 # Keputusan arsitektur
 
-Catatan ini memuat keputusan teknis dengan pembaruan sampai 30 Desember 2026. Setiap keputusan berlaku pada lingkup yang disebutkan. [Status pengembangan](ROADMAP.md) mencatat implementasi dan hasil verifikasinya.
+Catatan ini memuat keputusan teknis dengan pembaruan sampai 1 Januari 2027. Setiap keputusan berlaku pada lingkup yang disebutkan. [Status pengembangan](ROADMAP.md) mencatat implementasi dan hasil verifikasinya.
 
 ## D1. Varian perangkat
 
@@ -27,3 +27,9 @@ Pertahankan boot dan aplikasi native tanpa ketergantungan pada container. Integr
 ## D6. Infrastruktur build
 
 Gunakan [GitHub Actions](BUILD.md) pada runner standar x86_64 untuk kompilasi silang ARM64. Validasi ringan berjalan otomatis. Pekerjaan besar berjalan manual dengan batas waktu dan retensi terpisah. Verifikasi ulang manifes dan checksum setelah transfer. Pisahkan bukti kompilasi, hasil emulasi dan persetujuan [rilis](RELEASE.md).
+
+## D7. Tanda tangan metadata lab
+
+Gunakan ML-DSA-87 melalui OpenSSL resmi yang mendukung ML-DSA, dengan metadata skema 2 dan konteks tetap `ORCA-lab-rootfs-v2`. Pemeriksa mengikat algoritme, target, nomor urut, ukuran dan digest artefak. Kunci publik diperiksa sebagai SubjectPublicKeyInfo ML-DSA-87 dengan sidik jari PEM yang diberikan melalui jalur tepercaya. Kunci lama serta skema lain ditolak tanpa jalur cadangan. Pengujian memakai kunci sementara dalam memori.
+
+Alat native Linux x86_64 dapat disiapkan secara privat dari paket Alpine resmi yang versi, lisensi, asal dan checksum-nya dikunci. Kebijakan ini berlaku pada validasi metadata lab `virt-aarch64`. Integrasi pembaruan produksi, penyimpanan urutan tepercaya, penandatanganan boot Topaz dan pengelolaan kunci rilis tetap memerlukan implementasi serta pengujian tersendiri.

@@ -34,6 +34,8 @@ Perakitan [rootfs ext4 Topaz](USERDEBUG.md) memakai `mke2fs`, `debugfs` dan `e2f
 
 Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RELEASE.md). Paket pratinjau lokal dan cache unduhan berada di luar distribusi sumber.
 
+[Alat verifikasi metadata lab](../build/security/openssl.json) mengunci OpenSSL 3.5.10 x86_64 dengan lisensi Apache-2.0 serta loader musl dengan lisensi MIT dari paket Alpine resmi. Penyiap hanya memakai executable dan pustaka terpilih dalam direktori privat host. Paket, ELF dan sumber resep aports dicatat beserta checksum. Alat ini tidak ditambahkan ke image ponsel. Bootstrap memakai apk statis terkunci yang lisensinya tercatat pada manifes rootfs. Tinjau kewajiban lisensi dan penyediaan sumber sebelum mendistribusikan bundel host tersebut.
+
 ## Layanan perangkat Topaz
 
 [Manifes paket grafis](../build/rootfs/topaz-mobile.json) mencatat versi, repositori, commit aports, SHA-256 dan lisensi tiap paket Alpine ARM64 tambahan. Alamat mirror serta kunci verifikasi mengikuti [manifes dasar](../build/rootfs/alpine.json). Tinjau kewajiban tiap paket sebelum redistribusi. Image tidak menyertakan firmware radio, ZAP, templat biometrik atau data kalibrasi perangkat.

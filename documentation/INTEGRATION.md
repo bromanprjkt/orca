@@ -33,6 +33,18 @@ Run 53088623861 pada revisi 618bce55acb5 meluluskan rootfs dan Qt ARM64, lalu ga
 
 Pengunduh kernel kini mencoba ulang maksimal tiga kali untuk kegagalan jaringan sementara dan status HTTP 429, 500, 502, 503 atau 504. Unduhan disimpan pada berkas sementara dan baru diterbitkan setelah SHA-256 cocok. Berkas tujuan yang sudah ada dipertahankan. Unduhan paket Ubuntu tetap dibatasi 32 MiB. Kesalahan checksum, batas ukuran, HTTPS dan HTTP permanen langsung menghentikan tahap. Enam uji tanpa jaringan mencakup transfer parsial, pemulihan koneksi, batas percobaan serta benturan berkas tujuan.
 
+### Unduhan LLD pada tahap Qt
+
+Run `53089941578` pada revisi `2c9bd55b1d81` meluluskan rootfs, lalu gagal ketika tahap Qt mengambil paket LLD. Traceback mencatat `OSError 101 Network is unreachable` dari pengunduh alat bersama. Log rinci run tersebut belum tersedia melalui API publik. Workflow kini menyimpan stdout dan stderr tahap userdebug sebagai artefak berretensi satu hari, termasuk saat tahap gagal.
+
+Pengunduh bersama kini mengulang kegagalan jaringan sementara maksimal tiga kali, termasuk jaringan yang tidak terjangkau, dengan pemeriksaan TLS, batas ukuran dan checksum tetap aktif. Sertifikat yang ditolak, checksum salah dan HTTP permanen tidak diulang. Paket LLD, LLVM dan bc memakai endpoint HTTPS arsip Ubuntu. Ketiga unduhan dari endpoint baru diperiksa langsung dan memiliki SHA-256 yang sama dengan pin sebelumnya. Versi serta isi toolchain tidak berubah. Dua belas uji unduhan tanpa jaringan lulus.
+
+## Migrasi metadata lab, 1 Januari 2027
+
+Pemeriksa metadata memakai ML-DSA-87 melalui OpenSSL resmi, skema 2 dan konteks tetap `ORCA-lab-rootfs-v2`. Pemeriksa memvalidasi tipe kunci publik sebelum memeriksa tanda tangan dan tetap menerapkan pin SHA-256, target, ukuran, digest serta urutan metadata. Algoritme lama dan parameter lain ditolak tanpa jalur cadangan. Pilihan ini hanya mencakup pemeriksa metadata lab dan tidak menandatangani kontainer boot Topaz.
+
+Dua belas uji migrasi lulus menggunakan OpenSSL host serta OpenSSL 3.5.10 dari bundel native yang dikunci. Pengujian mencakup tanda tangan yang berubah, skema lama, kunci berbeda, konteks keliru, metadata nonkanonis, symlink serta backend yang tidak tersedia. Sembilan uji penyiap alat memeriksa sumber paket, checksum, metadata APK, ELF, dependensi, pembatasan unduhan dan wrapper pustaka privat. Kunci privat pengujian hanya berada dalam memori. Verifikasi skema ini belum mencakup penandatanganan produksi atau penyimpanan urutan tepercaya. Seluruh 227 uji unit lulus dengan bundel OpenSSL terkunci. Penyiapan bundel dari cache terverifikasi serta pemeriksaan metadata pada tar rootfs nyata berukuran 13.957.120 byte juga lulus. Actionlint, sintaks shell dan pemeriksaan whitespace lulus. Hasil pemindaian ulang alert GitHub belum tersedia.
+
 ## Boot firmware dan perluasan driver, 1 Januari 2027
 
 Run `52997923455` untuk revisi `e107ffffd8e3` meluluskan keempat tahap build Topaz. Digest arsip, manifes, sumber, konfigurasi tertanam, ext4 dan pasangan kontainer boot lulus verifikasi lokal. Fastboot mengonfirmasi penghapusan serta penulisan `userdata`, penulisan `boot_a` dan reboot. Slot `b` serta pemilihan slot dipertahankan.
