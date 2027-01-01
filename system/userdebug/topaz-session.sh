@@ -62,6 +62,24 @@ if [ -x /sbin/orca-device-firmware ]; then
         log "Device firmware discovery unavailable (exit $result), continuing boot"
     fi
 fi
+if [ -x /sbin/orca-radio-firmware ]; then
+    # Firmware validation and modem startup must not hold the graphical session.
+    (
+        trap - EXIT
+        if /bin/busybox timeout -s TERM -k 2 30 /bin/sh /sbin/orca-radio-firmware discover >>/run/orca/boot.log 2>&1; then
+            log 'Radio firmware discovery complete'
+            if /bin/busybox timeout -s TERM -k 2 45 /bin/sh /sbin/orca-radio-firmware start-modem >>/run/orca/boot.log 2>&1; then
+                log 'Modem remoteproc running, network registration unverified'
+            else
+                result=$?
+                log "Modem startup unavailable (exit $result)"
+            fi
+        else
+            result=$?
+            log "Radio firmware discovery unavailable (exit $result)"
+        fi
+    ) &
+fi
 find_keys() {
     ORCA_KEY_DEVICES=''
     for event in /sys/class/input/event*; do
@@ -160,6 +178,7 @@ chown orca /dev/tty1 /dev/fb0
 mkdir -m 700 /run/orca/session
 chown orca:orca /run/orca/session
 export HOME=/home/orca XDG_RUNTIME_DIR=/run/orca/session
+export WAYLAND_DISPLAY=orca-0 XDG_SESSION_TYPE=wayland ORCA_WINDOW_SYSTEM=wayland
 [ "$(stat -c '%u:%g:%a' "$HOME")" = 1000:1000:700 ] && [ ! -L "$HOME" ] || exit 1
 export LANG=C.UTF-8
 export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$XDG_RUNTIME_DIR"
@@ -190,7 +209,7 @@ restore_console=1
 dmesg -n 1
 run_shell() {
     start-stop-daemon --start --user orca --no-new-privs --exec /opt/orca/lib/ld-musl-aarch64.so.1 -- \
-    --library-path /opt/orca/lib /opt/orca/bin/orca-shell --boot --performance-cores --files "$HOME/Berkas" \
+    --library-path /opt/orca/lib /opt/orca/bin/orca-shell --boot --terminal --performance-cores --wayland-server --files "$HOME/Berkas" \
     >"/run/orca/shell.log" 2>&1
 }
 find_adreno() {

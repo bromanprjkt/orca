@@ -17,6 +17,9 @@ ApplicationWindow {
     required property var zones
     property var screenLock: null
     property var appServices: null
+    property var waylandHost: null
+    readonly property bool externalInput: !!waylandHost && page === "Firefox" && foreground && !locked && !panel
+    onExternalInputChanged: if (waylandHost) waylandHost.inputActive = externalInput
     property var frameTiming: null
     property var deviceKeys: null
     property var displayBrightness: null
@@ -293,8 +296,11 @@ ApplicationWindow {
         }
         closePanel()
         if (name === "Firefox") {
-            if (!appServices.openBrowser()) notify("Firefox", "Browser gagal dibuka.", "")
-            return
+            if (!appServices.openBrowser()) {
+                notify("Firefox", "Browser gagal dibuka.", "")
+                return
+            }
+            if (!waylandHost) return
         }
         if (reveal === 0) exitEdge = "bottom"
         if (!quick) recents = [name].concat(recents.filter(app => app !== name))
@@ -607,6 +613,7 @@ ApplicationWindow {
                         case "Kamera": return cameraPage
                         case "Paket Alpine": return packages
                         case "Terminal": return commandPage
+                        case "Firefox": return browserPage
                         default: return null
                         }
                     }
@@ -771,11 +778,14 @@ ApplicationWindow {
     Component {
         id: commandPage
         ColumnLayout {
+            id: commands
+            property bool keyboardOpen: false
             spacing: 8
             Copy {
                 Layout.fillWidth: true
                 color: shell.muted
-                text: "Perintah berjalan di komputer ini dengan hak akun Anda."
+                visible: !commands.keyboardOpen
+                text: "Setiap perintah memakai shell baru dengan hak akun Anda."
             }
             ListView {
                 id: results
@@ -846,9 +856,20 @@ ApplicationWindow {
                     forceActiveFocus()
                 }
                 onAccepted: submit()
+                TapHandler { onTapped: commands.keyboardOpen = true }
             }
             RowLayout {
                 Layout.fillWidth: true
+                Choice {
+                    objectName: "terminalKeyboard"
+                    Layout.minimumWidth: 44
+                    text: "⌨"
+                    Accessible.name: "Papan ketik terminal"
+                    onClicked: {
+                        commands.keyboardOpen = !commands.keyboardOpen
+                        if (commands.keyboardOpen) command.forceActiveFocus()
+                    }
+                }
                 Choice {
                     objectName: "clearHistory"
                     Layout.fillWidth: true
@@ -870,7 +891,22 @@ ApplicationWindow {
                     }
                 }
             }
+            KeyboardPanel {
+                host: shell
+                field: command
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                active: commands.keyboardOpen && shell.page === "Terminal" && !shell.locked && !shell.panel
+                actionText: "Jalankan"
+                panelHeight: Math.min(244, Math.max(176, shell.height * 0.3))
+                onDone: command.submit()
+                onDismissed: commands.keyboardOpen = false
+            }
         }
+    }
+    Component {
+        id: browserPage
+        WaylandHost { host: shell; compositor: shell.waylandHost }
     }
     Component {
         id: settings

@@ -21,6 +21,17 @@ import virt_services
 
 
 class KernelArtifactTest(unittest.TestCase):
+    def test_port_inputs_are_checked_before_copying_or_patching(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary)
+            (source / "file.c").write_text("wrong input")
+            with patch.dict(kernel.PORTS, {"fixture": ((), "fixture.patch")}, clear=True), \
+                    patch.dict(kernel.SPEC, {"fixture": {"input_sha256": {"file.c": "0" * 64}}}), \
+                    patch.object(kernel.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "patch input"):
+                    kernel.apply_ports(source)
+                run.assert_not_called()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

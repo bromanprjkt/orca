@@ -1,6 +1,6 @@
 # Topaz userdebug
 
-Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 52947000860](INTEGRATION.md#boot-ufs-dan-usb-setelah-pemisahan-konteks-layar) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA berhasil membaca dua laporan lengkap. Persistensi setelah reboot, akselerasi GPU, tombol daya dan radio masih memerlukan pengujian.
+Profil pengembangan Redmi Note 12 4G NFC ini memakai Linux `7.3.11-orca` dan Alpine ARM64 di UFS internal. [Uji perangkat 53091437145](INTEGRATION.md#uji-usb-build-53091437145-1-januari-2027) mencapai antarmuka dan OpenRC dengan root ext4 baca-tulis. USB ORCA, input dan telemetri pengisian tersedia. GPU masih gagal probe pada image terpasang. Sesi Wayland, Firefox serta port radio baru memerlukan pengujian perangkat.
 
 **Risiko kehilangan data.** Kedua slot Android memakai partisi `userdata` yang sama. Menulis `userdata.ext4` menggantikan data Android maupun profil ORCA yang sudah ada. Menghapus `userdata` setelah pemasangan akan menghilangkan rootfs. Artefak ini belum siap untuk instalasi. Perakitan dan pemeriksaan di bawah hanya bekerja pada berkas biasa.
 
@@ -43,7 +43,9 @@ Kernel menampilkan ringkasan saat GPT masih `pending`. Pemeriksaan berikutnya be
 
 | Fungsi | Jalur dan batas |
 |---|---|
-| Grafis | [DRM MSM dan Mesa](TOPAZ.md#port-adreno-610v2-dan-rpm) menyediakan jalur EGLFS untuk Adreno. Profil menyertakan SQE terkunci beserta lisensinya. Shader ZAP memakai berkas perangkat melalui mount FAT baca saja. Tanpa firmware dan node render yang sesuai, sesi memakai linuxfb melalui DRM atau fbdev. |
+| Grafis | Server Qt Wayland Compositor berada di proses shell, dengan backend EGLFS Adreno atau linuxfb. [DRM MSM dan Mesa](TOPAZ.md#port-adreno-610v2-dan-rpm) menyediakan jalur akselerasi. Profil menyertakan SQE terkunci beserta lisensinya. Shader ZAP memakai berkas perangkat melalui mount baca saja. Akselerasi baru dinyatakan aktif setelah node render dan renderer perangkat diperiksa. |
+| Firefox | Paket ARM64 dan dependensinya mengikuti [manifes Wayland](../build/qt/topaz-wayland.json). Firefox memakai XDG Shell melalui socket lokal dan sandbox bawaannya. Dua font DejaVu dari runtime terkunci juga tersedia di lokasi font sistem. Pengujian versi executable dan dependensi saat build belum membuktikan navigasi web pada Topaz. |
+| Terminal | Shell mengaktifkan Terminal untuk akun non-root `orca` dengan keyboard sentuh. Setiap perintah memakai proses shell baru dengan batas waktu, keluaran dan riwayat. Sesi interaktif PTY belum tersedia. |
 | CPU | CPUFreq Qualcomm memakai tabel frekuensi firmware untuk dua klaster dan governor `schedutil`. Adaptor memeriksa register, clock serta kedelapan referensi CPU sebelum mengganti binding vendor. Tidak ada tabel overclock atau pengaturan tegangan baru. |
 | Wi-Fi | NetworkManager mengelola antarmuka melalui `wpa_supplicant -u`. Profil terbuka, WPA2 Personal dan SAE bersifat sementara. Kredensial tidak ditulis dalam argumen proses. |
 | SIM dan data | ModemManager melaporkan status SIM dan kualitas sinyal. NetworkManager menerima APN otomatis atau manual untuk jaringan asal. Perintah ini tidak membuka SIM terkunci atau mengaktifkan roaming. |
@@ -66,9 +68,17 @@ Bundel alat privat tidak menyertakan aturan notifikasi device-mapper milik udev.
 
 Pembersihan melepas mount dan pemetaan milik layanan yang belum menghasilkan shader lengkap. Mount yang berhasil menyediakan shader tetap tersedia dalam mode baca saja selama sesi. Pemetaan yang sudah ada sebelum layanan dimulai dibiarkan utuh. USB tetap dapat melaporkan tahap pencarian ketika daemon dan pengendali berhasil berjalan. Batas waktu userspace tidak menjamin penghentian operasi kernel yang terjebak dalam keadaan tidak dapat diinterupsi.
 
+### Radio dan aplikasi Wayland
+
+[Layanan radio](../system/userdebug/radio-firmware.sh) berjalan paralel dengan sesi grafis. Pencarian modem dibatasi 30 detik dan hanya membuka partisi modem pada UFS dalam mode `ro,nosuid,nodev,noexec`. Permintaan start dibatasi 45 detik, tanpa pengulangan atau reset otomatis. Layanan memeriksa binding, nama firmware, status offline, metadata MDT64 dan kelengkapan segmen sebelum meminta remoteproc mulai. Kernel mempertahankan autentikasi PAS. Hasil `running` hanya menyatakan remoteproc berjalan. SIM, QMI, jaringan dan fungsi RF memerlukan verifikasi tersendiri. Firmware Bluetooth serta data board WLAN yang cocok dengan unit belum tersedia sebagai input terverifikasi.
+
+Socket Wayland berada di direktori runtime akun `orca` dengan mode 0700. Shell membatasi permukaan, fokus keyboard, pointer dan sentuh saat layar kunci aktif. Penguncian memutus seluruh klien untuk mencabut clipboard yang sudah ditawarkan. Firefox ditutup dan harus dibuka kembali setelah unlock. Pengaturan ini belum menyediakan pemulihan tab otomatis.
+
+Shell dan aplikasi memakai UID yang sama. Akun tersebut masih memiliki akses langsung ke node layar dan input untuk backend perangkat. PIN membatasi antarmuka sesi dan belum memberikan isolasi penuh dari aplikasi yang bermusuhan. Pembersihan scanout fisik sesudah compositor berhenti mendadak belum diuji. Jangan menilai keamanan layar dari putusnya koneksi klien saja.
+
 ## Perakitan rootfs
 
-Siapkan [rootfs Alpine](BUILD.md#rootfs-alpine) tervalidasi dan toolchain yang dikunci untuk profil host. Gunakan akun biasa, e2fsprogs dan direktori keluaran baru. [Perakit](../scripts/build/topaz_userdebug.py) mengisi berkas ext4 512 MiB berlabel `ORCA_DEBUG` dengan blok 4 KiB. Ukuran ini tetap dan tidak diperluas otomatis. Nama partisi GPT dan label filesystem memiliki fungsi terpisah.
+Siapkan [rootfs Alpine](BUILD.md#rootfs-alpine) tervalidasi dan toolchain yang dikunci untuk profil host. Gunakan akun biasa, e2fsprogs dan direktori keluaran baru. [Perakit](../scripts/build/topaz_userdebug.py) mengisi berkas ext4 berlabel `ORCA_DEBUG` dengan blok 4 KiB. Profil konsol memakai 512 MiB dan grafis memakai 2 GiB. Ukuran grafis menyediakan ruang untuk dependensi Wayland, Firefox serta setelan dan cache. Ukuran dipilih dari profil, dicatat dalam manifes dan diperiksa ulang pada superblock. Tidak ada perluasan otomatis atau perubahan tabel partisi. Nama partisi GPT dan label filesystem memiliki fungsi terpisah.
 
 Untuk merakit lalu memeriksa image konsol, jalankan kedua perintah berikut.
 

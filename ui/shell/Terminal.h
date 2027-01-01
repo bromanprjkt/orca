@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ClientEnvironment.h"
+
 #include <QObject>
 #include <QProcess>
 #include <QTimer>
@@ -59,6 +61,8 @@ public:
         entries.append(QVariantMap{{"command", line}, {"output", QString()}, {"pending", true}});
         output.clear();
         problem.clear();
+        if (qgetenv("ORCA_WINDOW_SYSTEM") == "wayland")
+            process.setProcessEnvironment(waylandClientEnvironment(qgetenv("WAYLAND_DISPLAY")));
         running = true;
         timer.start();
         process.start("/bin/sh", {"-c", line});

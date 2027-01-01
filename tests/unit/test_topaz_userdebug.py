@@ -43,6 +43,38 @@ def read_newc(data):
 
 
 class TopazUserdebugTests(unittest.TestCase):
+    def test_graphical_image_reserves_space_for_wayland_and_firefox(self):
+        self.assertEqual(session.image_size(dict(shell=None)), 512 * 1024 ** 2)
+        graphical = dict(shell=dict(platform="wayland"))
+        self.assertEqual(session.image_size(graphical), 2 * 1024 ** 3)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / session.IMAGE
+            path.touch()
+            with path.open("r+b") as output:
+                output.truncate(session.SIZE)
+            with self.assertRaisesRegex(ValueError, "size"):
+                session.check_ext4(path, graphical)
+
+    def test_userdebug_exposes_the_existing_nonroot_terminal(self):
+        source = (ROOT / "system/userdebug/topaz-session.sh").read_text()
+        command = source.split("run_shell() {\n", 1)[1].split("\n}", 1)[0]
+        self.assertIn("--user orca --no-new-privs", command)
+        self.assertIn("--boot --terminal --performance-cores", command)
+        self.assertIn("--wayland-server", command)
+        self.assertIn("ORCA_WINDOW_SYSTEM=wayland", source)
+
+    def test_radio_start_is_bounded_and_runs_after_readonly_discovery(self):
+        source = session.SESSION.read_text()
+        start = source.index("if [ -x /sbin/orca-radio-firmware ]; then")
+        end = source.index("find_keys() {", start)
+        radio = source[start:end]
+        self.assertLess(radio.index(" discover >>"), radio.index(" start-modem >>"))
+        self.assertIn("timeout -s TERM -k 2 30", radio)
+        self.assertIn("timeout -s TERM -k 2 45", radio)
+        self.assertIn(") &", radio)
+        self.assertNotIn("retry", radio)
+        self.assertIn("network registration unverified", radio)
+
     def test_ci_preserves_preparation_failure_and_its_exit_status(self):
         workflow = (ROOT / ".github/workflows/build-kernel.yml").read_text()
         section = workflow.split("- name: Compile Linux for the verified ext4 root on UFS\n", 1)[1]
@@ -376,7 +408,7 @@ class TopazUserdebugTests(unittest.TestCase):
                 session.make_ext4(tree, path)
             with self.assertRaisesRegex(ValueError, "orca-release"):
                 session.check_ext4(path, dict(info, build_id="different"))
-            with self.assertRaisesRegex(ValueError, "debugfs|missing files|firmware"):
+            with self.assertRaisesRegex(ValueError, "size"):
                 session.check_ext4(path, dict(info, shell=True))
             session.tool("debugfs", "-w", "-R", "sif /home/orca uid 0", path)
             with self.assertRaisesRegex(ValueError, "metadata"):

@@ -335,6 +335,7 @@ class TopazUsbLogTests(unittest.TestCase):
         power = "sm5602-battery 7-0071: error -ENXIO: battery identity read failed"
         charger = "topaz-bq2589x-monitor 7-006a: error -ENODEV: unsupported chip identity"
         smmu = "ORCA Topaz DT GPU SMMU interrupts 24/27 0 ae 4"
+        ubwc = "Couldn't find UBWC config data for this platform!"
         noise = "dwc3 4e00000.dwc3: remote wakeup not configured\n" * 100
         gauge_noise = "".join(f"[{index}.0] sm5602-battery 7-0071: telemetry unavailable until "
                               "gauge initialization and parameter version are valid\n"
@@ -342,7 +343,7 @@ class TopazUsbLogTests(unittest.TestCase):
         bindings = failure + "\n" + "ORCA Topaz supplier pending\n" * 35 + smmu + "\n"
         for boot in (bindings, ""):
             ring.write_text(boot + "unrelated diagnostic\n" + event + "\n" + power + "\n" +
-                            charger + "\n" + noise + gauge_noise)
+                            charger + "\n" + ubwc + "\n" + noise + gauge_noise)
             result = subprocess.run(["sh", "-c", command, "fixture", self.folder],
                                     capture_output=True, check=True, text=True, timeout=5)
             self.assertEqual(result.stdout.count(failure), 1)
@@ -351,6 +352,7 @@ class TopazUsbLogTests(unittest.TestCase):
             self.assertIn(power, result.stdout)
             self.assertIn(charger, result.stdout)
             self.assertIn(smmu, result.stdout)
+            self.assertIn(ubwc, result.stdout)
             self.assertEqual(result.stdout.count("telemetry unavailable until"), 1)
             self.assertNotIn("unrelated", result.stdout)
 

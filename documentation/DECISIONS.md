@@ -16,9 +16,11 @@ Rakit [Alpine ARM64](ALPINE_PACKAGES.md) dari paket terkunci dengan musl, BusyBo
 
 ## D4. Grafis
 
-Gunakan Qt Quick sebagai klien. [Uji grafis](SHELL.md) mencakup linuxfb di QEMU dan Wayland dengan Weston. Tunda pemilihan [compositor produksi](ARCHITECTURE.md#pemilihan-compositor) hingga akses DRM/KMS, input, lisensi, daya dan resume dapat dinilai pada perangkat.
+Sesi `userdebug` diarahkan ke Wayland untuk menjalankan shell dan aplikasi Linux dalam proses terpisah. Qt Quick tetap menjadi antarmuka ORCA. Implementasi compositor memakai API publik Qt Wayland Compositor dan XDG Shell di dalam proses shell yang menguasai layar. Penguncian harus menahan tampilan serta input seluruh klien dan berlaku sebelum aplikasi dapat terlihat setelah boot. Kegagalan compositor harus memutus klien. Pengujian lintas proses masih diperlukan sebelum sesi dinyatakan terintegrasi.
 
-Profil grafis Topaz mempertahankan framebuffer ABL 1080 × 2400 pada panel IPS pengganti. Jalur eksperimental memakai DRM MSM dan Mesa Freedreno untuk rendering, serta simpledrm untuk presentasi. Rasterisasi CPU tetap tersedia jika pemeriksaan perangkat, firmware, EGL atau presentasi gagal. Pemilihan compositor produksi dan konfigurasi panel tetap terbuka.
+Weston tetap dipakai pada pengujian Wayland yang sudah ada. Pemilihan ini tidak bergantung pada protokol penguncian privat desktop-shell Weston. Modul Qt Wayland Compositor memiliki ketentuan GPLv3 atau lisensi komersial yang dicatat pada [ketentuan komponen](NOTICE.md). Lisensi umum ORCA dan kesiapan distribusi belum ditetapkan.
+
+Topaz mempertahankan framebuffer ABL 1080 × 2400 pada panel IPS pengganti. Backend tampilan compositor dapat memakai EGLFS melalui DRM MSM dan Mesa Freedreno, dengan simpledrm untuk presentasi. Jalur perangkat lunak tetap memerlukan pengujian pemetaan buffer aplikasi. Identitas server Wayland, backend layar dan renderer dilaporkan terpisah. Penerimaan compositor produksi menunggu pengujian DRM/KMS, input, lisensi, penguncian, daya dan resume pada perangkat.
 
 ## D5. Aplikasi Android
 

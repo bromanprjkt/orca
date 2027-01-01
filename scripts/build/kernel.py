@@ -48,6 +48,13 @@ TOPAZ_INPUT = [DEVICE / "drivers/firmware/qcom" / name
 TOPAZ_USB = [DEVICE / "drivers/firmware/qcom" / name for name in ("topaz-usb.c", "topaz-usb-fdt.h")]
 TOPAZ_GPU = [DEVICE / "drivers/firmware/qcom" / name
              for name in ("topaz-gpu.c", "topaz-gpu-fdt.h", "topaz-adreno.dtso")]
+MDT_ELF64 = [DEVICE / "include/linux/soc/qcom/mdt-elf64.h",
+             DEVICE / "drivers/soc/qcom/mdt-loader-elf64.h"]
+TOPAZ_RADIO = [DEVICE / "drivers/firmware/qcom" / name
+               for name in ("topaz-radio.c", "topaz-radio-fdt.h", "topaz-radio.dtso")]
+TOPAZ_AUDIO = [DEVICE / "drivers/firmware/qcom" / name
+               for name in ("topaz-audio.c", "topaz-audio-fdt.h", "topaz-audio.dtso")]
+AUDIO_POWER = [DEVICE / "include/dt-bindings/power/qcom,sm6225-audio-rpmpd.h"]
 TOPAZ_STORAGE = [DEVICE / "drivers/interconnect/qcom/khaje.c",
                  *(DEVICE / "drivers/firmware/qcom" / name
                    for name in ("topaz-storage.c", "topaz-storage-fdt.h", "topaz-storage-log.h", "topaz-ufs.dtso"))]
@@ -64,7 +71,12 @@ PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaj
          "topaz_gpu": (TOPAZ_GPU, "topaz-gpu.patch"),
          "topaz_storage": (TOPAZ_STORAGE, "topaz-storage.patch"),
          "topaz_smmu": (TOPAZ_SMMU, "topaz-smmu.patch"),
-         "usb_phy": (USB_PHY, "usb-phy-khaje.patch")}
+         "usb_phy": (USB_PHY, "usb-phy-khaje.patch"),
+         "mdt_elf64": (MDT_ELF64, "mdt-elf64-khaje.patch"),
+         "ath10k_khaje": ((), "ath10k-khaje.patch"),
+         "topaz_radio": (TOPAZ_RADIO, "topaz-radio.patch"),
+         "topaz_audio": (TOPAZ_AUDIO, "topaz-audio.patch"),
+         "audio_pas": (AUDIO_POWER, "audio-pas-khaje.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/alpine_sysroot.py",
            ROOT / "scripts/build/arm64_probe.py", ROOT / "scripts/validation/kernel_config.py",
            PACKAGES, KERNEL / "linux.json", KERNEL / "khaje.patch",
@@ -164,6 +176,8 @@ def apply_pinctrl(src, source):
 
 def apply_ports(src):
     for name, (files, patch) in PORTS.items():
+        for path, expected in SPEC[name].get("input_sha256", {}).items():
+            require(digest(src / path) == expected, f"unexpected {name} patch input for {path}")
         for file in files:
             path = src / file.relative_to(DEVICE)
             path.parent.mkdir(parents=True, exist_ok=True)

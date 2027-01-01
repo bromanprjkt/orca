@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+
+/* The adapter fills public resource handles after checking the firmware tree. */
+&{/soc/rpm-glink/rpm-requests} {
+	topaz_radio_rpmcc: clock-controller { #clock-cells = <1>; };
+
+	topaz_radio_rpmpd: power-controller {
+		compatible = "qcom,sm6225-rpmpd";
+		#power-domain-cells = <1>;
+	};
+
+	regulators {
+		topaz_radio_l8: l8 {
+			regulator-name = "pm6125_l8";
+			regulator-min-microvolt = <640000>;
+			regulator-max-microvolt = <640000>;
+		};
+		topaz_radio_l9: l9 {
+			status = "okay";
+			regulator-name = "pm6125_l9";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-allow-set-load;
+		};
+		topaz_radio_l16: l16 {
+			regulator-name = "pm6125_l16";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-allow-set-load;
+		};
+		topaz_radio_l17: l17 {
+			regulator-name = "pm6125_l17";
+			regulator-min-microvolt = <1304000>;
+			regulator-max-microvolt = <1304000>;
+			regulator-allow-set-load;
+		};
+		topaz_radio_l23: l23 {
+			regulator-name = "pm6125_l23";
+			regulator-min-microvolt = <3200000>;
+			regulator-max-microvolt = <3312000>;
+			regulator-allow-set-load;
+		};
+	};
+};
+
+&{/soc/remoteproc-mss@6080000} {
+	compatible = "qcom,sm6225-mpss-pas";
+	clocks = <&topaz_radio_rpmcc 0>;
+	power-domains = <&topaz_radio_rpmpd 0>;
+	power-domain-names = "cx";
+	interrupts-extended = <0 0 307 1 0 0 1 0 1 1 0 2 1 0 3 1 0 7 1>;
+	interrupt-names = "wdog", "fatal", "ready", "handover", "stop-ack", "shutdown-ack";
+	firmware-name = "qcom/xiaomi/topaz/modem.mdt";
+	glink-edge { label = "mpss"; };
+};
+
+&{/soc/qcom,qupv3_0_geni_se@4ac0000/qcom,qup_uart@4a8c000} {
+	compatible = "qcom,geni-uart";
+	clock-names = "se";
+	interrupt-parent = <0>;
+	interrupts = <0 330 4>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <0 0 0 0>;
+	pinctrl-1 = <0 0 0 0>;
+
+	bluetooth {
+		compatible = "qcom,wcn3990-bt";
+		max-speed = <2000000>;
+		vddio-supply = <&topaz_radio_l9>;
+		vddxo-supply = <&topaz_radio_l16>;
+		vddrf-supply = <&topaz_radio_l17>;
+		vddch0-supply = <&topaz_radio_l23>;
+	};
+};
+
+&{/soc/bt_wcn3990} { status = "disabled"; };
+
+&{/soc} {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	qcom,icnss@C800000 {
+		compatible = "qcom,sm6225-wcn3990-wifi";
+		reg = <0xc800000 0x800000>;
+		reg-names = "membase";
+		memory-region = <0>;
+		vdd-0.8-cx-mx-supply = <&topaz_radio_l8>;
+		vdd-1.8-xo-supply = <&topaz_radio_l16>;
+		vdd-1.3-rfa-supply = <&topaz_radio_l17>;
+		vdd-3.3-ch0-supply = <&topaz_radio_l23>;
+	};
+};

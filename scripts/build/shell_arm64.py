@@ -28,7 +28,7 @@ import arm64_wayland
 SOURCES = [SPEC, LOCK, Path(__file__).resolve(), ROOT / "tests/ui/arm64_wayland.py",
            *rootfs.SOURCES, *shell_host.SOURCES]
 HOST_QT = Path("/usr/lib/qt6")
-MODULES = ("Core", "DBus", "Gui", "Qml", "Quick", "Test")
+MODULES = ("Core", "DBus", "Gui", "OpenGL", "Qml", "Quick", "WaylandCompositor", "Test")
 
 
 def profile(extra=()):
@@ -117,7 +117,7 @@ def compile_shell(work, stage, build_id, *, profile_name="arch", alpine_tools=Fa
 
     headers = ("Battery.h", "Connectivity.h", "Memory.h", "Inventory.h", "PackageOps.h", "Terminal.h",
                "ScreenLock.h", "AppServices.h", "FrameTiming.h", "DeviceKeys.h", "ZoneClock.h", "MobileRadio.h",
-               "Fingerprint.h", "DisplayBrightness.h")
+               "Fingerprint.h", "DisplayBrightness.h", "WaylandHost.h")
     code = b"".join(generate("moc", "-i", qt / name) for name in headers)
     code += generate("rcc", "-name", "shell", shell_host.RESOURCES)
     (work / "shell_test.moc").write_bytes(generate("moc", "-i", shell_host.TEST))

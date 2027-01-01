@@ -1,0 +1,27 @@
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -70,6 +70,14 @@
+ 	  Validate the Khaje modem, Bluetooth UART and WLAN resources before
+ 	  platform enumeration. Firmware is supplied only by the local device.
+ 	  Modem boot requires the userspace remoteproc firmware service.
++
++config QCOM_TOPAZ_AUDIO
++	bool "Topaz GPR audio firmware binding adapter"
++	depends on QCOM_TOPAZ_INPUT && QCOM_APR=y && SND_SOC_QDSP6=y
++	select OF_OVERLAY
++	help
++	  Validate the Khaje ADSP GPR channel and adapt its APM and PRM services.
++	  Keep PAS selection, codecs and disabled DMA consumers unchanged.
+ 
+ config QCOM_PAS
+ 	tristate "Qualcomm generic PAS interface driver"
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -8,6 +8,7 @@
+ obj-$(CONFIG_QCOM_TOPAZ_STORAGE)	+= topaz-storage.o topaz-ufs.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_GPU)	+= topaz-gpu.o topaz-adreno.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_RADIO)	+= topaz-radio.o topaz-radio.dtbo.o
++obj-$(CONFIG_QCOM_TOPAZ_AUDIO)	+= topaz-audio.o topaz-audio.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
+ qcom-scm-objs += qcom_scm.o qcom_scm-smc.o qcom_scm-legacy.o

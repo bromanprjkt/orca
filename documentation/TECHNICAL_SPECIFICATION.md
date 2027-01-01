@@ -7,7 +7,7 @@
 | CPU dan ABI | ARM64 little-endian. Program userspace dinamis memakai `aarch64-linux-musl` dan loader `/lib/ld-musl-aarch64.so.1`. |
 | Kernel | Linux `7.3.11-orca`. Profil `virt` menghasilkan Image ARM64. Profil `topaz` dan `tapas` menguji driver dan DTB. Profil [topaz-userdebug](USERDEBUG.md) memuat driver UFS, GPT dan ext4 langsung di kernel. |
 | Sistem dasar | Alpine ARM64. Pada Topaz, `/sbin/orca-init` memeriksa root UFS lalu menjalankan BusyBox init sebagai PID 1. OpenRC mengatur runlevel dan apk mengelola paket. |
-| Tampilan | Qt 6/QML memakai linuxfb di QEMU dan Wayland dengan Weston untuk pengujian. Topaz mencoba EGLFS melalui Mesa Freedreno dengan DMA-BUF dan simpledrm, kemudian linuxfb melalui DRM atau fbdev jika prasyarat gagal. [Interval frame fisik](INTEGRATION.md#diagnostik-usb-fisik-topaz) belum stabil. |
+| Tampilan | Profil Topaz grafis menjalankan server Qt Wayland Compositor di proses shell. Aplikasi XDG Shell memakai koneksi Wayland terpisah. Backend layar server mencoba EGLFS melalui Mesa Freedreno, DMA-BUF dan simpledrm, lalu linuxfb melalui DRM atau fbdev jika prasyarat gagal. QEMU juga menyediakan pengujian Wayland dengan Weston. Eksekusi sesi baru dan [interval frame fisik](INTEGRATION.md#uji-usb-build-53091437145-1-januari-2027) masih memerlukan pengujian. |
 | Layanan perangkat | [Profil grafis](USERDEBUG.md#layanan-profil-grafis) memakai D-Bus untuk NetworkManager, BlueZ dan fprintd. ModemManager menyediakan data SIM melalui `mmcli`. Telemetri daya berasal dari `power_supply`. |
 | Aplikasi | Shell membaca basis data apk, direktori yang dipilih dan antarmuka Linux. Fitur eksperimental memerlukan opsi peluncuran khusus. |
 
@@ -33,7 +33,7 @@ Perakit menulis hasil ke direktori baru. Setiap tahap memeriksa daftar berkas, s
 | Program musl | ELF AArch64 PIE, loader musl, hanya dependensi libc, tanpa RPATH atau RUNPATH. Dua kompilasi bersih harus identik. |
 | Rootfs | `orca-aarch64.tar`, `alpine.json`, `manifest.json`, `build.log` dan `SHA256SUMS`. Periksa arsitektur, hak akses, akun, tautan, paket dan layanan. |
 | Kernel | `kernel.config`, manifes, log dan checksum. Mode Image memerlukan header ARM64 dan konfigurasi tertanam yang cocok. |
-| Topaz userdebug | `userdata.ext4` 512 MiB, fragmen Kconfig, manifes dan checksum. Periksa label `ORCA_DEBUG`, blok 4 KiB, konsistensi ext4, kepemilikan, hak akses dan program init. Cocokkan `userdata_sha256` dengan manifes kernel dan boot. |
+| Topaz userdebug | `userdata.ext4` 512 MiB untuk konsol atau 2 GiB untuk grafis, fragmen Kconfig, manifes dan checksum. Periksa label `ORCA_DEBUG`, blok 4 KiB, konsistensi ext4, kepemilikan, hak akses dan program init. Cocokkan `userdata_sha256` dengan manifes kernel dan boot. |
 | Kontainer Topaz | `boot.img`, manifes dan checksum. Validasi header v4, batas ukuran kontainer dan memori kernel, isi Image, padding dan penutup CPIO. Kontainer tidak ditandatangani dan memerlukan DTB eksternal. |
 | Probe boot Topaz | ELF ARM64 mandiri, Image maksimal 256 KiB dan dua kontainer v4. Periksa segmen ELF, BSS, relokasi, header, sumber libfdt, lisensi dan checksum. Probe tidak memuat kernel atau rootfs. Hasilnya tidak membuktikan boot Linux. |
 | Uji layanan | `console.log`, manifes dan checksum. Hash Image dan rootfs, versi kernel, urutan tindakan dan sampel swap harus cocok. |

@@ -12,6 +12,7 @@
 #include "../../ui/shell/ScreenLock.h"
 #include "../../ui/shell/ZoneClock.h"
 #include "../../ui/shell/Terminal.h"
+#include "wayland_fixture.h"
 #include <QElapsedTimer>
 #include <QClipboard>
 #include <QEventLoop>
@@ -62,7 +63,8 @@ class ShellTest : public QObject
 
     bool start(QQmlApplicationEngine &engine, Inventory &inventory, Terminal *terminal = nullptr,
                PackageOps *packageOps = nullptr, ScreenLock *lock = nullptr, AppServices *apps = nullptr,
-               QObject *keys = nullptr, bool boot = false, DisplayBrightness *brightness = nullptr)
+               QObject *keys = nullptr, bool boot = false, DisplayBrightness *brightness = nullptr,
+               WaylandHost *wayland = nullptr)
     {
         engine.setInitialProperties({{"systemInfo", SystemInfo::collect()},
                                      {"booting", boot},
@@ -76,12 +78,14 @@ class ShellTest : public QObject
                                      {"screenLock", QVariant::fromValue(lock)},
                                      {"deviceKeys", QVariant::fromValue(keys)},
                                      {"displayBrightness", QVariant::fromValue(brightness)},
-                                     {"appServices", QVariant::fromValue(apps)}});
+                                     {"appServices", QVariant::fromValue(apps)},
+                                     {"waylandHost", QVariant::fromValue(wayland)}});
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().size() != 1)
             return false;
         window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         if (window) {
+            if (wayland) wayland->setOutputWindow(window);
             SystemInfo::observeGraphics(window);
             window->setProperty("frameTiming", QVariant::fromValue(new FrameTiming(window)));
         }
@@ -403,6 +407,267 @@ private slots:
         QVERIFY(timed.run("sleep 4"));
         QTRY_VERIFY_WITH_TIMEOUT(!timed.busy(), 3000);
         QCOMPARE(timed.history().last().toMap()["problem"].toString(), "Waktu habis");
+    }
+
+    void terminalLifecycle()
+    {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        ScreenLock lock(home.filePath("security"));
+        QVERIFY(lock.ready() && !lock.locked());
+        Terminal terminal;
+        Inventory inventory(home.path(), {});
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, &terminal, nullptr, &lock));
+        click("Terminal");
+        QTRY_VERIFY(item("command"));
+        QCOMPARE(window->property("recents").value<QJSValue>().toVariant().toList().size(), 1);
+        const auto childPath = home.filePath("child.pid");
+        item("command")->setProperty("text",
+            "sleep 30 | sh -c 'printf %s \"$$\" > \"" + childPath + "\"; cat'");
+        click("submitCommand");
+        QTRY_VERIFY(QFileInfo(childPath).size() > 0);
+        QFile child(childPath);
+        QVERIFY(child.open(QIODevice::ReadOnly));
+        bool valid = false;
+        const auto pid = child.readAll().toLongLong(&valid);
+        QVERIFY(valid && pid > 1);
+        const auto running = [pid] {
+            QFile status(QStringLiteral("/proc/%1/stat").arg(pid));
+            if (!status.open(QIODevice::ReadOnly)) return false;
+            const auto data = status.readAll();
+            const auto end = data.lastIndexOf(')');
+            return end < 0 || data.mid(end + 2, 1) != "Z";
+        };
+        QVERIFY(terminal.busy() && running());
+        lock.lock();
+        QTRY_VERIFY(!terminal.busy());
+        QTRY_VERIFY(!running());
+        QCOMPARE(terminal.history().last().toMap()["problem"].toString(), "Dibatalkan");
+        QVERIFY(window->property("page").toString().isEmpty());
+        QVERIFY(window->property("recents").value<QJSValue>().toVariant().toList().isEmpty());
+        QVERIFY(!item("command"));
+        lock.dismiss();
+        QTRY_VERIFY(!lock.locked());
+        click("Terminal");
+        QTRY_VERIFY(item("command"));
+        item("command")->setProperty("text", "printf fresh");
+        click("submitCommand");
+        QTRY_VERIFY(!terminal.busy());
+        QCOMPARE(terminal.history().last().toMap()["output"].toString(), "fresh");
+        click("terminalKeyboard");
+        QTRY_VERIFY(item("key-p"));
+        item("command")->setProperty("text", "");
+        typeLetters("pwd");
+        QCOMPARE(item("command")->property("text").toString(), "pwd");
+        click("key-Selesai");
+        QTRY_VERIFY(!terminal.busy());
+        QCOMPARE(terminal.history().last().toMap()["code"].toInt(), 0);
+        lock.lock();
+        QTRY_VERIFY(!item("keyboardPanel"));
+    }
+
+    void waylandSession()
+    {
+        QTemporaryDir runtime;
+        const auto previousRuntime = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+        const auto restore = qScopeGuard([previousRuntime] {
+            if (previousRuntime.isNull()) qunsetenv("XDG_RUNTIME_DIR");
+            else qputenv("XDG_RUNTIME_DIR", previousRuntime);
+        });
+        QVERIFY(WaylandHost::privateRuntime());
+        ScreenLock lock(runtime.filePath("security"));
+        lock.setup("123456", "123456");
+        QTRY_VERIFY(!lock.busy());
+        QVERIFY(lock.configured());
+        WaylandHost compositor(lock);
+        compositor.setSocketName("orca-selftest");
+        compositor.create();
+        QVERIFY(compositor.isCreated());
+        Inventory inventory(runtime.path(), {});
+        AppServices services(inventory, true, {}, QStringLiteral("/bin/true"), &compositor);
+        QQmlApplicationEngine engine;
+        QVERIFY(start(engine, inventory, nullptr, nullptr, &lock, &services, nullptr, false, nullptr, &compositor));
+        click("Firefox");
+        QTRY_VERIFY(compositor.inputAllowed());
+        QProcess client;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("QT_QPA_PLATFORM", "wayland");
+        environment.insert("QT_QPA_PLATFORMTHEME", "generic");
+        environment.insert("QT_IM_MODULE", "compose");
+        environment.insert("WAYLAND_DISPLAY", QStringLiteral("orca-selftest"));
+        environment.insert("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+        environment.insert("ORCA_WAYLAND_FIXTURE", "client");
+        client.setProcessEnvironment(environment);
+        client.setProcessChannelMode(QProcess::MergedChannels);
+        client.start(QCoreApplication::applicationFilePath(), {});
+        QVERIFY(client.waitForStarted());
+        const auto stop = qScopeGuard([&client] { client.kill(); client.waitForFinished(2000); });
+        const auto receive = [&] {
+            // Qt Test polls events without entering the application event loop.
+            // Flush queued Wayland events before waiting for the client reply.
+            compositor.processWaylandEvents();
+            return client.readAll();
+        };
+        QTRY_COMPARE(compositor.toplevels().size(), 1);
+        QTRY_VERIFY(item("waylandClient"));
+        auto *surfaceItem = qobject_cast<QWaylandQuickItem *>(item("waylandClient"));
+        QVERIFY(surfaceItem);
+        QTRY_VERIFY(surfaceItem->surface() && surfaceItem->surface()->hasContent());
+        QTRY_COMPARE(compositor.defaultSeat()->keyboardFocus(), surfaceItem->surface());
+        settle();
+        const auto center = surfaceItem->mapToScene(QPointF(100, 100)).toPoint();
+        QTRY_COMPARE(window->grabWindow().pixelColor(center), QColor("#32b56f"));
+        QTest::keyPress(window, Qt::Key_A);
+        QByteArray received;
+        QTRY_VERIFY((received += receive()).contains("KEY DOWN 65"));
+        QTest::mouseMove(window, center);
+        QTRY_COMPARE(compositor.defaultSeat()->mouseFocus(), surfaceItem->view());
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY((received += receive()).contains("POINTER DOWN"));
+        auto *seat = compositor.defaultSeat();
+        seat->sendTouchPointPressed(surfaceItem->surface(), 7, QPointF(80, 80));
+        seat->sendTouchFrameEvent(surfaceItem->surface()->client());
+        window->setProperty("page", "");
+        QVERIFY(!compositor.inputAllowed());
+        QVERIFY(!seat->keyboardFocus());
+        QVERIFY(!seat->mouseFocus());
+        QVERIFY(!seat->pointer()->isButtonPressed());
+        QTRY_VERIFY(!item("waylandClient"));
+        QTRY_VERIFY((received += receive()).contains("KEY UP 65"));
+        QTRY_VERIFY((received += receive()).contains("POINTER UP"));
+        QTRY_VERIFY((received += receive()).contains("TOUCH " + QByteArray::number(QEvent::TouchCancel)));
+        click("Firefox");
+        QTRY_VERIFY(compositor.inputAllowed());
+        QTRY_VERIFY(item("waylandClient"));
+        received.clear();
+        seat->sendKeyEvent(Qt::Key_C, true);
+        seat->sendMousePressEvent(Qt::LeftButton);
+        QTRY_VERIFY((received += receive()).contains("KEY DOWN 67"));
+        QVERIFY(seat->pointer()->isButtonPressed());
+        lock.lock();
+        QVERIFY(!compositor.inputAllowed());
+        QVERIFY(!seat->keyboardFocus());
+        QVERIFY(!seat->mouseFocus());
+        QVERIFY(!seat->pointer()->isButtonPressed());
+        QTRY_COMPARE(client.state(), QProcess::NotRunning);
+        QTRY_VERIFY(compositor.toplevels().isEmpty());
+        const int count = received.count("KEY DOWN");
+        seat->sendKeyEvent(Qt::Key_B, true);
+        seat->sendMousePressEvent(Qt::LeftButton);
+        QVERIFY(!compositor.sendText("123456"));
+        QTest::keyClick(window, Qt::Key_9);
+        QTest::qWait(80);
+        received += receive();
+        QCOMPARE(received.count("KEY DOWN"), count);
+        QVERIFY(window->grabWindow().pixelColor(center) != QColor("#32b56f"));
+        lock.unlock("123456");
+        QTRY_VERIFY(!lock.busy());
+        QVERIFY(!lock.locked());
+        QVERIFY(!compositor.inputAllowed());
+        click("Firefox");
+        QTRY_VERIFY(compositor.inputAllowed());
+        received.clear();
+        client.start(QCoreApplication::applicationFilePath(), {});
+        QVERIFY(client.waitForStarted());
+        QTRY_VERIFY(item("waylandClient"));
+        auto *textSurface = qobject_cast<QWaylandQuickItem *>(item("waylandClient"));
+        QVERIFY(textSurface);
+        QTRY_VERIFY(textSurface->surface() && textSurface->surface()->hasContent());
+        QCOMPARE(textSurface->surface()->client()->textInputProtocols(), QWaylandClient::TextInputProtocols{});
+        click("browserKeyboard");
+        QTRY_VERIFY(item("browserText"));
+        QVERIFY(!compositor.sendText("a_b"));
+        QVERIFY(!compositor.sendText("a:b"));
+        QVERIFY(!compositor.sendText("A"));
+        item("browserText")->setProperty("text", "z.example/a-b");
+        click("key-Selesai");
+        const QList<int> expectedKeys{Qt::Key_Z, Qt::Key_Period, Qt::Key_E, Qt::Key_X,
+            Qt::Key_A, Qt::Key_M, Qt::Key_P, Qt::Key_L, Qt::Key_E, Qt::Key_Slash,
+            Qt::Key_A, Qt::Key_Minus, Qt::Key_B};
+        const auto keyPresses = [&] {
+            received += receive();
+            QList<int> pressed;
+            for (const auto &line : received.split('\n'))
+                if (line.startsWith("KEY DOWN ")) pressed.append(line.mid(9).toInt());
+            return pressed;
+        };
+        QTRY_COMPARE(keyPresses(), expectedKeys);
+        click("home");
+        QVERIFY(!compositor.inputAllowed());
+        QVERIFY(!seat->keyboardFocus());
+        QVERIFY(!item("waylandClient"));
+    }
+
+    void waylandCompositorFailure()
+    {
+        QTemporaryDir runtime;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("XDG_RUNTIME_DIR", runtime.path());
+        environment.insert("WAYLAND_DISPLAY", "orca-failure");
+        environment.insert("QT_QPA_PLATFORM", "offscreen");
+        environment.insert("QT_QUICK_BACKEND", "software");
+        environment.insert("ORCA_WAYLAND_FIXTURE", "server");
+        QProcess compositor, client;
+        compositor.setProcessEnvironment(environment);
+        compositor.setProcessChannelMode(QProcess::MergedChannels);
+        compositor.start(QCoreApplication::applicationFilePath(), {});
+        QVERIFY(compositor.waitForStarted());
+        const auto stop = qScopeGuard([&] {
+            client.kill(); client.waitForFinished(1000);
+            compositor.kill(); compositor.waitForFinished(1000);
+        });
+        QTRY_VERIFY(QFileInfo::exists(runtime.filePath("orca-failure")));
+        environment.insert("QT_QPA_PLATFORM", "wayland");
+        environment.insert("QT_QPA_PLATFORMTHEME", "generic");
+        environment.insert("ORCA_WAYLAND_FIXTURE", "client");
+        client.setProcessEnvironment(environment);
+        client.setProcessChannelMode(QProcess::MergedChannels);
+        client.start(QCoreApplication::applicationFilePath(), {});
+        QVERIFY(client.waitForStarted());
+        QByteArray received;
+        QTRY_VERIFY((received += compositor.readAll()).contains("TOPLEVEL 1"));
+        compositor.kill();
+        QVERIFY(compositor.waitForFinished(2000));
+        QTRY_COMPARE(client.state(), QProcess::NotRunning);
+        QVERIFY(client.exitStatus() == QProcess::CrashExit || client.exitCode() != 0);
+    }
+
+    void clientEnvironment()
+    {
+        const QMap<QByteArray, QByteArray> injected{{"QT_QPA_PLATFORM", "eglfs"},
+            {"QT_QPA_EGLFS_INTEGRATION", "eglfs_kms"}, {"QT_QPA_FB_DRM", "1"},
+            {"QT_PLUGIN_PATH", "/opt/orca/lib/qt6/plugins"}, {"QML_IMPORT_PATH", "/opt/orca/lib/qt6/qml"},
+            {"FONTCONFIG_FILE", "/opt/orca/fonts.conf"}, {"ICU_DATA", "/opt/orca/icu"},
+            {"QT_QUICK_BACKEND", "software"}, {"MOZ_DISABLE_CONTENT_SANDBOX", "1"},
+            {"ORCA_WINDOW_SYSTEM", "wayland"}, {"WAYLAND_DISPLAY", "orca-client-test"}};
+        QMap<QByteArray, QByteArray> previous;
+        for (auto entry = injected.cbegin(); entry != injected.cend(); ++entry) {
+            previous.insert(entry.key(), qgetenv(entry.key().constData()));
+            qputenv(entry.key().constData(), entry.value());
+        }
+        const auto restore = qScopeGuard([previous] {
+            for (auto entry = previous.cbegin(); entry != previous.cend(); ++entry) {
+                if (entry.value().isNull()) qunsetenv(entry.key().constData());
+                else qputenv(entry.key().constData(), entry.value());
+            }
+        });
+        const auto environment = waylandClientEnvironment("orca-client-test");
+        QCOMPARE(environment.value("QT_QPA_PLATFORM"), "wayland");
+        QCOMPARE(environment.value("WAYLAND_DISPLAY"), "orca-client-test");
+        for (const auto *name : {"QT_QPA_EGLFS_INTEGRATION", "QT_QPA_FB_DRM", "QT_PLUGIN_PATH",
+                                 "QML_IMPORT_PATH", "FONTCONFIG_FILE", "ICU_DATA", "QT_QUICK_BACKEND",
+                                 "MOZ_DISABLE_CONTENT_SANDBOX"})
+            QVERIFY2(!environment.contains(name), name);
+        Terminal terminal;
+        QVERIFY(terminal.run("printf '%s/%s/%s' \"$QT_QPA_PLATFORM\" \"$WAYLAND_DISPLAY\" \"${QT_PLUGIN_PATH-unset}\""));
+        QTRY_VERIFY(!terminal.busy());
+        QCOMPARE(terminal.history().last().toMap()["output"].toString(), "wayland/orca-client-test/unset");
+        QCOMPARE(QByteArray(AppServices::browserDiagnostic("Sandbox: CanCreateUserNamespace EPERM https://private.invalid")),
+                 QByteArray("sandbox"));
+        QCOMPARE(QByteArray(AppServices::browserDiagnostic("https://private.invalid/page body")),
+                 QByteArray("unclassified"));
     }
 
     void packageOperations()
@@ -2059,5 +2324,12 @@ private slots:
     }
 };
 
-QTEST_MAIN(ShellTest)
+int main(int argc, char **argv)
+{
+    QGuiApplication application(argc, argv);
+    const auto fixture = qgetenv("ORCA_WAYLAND_FIXTURE");
+    if (!fixture.isEmpty()) return runWaylandFixture(application, fixture);
+    ShellTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "shell_test.moc"

@@ -1,0 +1,83 @@
+--- a/drivers/net/wireless/ath/ath10k/snoc.h
++++ b/drivers/net/wireless/ath/ath10k/snoc.h
+@@ -17,6 +17,7 @@
+ 	enum ath10k_hw_rev hw_rev;
+ 	u64 dma_mask;
+ 	u32 msa_size;
++	u32 num_vregs;
+ };
+ 
+ struct snoc_state {
+--- a/drivers/net/wireless/ath/ath10k/snoc.c
++++ b/drivers/net/wireless/ath/ath10k/snoc.c
+@@ -68,6 +68,14 @@
+ 	.hw_rev = ATH10K_HW_WCN3990,
+ 	.dma_mask = DMA_BIT_MASK(35),
+ 	.msa_size = 0x100000,
++};
++
++/* Khaje routes only CX/MX, XO, RFA and CH0. CH1 is not wired. */
++static const struct ath10k_snoc_drv_priv drv_priv_sm6225 = {
++	.hw_rev = ATH10K_HW_WCN3990,
++	.dma_mask = DMA_BIT_MASK(35),
++	.msa_size = 0x100000,
++	.num_vregs = 4,
+ };
+ 
+ #define WCN3990_SRC_WR_IDX_OFFSET 0x3C
+@@ -1722,6 +1730,7 @@
+ }
+ 
+ static const struct of_device_id ath10k_snoc_dt_match[] = {
++	{ .compatible = "qcom,sm6225-wcn3990-wifi", .data = &drv_priv_sm6225 },
+ 	{ .compatible = "qcom,wcn3990-wifi",
+ 	 .data = &drv_priv,
+ 	},
+@@ -1808,7 +1817,7 @@
+ 		if (ret != -EPROBE_DEFER)
+ 			goto err_free_irq;
+ 
+-		ar_snoc->num_vregs = ARRAY_SIZE(ath10k_regulators);
++		ar_snoc->num_vregs = drv_data->num_vregs ?: ARRAY_SIZE(ath10k_regulators);
+ 	} else {
+ 		/*
+ 		 * The first regulator (vdd-0.8-cx-mx) is used to power on part
+--- a/Documentation/devicetree/bindings/net/wireless/qcom,ath10k.yaml
++++ b/Documentation/devicetree/bindings/net/wireless/qcom,ath10k.yaml
+@@ -17,6 +17,7 @@
+     enum:
+       - qcom,ath10k # SDIO-based devices
+       - qcom,ipq4019-wifi
++      - qcom,sm6225-wcn3990-wifi # Four-rail WCN3990 on SM6225
+       - qcom,wcn3990-wifi # SNoC-based devices
+ 
+   reg:
+@@ -269,6 +270,7 @@
+           contains:
+             enum:
+               - qcom,wcn3990-wifi
++              - qcom,sm6225-wcn3990-wifi
+ 
+     then:
+       properties:
+@@ -303,6 +305,20 @@
+ 
+       required:
+         - interrupts
++
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: qcom,sm6225-wcn3990-wifi
++    then:
++      properties:
++        vdd-3.3-ch1-supply: false
++      required:
++        - vdd-0.8-cx-mx-supply
++        - vdd-1.8-xo-supply
++        - vdd-1.3-rfa-supply
++        - vdd-3.3-ch0-supply
+ 
+   - not:
+       required:

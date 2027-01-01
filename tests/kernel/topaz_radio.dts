@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Public Khaje resource fixture from the locked TNF devicetree.
+ * This fixture contains no device dump or unit calibration.
+ */
+/dts-v1/;
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/clock/qcom,gcc-khaje.h>
+#define RPM_SMD_XO_CLK_SRC 0
+#define RPMH_REGULATOR_LEVEL_TURBO 384
+#define MASTER_QUP_CORE_0 6
+#define SLAVE_QUP_CORE_0 514
+#define MASTER_AMPSS_M0 0
+#define SLAVE_QUP_0 550
+#define MASTER_QUP_0 23
+#define SLAVE_EBI_CH0 512
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        pil_modem_mem: modem_region@4ab00000 { no-map; reg = <0 0x4ab00000 0 0x6900000>; };
+        wlan_msa_mem: wlan_msa_region@51900000 { no-map; reg = <0 0x51900000 0 0x100000>; };
+    };
+    soc {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        interrupt-parent = <&intc>;
+        intc: interrupt-controller@f200000 { compatible = "arm,gic-v3"; reg = <0xf200000 0x10000>; interrupt-controller; #interrupt-cells = <3>; #address-cells = <0>; };
+        gcc: clock-controller@1400000 { compatible = "qcom,khaje-gcc"; reg = <0x1400000 0x1f0000>; #clock-cells = <1>; };
+        rpmcc: clock-controller { compatible = "qcom,rpmcc-khaje"; #clock-cells = <1>; };
+        apcs_glb: mailbox@0f111000 { compatible = "qcom,bengal-apcs-hmss-global"; reg = <0xf111000 0x1000>; #mbox-cells = <1>; };
+        apps_smmu: apps-smmu@0xc600000 { compatible = "qcom,qsmmu-v500"; reg = <0xc600000 0x80000 0xc782000 0x20>; #iommu-cells = <2>; };
+        kgsl-smmu@0x59a0000 { compatible = "qcom,qsmmu-v500"; reg = <0x59a0000 0x10000>; #iommu-cells = <2>; };
+        clk_virt: interconnect { #interconnect-cells = <1>; };
+        bimc: interconnect@4480000 { #interconnect-cells = <1>; reg = <0x4480000 0x80000>; };
+        config_noc: interconnect@1900000 { #interconnect-cells = <1>; reg = <0x1900000 0x6200>; };
+        system_noc: interconnect@1880000 { #interconnect-cells = <1>; reg = <0x1880000 0x5f080>; };
+        gpi_dma0: dma-controller@4a00000 { #dma-cells = <5>; reg = <0x4a00000 0x60000>; };
+        cx-resource {
+            compatible = "qcom,rpm-smd-regulator-resource";
+            qcom,resource-name = "rwcx"; qcom,resource-id = <0>;
+            VDD_CX_LEVEL: regulator { compatible = "qcom,rpm-smd-regulator"; regulator-name = "pm6125_s3_level"; };
+        };
+        rpm-glink { rpm-requests { clock-controller { compatible = "qcom,rpmcc-sm6225", "qcom,rpmcc"; #clock-cells = <1>; }; regulators { compatible = "qcom,rpm-pm6125-regulators"; }; }; };
+        tlmm: pinctrl@400000 {
+            compatible = "qcom,khaje-pinctrl"; reg = <0x400000 0xc00000>;
+            gpio-controller; #gpio-cells = <2>; interrupt-controller; #interrupt-cells = <2>; #address-cells = <0>;
+		qupv3_se3_4uart_pins: qupv3_se3_4uart_pins {
+			qupv3_se3_default_cts:
+				qupv3_se3_default_cts {
+				mux {
+					pins = "gpio8";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio8";
+					drive-strength = <2>;
+					bias-disable;
+				};
+			};
+
+			qupv3_se3_default_rts:
+				qupv3_se3_default_rts {
+				mux {
+					pins = "gpio9";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio9";
+					drive-strength = <2>;
+					bias-pull-down;
+				};
+			};
+
+			qupv3_se3_default_tx:
+				qupv3_se3_default_tx {
+				mux {
+					pins = "gpio10";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio10";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
+			};
+
+			qupv3_se3_default_rx:
+				qupv3_se3_default_rx {
+				mux {
+					pins = "gpio11";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio11";
+					drive-strength = <2>;
+					bias-pull-down;
+				};
+			};
+
+			qupv3_se3_cts: qupv3_se3_cts {
+				mux {
+					pins = "gpio8";
+					function = "qup3";
+				};
+
+				config {
+					pins = "gpio8";
+					drive-strength = <2>;
+					bias-disable;
+				};
+			};
+
+
+			qupv3_se3_rts: qupv3_se3_rts {
+				mux {
+					pins = "gpio9";
+					function = "qup3";
+				};
+
+				config {
+					pins = "gpio9";
+					drive-strength = <2>;
+					bias-pull-down;
+				};
+			};
+
+			qupv3_se3_tx: qupv3_se3_tx {
+				mux {
+					pins = "gpio10";
+					function = "qup3";
+				};
+
+				config {
+					pins = "gpio10";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
+			};
+
+			qupv3_se3_rx: qupv3_se3_rx {
+				mux {
+					pins = "gpio11";
+					function = "qup3";
+				};
+
+				config {
+					pins = "gpio11";
+					drive-strength = <2>;
+					bias-disable;
+				};
+			};
+		};
+        };
+        qupv3_0: qcom,qupv3_0_geni_se@4ac0000 {
+            compatible = "qcom,geni-se-qup"; reg = <0x4ac0000 0x2000>; #address-cells = <1>; #size-cells = <1>;
+		qupv3_se3_4uart: qcom,qup_uart@4a8c000 {
+			compatible = "qcom,msm-geni-serial-hs";
+			reg = <0x4a8c000 0x4000>;
+			reg-names = "se_phys";
+			clock-names = "se-clk";
+			clocks = <&gcc GCC_QUPV3_WRAP0_S3_CLK>;
+			interconnect-names = "qup-core", "qup-config", "qup-memory";
+			interconnects = <&clk_virt MASTER_QUP_CORE_0 &clk_virt SLAVE_QUP_CORE_0>,
+			<&bimc MASTER_AMPSS_M0 &config_noc SLAVE_QUP_0>,
+			<&system_noc MASTER_QUP_0 &bimc SLAVE_EBI_CH0>;
+			dmas = <&gpi_dma0 0 1 2 64 0>,
+			<&gpi_dma0 1 1 2 64 0>;
+			dma-names = "tx", "rx";
+			pinctrl-names = "default", "active", "sleep", "shutdown";
+			interrupts-extended = <&intc GIC_SPI 330 IRQ_TYPE_LEVEL_HIGH>,
+					<&tlmm 11 IRQ_TYPE_LEVEL_HIGH>;
+			pinctrl-0 = <&qupv3_se3_default_cts>, <&qupv3_se3_default_rts>,
+				<&qupv3_se3_default_tx>, <&qupv3_se3_default_rx>;
+			pinctrl-1 = <&qupv3_se3_cts>, <&qupv3_se3_rts>,
+				<&qupv3_se3_tx>, <&qupv3_se3_rx>;
+			pinctrl-2 = <&qupv3_se3_cts>, <&qupv3_se3_rts>,
+				<&qupv3_se3_tx>, <&qupv3_se3_default_rx>;
+			pinctrl-3 = <&qupv3_se3_default_cts>, <&qupv3_se3_default_rts>,
+				<&qupv3_se3_default_tx>, <&qupv3_se3_default_rx>;
+			qcom,wrapper-core = <&qupv3_0>;
+			qcom,wakeup-byte = <0xFD>;
+			status = "ok";
+		};
+        };
+rpm-regulator-ldoa8 {
+        compatible = "qcom,rpm-smd-regulator-resource";
+        qcom,resource-name = "ldoa";
+        qcom,resource-id = <8>;
+        L8A: regulator-l8 {
+            compatible = "qcom,rpm-smd-regulator";
+            regulator-name = "pm6125_l8";
+            qcom,set = <3>;
+            regulator-min-microvolt = <400000>;
+            regulator-max-microvolt = <728000>;
+            qcom,init-voltage = <704000>;
+        };
+    };
+rpm-regulator-ldoa9 {
+        compatible = "qcom,rpm-smd-regulator-resource";
+        qcom,resource-name = "ldoa";
+        qcom,resource-id = <9>;
+        L9A: regulator-l9 {
+            compatible = "qcom,rpm-smd-regulator";
+            regulator-name = "pm6125_l9";
+            qcom,set = <3>;
+            regulator-min-microvolt = <1504000>;
+            regulator-max-microvolt = <2000000>;
+            qcom,init-voltage = <1800000>;
+        };
+    };
+rpm-regulator-ldoa16 {
+        compatible = "qcom,rpm-smd-regulator-resource";
+        qcom,resource-name = "ldoa";
+        qcom,resource-id = <16>;
+        L16A: regulator-l16 {
+            compatible = "qcom,rpm-smd-regulator";
+            regulator-name = "pm6125_l16";
+            qcom,set = <3>;
+            regulator-min-microvolt = <1700000>;
+            regulator-max-microvolt = <1900000>;
+            qcom,init-voltage = <1700000>;
+        };
+    };
+rpm-regulator-ldoa17 {
+        compatible = "qcom,rpm-smd-regulator-resource";
+        qcom,resource-name = "ldoa";
+        qcom,resource-id = <17>;
+        L17A: regulator-l17 {
+            compatible = "qcom,rpm-smd-regulator";
+            regulator-name = "pm6125_l17";
+            qcom,set = <3>;
+            regulator-min-microvolt = <1220000>;
+            regulator-max-microvolt = <1304000>;
+            qcom,init-voltage = <1220000>;
+        };
+    };
+rpm-regulator-ldoa23 {
+        compatible = "qcom,rpm-smd-regulator-resource";
+        qcom,resource-name = "ldoa";
+        qcom,resource-id = <23>;
+        L23A: regulator-l23 {
+            compatible = "qcom,rpm-smd-regulator";
+            regulator-name = "pm6125_l23";
+            qcom,set = <3>;
+            regulator-min-microvolt = <3200000>;
+            regulator-max-microvolt = <3400000>;
+            qcom,init-voltage = <3200000>;
+        };
+    };
+	modem_pas: remoteproc-mss@6080000 {
+		compatible = "qcom,khaje-modem-pas";
+		reg = <0x6080000 0x100>;
+		legacy-wlan;
+
+		clocks = <&rpmcc RPM_SMD_XO_CLK_SRC>;
+		clock-names = "xo";
+
+		cx-supply = <&VDD_CX_LEVEL>;
+		cx-uV-uA = <RPMH_REGULATOR_LEVEL_TURBO 100000>;
+		reg-names = "vdd_cx";
+
+		memory-region = <&pil_modem_mem>;
+
+		/* Inputs from mss */
+		interrupts-extended = <&intc 0 307 1>,
+				<&modem_smp2p_in 0 0>,
+				<&modem_smp2p_in 2 0>,
+				<&modem_smp2p_in 1 0>,
+				<&modem_smp2p_in 3 0>,
+				<&modem_smp2p_in 7 0>;
+
+		interrupt-names = "wdog",
+				"fatal",
+				"handover",
+				"ready",
+				"stop-ack",
+				"shutdown-ack";
+
+		/* Outputs to mss */
+		qcom,smem-states = <&modem_smp2p_out 0>;
+		qcom,smem-state-names = "stop";
+
+		glink-edge {
+			qcom,remote-pid = <1>;
+			transport = "smem";
+			mboxes = <&apcs_glb 12>;
+			mbox-names = "mpss_smem";
+			interrupts = <GIC_SPI 68 IRQ_TYPE_EDGE_RISING>;
+
+			label = "modem";
+			qcom,glink-label = "mpss";
+
+			qcom,modem_qrtr {
+				qcom,glink-channels = "IPCRTR";
+				qcom,intents = <0x800  5
+						0x2000 3
+						0x4400 2>;
+			};
+
+			qcom,msm_fastrpc_rpmsg {
+				compatible = "qcom,msm-fastrpc-rpmsg";
+				qcom,glink-channels = "fastrpcglink-apps-dsp";
+				qcom,intents = <0x64 64>;
+			};
+
+			qcom,modem_ds {
+				qcom,glink-channels = "DS";
+				qcom,intents = <0x4000 2>;
+			};
+		};
+	};
+	qcom,smp2p-modem {
+		compatible = "qcom,smp2p";
+		qcom,smem = <435>, <428>;
+		interrupts = <GIC_SPI 70 IRQ_TYPE_EDGE_RISING>;
+		mboxes = <&apcs_glb 14>;
+		qcom,local-pid = <0>;
+		qcom,remote-pid = <1>;
+
+		modem_smp2p_out: master-kernel {
+			qcom,entry-name = "master-kernel";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		modem_smp2p_in: slave-kernel {
+			qcom,entry-name = "slave-kernel";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		smp2p_ipa_1_out: qcom,smp2p-ipa-1-out {
+			qcom,entry-name = "ipa";
+			#qcom,smem-state-cells = <1>;
+		};
+
+		/* ipa - inbound entry from mss */
+		smp2p_ipa_1_in: qcom,smp2p-ipa-1-in {
+			qcom,entry-name = "ipa";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		smp2p_wlan_1_in: qcom,smp2p-wlan-1-in {
+			qcom,entry-name = "wlan";
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+	};
+	bluetooth: bt_wcn3990 {
+		compatible = "qca,wcn3990";
+		qca,bt-sw-ctrl-gpio = <&tlmm 87 0>; /* SW_CTRL */
+		qca,bt-vdd-io-supply =   <&L9A>;  /* IO */
+		qca,bt-vdd-core-supply = <&L17A>; /* RFA */
+		qca,bt-vdd-pa-supply =   <&L23A>; /* CH0 */
+		qca,bt-vdd-xtal-supply = <&L16A>; /* XO */
+
+		qca,bt-vdd-io-voltage-level = <1700000 1900000>;
+		qca,bt-vdd-core-voltage-level = <1304000 1304000>;
+		qca,bt-vdd-pa-voltage-level = <3000000 3312000>;
+		qca,bt-vdd-xtal-voltage-level = <1700000 1900000>;
+
+		qca,bt-vdd-io-current-level = <1>; /* LPM/PFM */
+		qca,bt-vdd-core-current-level = <1>; /* LPM/PFM */
+		qca,bt-vdd-pa-current-level = <1>; /* LPM/PFM */
+		qca,bt-vdd-xtal-current-level = <1>; /* LPM/PFM */
+	};
+	icnss: qcom,icnss@C800000 {
+		compatible = "qcom,icnss";
+		reg = <0xC800000 0x800000>,
+		      <0xb0000000 0x10000>;
+		reg-names = "membase", "smmu_iova_ipa";
+		iommus = <&apps_smmu 0x1A0 0x1>;
+		interrupts = <GIC_SPI 358 IRQ_TYPE_LEVEL_HIGH /* CE0 */ >,
+			     <GIC_SPI 359 IRQ_TYPE_LEVEL_HIGH /* CE1 */ >,
+			     <GIC_SPI 360 IRQ_TYPE_LEVEL_HIGH /* CE2 */ >,
+			     <GIC_SPI 361 IRQ_TYPE_LEVEL_HIGH /* CE3 */ >,
+			     <GIC_SPI 362 IRQ_TYPE_LEVEL_HIGH /* CE4 */ >,
+			     <GIC_SPI 363 IRQ_TYPE_LEVEL_HIGH /* CE5 */ >,
+			     <GIC_SPI 364 IRQ_TYPE_LEVEL_HIGH /* CE6 */ >,
+			     <GIC_SPI 365 IRQ_TYPE_LEVEL_HIGH /* CE7 */ >,
+			     <GIC_SPI 366 IRQ_TYPE_LEVEL_HIGH /* CE8 */ >,
+			     <GIC_SPI 367 IRQ_TYPE_LEVEL_HIGH /* CE9 */ >,
+			     <GIC_SPI 368 IRQ_TYPE_LEVEL_HIGH /* CE10 */ >,
+			     <GIC_SPI 369 IRQ_TYPE_LEVEL_HIGH /* CE11 */ >;
+		qcom,wlan-msa-fixed-region = <&wlan_msa_mem>;
+		qcom,wlan;
+		qcom,iommu-dma-addr-pool = <0xa0000000 0x10000000>;
+		qcom,iommu-dma = "fastmap";
+		qcom,iommu-faults = "stall-disable", "HUPCF";
+		qcom,iommu-geometry = <0xa0000000 0x10010000>;
+		vdd-cx-mx-supply = <&L8A>;
+		vdd-1.8-xo-supply = <&L16A>;
+		vdd-1.3-rfa-supply = <&L17A>;
+		vdd-3.3-ch0-supply = <&L23A>;
+		qcom,vdd-cx-mx-config = <640000 640000>;
+		qcom,vdd-3.3-ch0-config = <3000000 3312000>;
+		qcom,smp2p_map_wlan_1_in {
+			interrupts-extended = <&smp2p_wlan_1_in 0 0>,
+					      <&smp2p_wlan_1_in 1 0>;
+			interrupt-names = "qcom,smp2p-force-fatal-error",
+					  "qcom,smp2p-early-crash-ind";
+		};
+	};
+    };
+};

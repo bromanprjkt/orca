@@ -2,6 +2,58 @@
 
 Pengujian 28 Desember 2026 mencakup kompilasi silang, perakitan Alpine, boot kernel ORCA pada QEMU dan pemuatan shell. Hasil berlaku untuk input yang direkam dalam manifes setiap run. Gunakan [panduan pengujian](TESTING.md) untuk menilai revisi lain.
 
+## Integrasi Wayland dan perluasan driver, 1 Januari 2027
+
+Seluruh 283 uji unit Python pada revisi integrasi lulus tanpa kasus yang dilewati, menggunakan sumber kernel terkunci untuk fixture ADSP dan libfdt. Pemeriksaan workflow, sintaks shell dan whitespace lulus. Kedua DTB Topaz serta Tapas cocok dengan hash manifes. Uji negatif unduhan mengeluarkan satu `ResourceWarning` pembersihan objek HTTPError pada Python 3.14 host. Log tetap disimpan dan tidak memuat kegagalan kasus uji. Build CI serta pengujian fisik revisi integrasi dicatat setelah tersedia.
+
+Profil grafis menambahkan server Qt Wayland Compositor pada proses shell dan paket Firefox ARM64 bertanda tangan. Resolver memeriksa tepat 213 paket gabungan dari sistem dasar, layanan mobile dan lapisan browser. Image grafis memakai ext4 2 GiB, sementara profil konsol tetap 512 MiB. Setiap profil memeriksa ukuran berkas serta superblock. Dua font DejaVu yang sudah terkunci dalam runtime Qt disediakan juga pada direktori font sistem. Lingkungan aplikasi eksternal dibersihkan dari jalur Qt privat dan pemilihan backend layar milik compositor. Konfigurasi sandbox bawaan Firefox tidak dinonaktifkan.
+
+**`INTEGRATION_TESTED` pada x86_64 untuk sesi Wayland.** Seluruh 34 hasil Qt Test offscreen lulus tanpa kegagalan atau kasus yang dilewati. Enam hasil uji terarah dan 24 uji unit boot juga lulus. Fixture klien terpisah memeriksa fokus, pointer, sentuhan, pelepasan saat lock dan urutan tombol alamat dasar. Fallback teks memakai modul compose dengan `NoProtocol` yang diperiksa eksplisit. Pengiriman commit text-input-v3 ke Firefox riil belum diuji.
+
+Pemasangan Firefox pada salinan rootfs terisolasi memverifikasi checksum, tanda tangan dan metadata seluruh 110 APK tambahan. Resolver offline menerima 213 paket. Pemeriksaan loader Firefox serta libxul lulus, dan QEMU user menjalankan Firefox ARM64 dengan hasil `Mozilla Firefox 161.0.1`. QEMU mencatat kegagalan `CanCreateUserNamespace` dengan `EINVAL`, meski proses versi keluar 0. Hasil ini belum membuktikan browser grafis atau fungsi sandbox pada Topaz. Batas unduhan 8 MiB yang semula menggagalkan APK Firefox berhasil direproduksi, lalu diganti transfer streaming terbatas 256 MiB dengan checksum serta publikasi atomik.
+
+Runtime privat Qt menambahkan QtMultimedia dan plugin FFmpeg dari paket yang dikunci pada lapisan phone. Sebanyak 20 uji unit lulus. Dua APK Multimedia diverifikasi tanda tangan serta metadatanya dan delapan berkas runtime cocok byte per byte. Pemilihan produksi menghasilkan 286 berkas, termasuk pustaka PulseAudio privat. Pemeriksaan dependensi ELF serta impor QML QtQuick dan QtMultimedia lulus melalui QEMU user memakai payload terpilih. Shell ARM64 cache pada pemeriksaan tersebut mendahului perubahan sumber terbaru. Kompilasi silang final serta fungsi kamera, speaker dan mikrofon fisik belum tercakup.
+
+Pemeriksaan clipboard independen mereproduksi transfer selection sesudah lock pada implementasi awal walaupun fokus keyboard sudah kosong. Implementasi baru mencabut fokus seat serta memutus semua klien saat lock. Uji ulang menerima putusnya koneksi, daftar klien kosong dan tidak adanya transfer. Konsekuensinya Firefox harus dibuka kembali setelah unlock. Uji ini belum menguji scanout fisik setelah compositor dihentikan mendadak. Shell dan aplikasi masih memakai UID yang sama dengan akses node layar serta input, sehingga isolasi aplikasi penuh belum dijamin.
+
+Lima port tambahan meliputi MDT64, binding WLAN Khaje, adaptor radio, adaptor layanan GPR dan descriptor ADSP beserta power domain audio. Seluruh 21 port diterapkan melalui perakit produksi tanpa fuzz dengan pemeriksaan hash hasil setiap tahap. Konfigurasi efektif userdebug menerima adaptor radio, audio, namespace pengguna dan opsi GPU baru. SHA-256 konfigurasi adalah `872d9812460733da5b9189e36a649648007d473b29e2034d5105d8e4d59953c6`.
+
+Fixture produksi menguji overlay framebuffer, input, UFS, GPU, radio serta GPR. Rangkaian akhir lulus, termasuk 4.360 pemeriksaan GPR. Percobaan radio awal melewati tenggat fixture host sepuluh detik. Rangkaian akhir memakai optimisasi host dan tenggat 120 detik untuk fixture radio serta audio. Tenggat driver dan layanan perangkat tidak dilonggarkan. Catatan kegagalan awal dipertahankan.
+
+Pemuat MDT64 mempertahankan jalur ELF32 dan autentikasi PAS. Layanan runtime memeriksa partisi UFS, metadata, batas reservasi serta kelengkapan segmen firmware lokal sebelum meminta start modem. Pencarian dan start berjalan dengan tenggat terpisah di latar belakang. Status `running` belum membuktikan registrasi SIM atau fungsi RF. Bluetooth memakai baud 2 Mbps yang dapat dibagi tepat oleh clock GENI tersedia. Firmware Bluetooth serta board WLAN yang cocok dengan Topaz belum terverifikasi.
+
+Adaptor GPR memeriksa domain ADSP, kanal `adsp_apps`, layanan APM dan PRM serta supplier IOMMU. Descriptor PAS ADSP dan domain daya audio tersedia, tetapi pemilihan berkas firmware ADSP serta start belum diadaptasi. DMA APM dan backend DAI tetap nonaktif. Sound card, speaker serta mikrofon belum dapat dinyatakan berfungsi. CAMSS upstream belum memiliki kecocokan Khaje TFE530 yang terbukti. Nama keluarga sensor dari Android belum menetapkan model, bus, alamat dan urutan dayanya, sehingga driver sensor yang diperkirakan tidak dipaksakan.
+
+## Uji USB build 53091437145, 1 Januari 2027
+
+Run `53091437145`, percobaan pertama, untuk revisi `cb8dcfe1b099b1dbff475ef7071a528ab028618f` meluluskan rootfs, Qt ARM64, kernel dan paket boot. Pemeriksaan lokal menerima digest arsip, sumber, manifes, konfigurasi kernel tertanam, konsistensi ext4 serta pasangan rootfs dan boot. Log kernel tidak memuat peringatan atau kesalahan. Kegagalan USB pada beberapa transfer awal dipertahankan sebagai bukti. Transkrip pemasangan berikutnya mengonfirmasi penghapusan `userdata`, pengiriman dan penulisan seluruh 45 bagian rootfs, penulisan `boot_a` serta reboot. Slot `b` dan pemilihan slot dipertahankan. Pembacaan balik seluruh partisi belum dilakukan.
+
+| Artefak | Byte | SHA-256 |
+|---|---:|---|
+| `userdata.ext4` | 536.870.912 | `3c78100432252a32670a4de3b2c2f4afedd9ddbc097887aa38dd296cf868c7f6` |
+| `boot.img` | 26.681.344 | `e21694a1e41c7a1bbc1e8ac3b09cbb44076017157e0c51b8be4184fc0fdf48fe` |
+
+**`PHYSICAL_DEVICE_TESTED` untuk boot, USB serta pembacaan sebagian telemetri daya.** Pembacaan langsung protokol USB ORCA pada uptime sekitar 309 detik menghasilkan laporan lengkap dengan SHA-256 `5046afefb0c91c811a91090f43c36635abd59551bf14d6cf4ea1a29b7fde22b8`. Identitas `topaz-userdebug-ac348892381a-qt-arm64-4581ac5e62d7` cocok dengan rootfs terverifikasi. Root ext4 terpasang baca-tulis dan OpenRC mencapai runlevel `default`.
+
+| Subsistem | Pengamatan langsung | Batas hasil |
+|---|---|---|
+| GPUCC dan SMMU GPU | GPUCC Khaje terikat. SMMU GPU terikat dengan empat stream group dan lima context bank. Adaptor menyatakan DT Adreno 610.1 siap pada OPP 320 MHz. | Pengikatan supplier belum membuktikan eksekusi GPU. |
+| Adreno dan tampilan | Probe Adreno gagal dengan `-22`. Node render tidak tersedia dan Qt memakai linuxfb, DRM dumb buffer serta rasterisasi CPU. | Akselerasi perangkat keras belum berhasil. Median interval frame sekitar 46,71–59,95 ms dan P95 105–117 ms pada laporan langsung. |
+| Firmware | Shader ZAP lokal ditemukan melalui vendor baca saja. | Autentikasi dan eksekusi shader melalui DRM MSM belum terverifikasi. |
+| Daya | SM5602 dan monitor pengisian terikat. Tegangan terbaca 4.444.000 µV, jumlah siklus 83, USB online dan status `Charging`. | Kapasitas belum terbaca. Pengukuran arus, laju pengisian, kecocokan baterai serta proteksi suhu belum diuji. Driver ORCA tetap membaca register saja. |
+| Input | FTS tidak melaporkan kesalahan I²C atau dekoder. Power, resin dan GPIO terdaftar. Penghitung kedua arah volume tersedia. | Efek volume pada keluaran audio belum diuji karena sound card belum terdaftar. |
+| Radio dan multimedia | Sound card, Wi-Fi, Bluetooth, WWAN dan remoteproc belum terdaftar. | Jumlah kesalahan nol tidak membuktikan subsistem aktif. |
+
+### Koreksi inisialisasi GPU dan pembacaan kapasitas
+
+Pesan kegagalan registrasi GPU cooling muncul sebelum probe Adreno gagal. Pemeriksaan alur sumber menunjukkan bahwa `msm_devfreq_init()` tidak meneruskan kegagalan cooling sebagai hasil probe. Pesan tersebut belum menetapkan penyebab kegagalan fatal `-22`. Konfigurasi yang terpasang belum memilih `DEVFREQ_THERMAL`. Koreksi memilih driver tersebut dan menyediakan dua sel cooling pada node GPU, dengan OPP tetap 320 MHz. Ini belum memvalidasi proteksi termal perangkat.
+
+Tabel mesin `qcom_ubwc_config_get_data()` pada Linux terkunci belum memuat Khaje atau SM6225. Ketidakcocokan tersebut menghasilkan `-EINVAL` dan diteruskan oleh inisialisasi A6xx. Referensi GPU Khaje mengunci UBWC 1.0 dan highest bank bit 14. Patch menambahkan kedua compatible ke konfigurasi upstream yang sesuai serta mempertahankan pembacaan SMEM dan penanganan kesalahannya. Dugaan hubungan dengan kegagalan fisik masih perlu dibuktikan setelah pemasangan. Log baru membedakan tahap address space, core Adreno, GMU dan UBWC. Filter USB juga mempertahankan pesan UBWC.
+
+Harness yang memakai tabel serta fungsi UBWC produksi mereproduksi penolakan Khaje sebelum koreksi dan lulus setelah koreksi pada native, ASan serta UBSan. Kasus mencakup kegagalan SMEM, mesin tidak dikenal, override bank bit dan kegagalan alokasi. Fixture overlay GPU produksi dengan properti cooling lulus pada native serta kedua sanitizer. Objek `msm_gpu`, `a6xx_gpu`, `ubwc_config` dan `devfreq_cooling` lulus kompilasi AArch64 tanpa diagnostik dengan konfigurasi efektif userdebug. Pemeriksaan ELF mengonfirmasi objek relocatable AArch64. Patch diterapkan tanpa fuzz pada salinan sumber yang cocok dengan checksum upstream. Hasil ini belum mencakup link Image atau eksekusi GPU fisik revisi baru.
+
+Dekoder SOC SM5602 kini mempertahankan nilai pecahan sign-magnitude dan menjepit nilai positif di atas 100 persen sesuai referensi Xiaomi. Nilai sentinel, tanda negatif dan kegagalan kesiapan tetap ditolak. Diagnostik membedakan kesalahan transaksi dari sampel yang ditolak tanpa mencetak register mentah. Uji batas yang sebelumnya gagal, pemeriksaan domain dekoder, ASan, UBSan serta kompilasi AArch64 lulus. Sampel fisik yang menyebabkan kapasitas tidak terbaca belum tersedia, sehingga penyebab pada unit belum dipastikan.
+
 ## Uji USB build 53013369215, 1 Januari 2027
 
 Run `53013369215` untuk revisi `c59a975d79de` meluluskan tahap rootfs, Qt ARM64, kernel dan perakitan boot. Ketiga arsip yang diperlukan cocok dengan digest GitHub. Pemeriksaan lokal juga meluluskan manifes, sumber, konfigurasi tertanam, ext4 dan pasangan rootfs dengan kontainer boot. Log kompilasi kernel tidak memuat peringatan atau kesalahan. Transkrip Fastboot mengonfirmasi penghapusan `userdata`, penulisan seluruh 45 bagian rootfs, penulisan `boot_a` dan reboot. Perintah tersebut mempertahankan slot `b`. Pembacaan balik seluruh partisi belum dilakukan.

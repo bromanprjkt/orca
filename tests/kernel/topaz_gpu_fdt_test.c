@@ -261,6 +261,7 @@ int main(int argc, char **argv)
 	assert(!fdt_overlay_apply(tree, overlay));
 	gpu = node(gpu_path);
 	assert(!fdt_node_check_compatible(tree, gpu, "qcom,adreno-610.1"));
+	assert(topaz_fdt_u32(tree, gpu, "#cooling-cells", 2));
 	assert(topaz_input_cells(tree, gpu, "iommus", (unsigned int[]){ mmu, 0, 1 }, 3));
 	assert(topaz_input_cells(tree, gpu, "interconnects", (unsigned int[]){ 100, 4, 100, 512 }, 4));
 	assert(cc == fdt_get_phandle(tree, node("/soc/clock-controller@5990000")));

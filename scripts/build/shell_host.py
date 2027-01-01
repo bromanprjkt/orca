@@ -21,12 +21,13 @@ PROJECT = ROOT / "ui/shell/orca.pro"
 TEST = ROOT / "tests/ui/shell_test.cpp"
 RESOURCES = PROJECT.with_name("shell.qrc")
 ASSETS = [PROJECT.parent / node.text for node in ET.parse(RESOURCES).iter("file")]
-SOURCES = [PROJECT, TEST, Path(__file__).resolve(), glass_shader.SPEC, Path(glass_shader.__file__),
+SOURCES = [PROJECT, TEST, TEST.with_name("wayland_fixture.h"), Path(__file__).resolve(), glass_shader.SPEC, Path(glass_shader.__file__),
            RESOURCES, PROJECT.with_name("main.cpp"),
            PROJECT.with_name("Inventory.h"), PROJECT.with_name("Memory.h"),
            PROJECT.with_name("PackageOps.h"), PROJECT.with_name("Terminal.h"),
            PROJECT.with_name("Battery.h"), PROJECT.with_name("Connectivity.h"),
            PROJECT.with_name("SystemInfo.h"), PROJECT.with_name("ScreenLock.h"), PROJECT.with_name("AppServices.h"),
+           PROJECT.with_name("WaylandHost.h"), PROJECT.with_name("ClientEnvironment.h"),
            PROJECT.with_name("FrameTiming.h"), PROJECT.with_name("DeviceKeys.h"), PROJECT.with_name("DisplayBrightness.h"),
            PROJECT.with_name("CpuAffinity.h"), PROJECT.with_name("TopazDisplay.h"),
            PROJECT.with_name("ZoneClock.h"), PROJECT.with_name("MobileRadio.h"), PROJECT.with_name("Fingerprint.h"), *ASSETS]

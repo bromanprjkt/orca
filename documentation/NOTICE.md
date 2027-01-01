@@ -1,5 +1,11 @@
 # Asal dan lisensi komponen
 
+## Compositor Wayland userdebug
+
+Pengembangan sesi Wayland memakai Qt Wayland Compositor dengan API XDG Shell dan integrasi Qt Quick. Modul tersebut tersedia menurut GPLv3 atau lisensi komersial Qt. Pemakaian paket sumber terbuka pada image laboratorium memerlukan pemenuhan ketentuan GPLv3 saat hasil didistribusikan. Ketentuan ini berlaku pada modul dan hasil gabungan yang terkait sesuai lisensinya. Penetapan lisensi umum sumber ORCA tetap terbuka dan tidak berubah melalui pemilihan komponen ini.
+
+Firefox memakai ketentuan MPL-2.0 serta lisensi dependensinya yang dicatat dalam manifes paket. Sandbox browser tetap diperlukan. Ketersediaan paket dan kelulusan kompilasi tidak membuktikan kompatibilitas browser atau keamanan penguncian sesi pada Topaz.
+
 ## Kernel Linux
 
 [Manifes kernel](../build/kernel/linux.json) mengunci Linux 7.3.11, revisi sumber, arsip dan hash. [Teks GPL versi 2](../LICENSES/GPL-2.0) berasal dari `LICENSES/preferred/GPL-2.0` dalam arsip Linux yang diperiksa. SHA-256 salinan tersebut adalah `8780e78a1a737e127f25a65f6d95269bffd36158dc261114de7859b490bfc5aa`.
@@ -37,6 +43,8 @@ Lisensi umum untuk bagian ORCA lainnya masih perlu ditetapkan sebelum [rilis](RE
 [Alat verifikasi metadata lab](../build/security/openssl.json) mengunci OpenSSL 3.5.10 x86_64 dengan lisensi Apache-2.0 serta loader musl dengan lisensi MIT dari paket Alpine resmi. Penyiap hanya memakai executable dan pustaka terpilih dalam direktori privat host. Paket, ELF dan sumber resep aports dicatat beserta checksum. Alat ini tidak ditambahkan ke image ponsel. Bootstrap memakai apk statis terkunci yang lisensinya tercatat pada manifes rootfs. Tinjau kewajiban lisensi dan penyediaan sumber sebelum mendistribusikan bundel host tersebut.
 
 ## Layanan perangkat Topaz
+
+Port MDT64, adaptor radio, adaptor GPR serta descriptor ADSP memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi, hash referensi dan hash hasil patch. Header indeks domain audio menyediakan pilihan GPL-2.0-only atau BSD-2-Clause. Firmware modem tetap berasal dari partisi perangkat baca saja dan tidak dimasukkan ke repositori maupun artefak CI.
 
 [Manifes paket grafis](../build/rootfs/topaz-mobile.json) mencatat versi, repositori, commit aports, SHA-256 dan lisensi tiap paket Alpine ARM64 tambahan. Alamat mirror serta kunci verifikasi mengikuti [manifes dasar](../build/rootfs/alpine.json). Tinjau kewajiban tiap paket sebelum redistribusi. Image tidak menyertakan firmware radio, ZAP, templat biometrik atau data kalibrasi perangkat.
 

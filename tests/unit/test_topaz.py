@@ -78,7 +78,8 @@ class TopazTest(unittest.TestCase):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
             source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts", "boot_display", "topaz_input",
-                                           "topaz_usb", "topaz_gpu", "adreno_khaje", "rpm_power") else "xiaomi"
+                                           "topaz_usb", "topaz_gpu", "adreno_khaje", "rpm_power",
+                                           "topaz_radio", "topaz_audio", "audio_pas") else "xiaomi"
             self.assertIn(pins[source]["commit"], kernel.SPEC[name]["reference"])
 
     def test_fingerprint_irq_never_enables_biometric_access(self):

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+
+&{/soc/remoteproc-adsp@ab00000/glink-edge/qcom,gpr} {
+	compatible = "qcom,gpr";
+	qcom,domain = <2>;
+	qcom,glink-channels = "adsp_apps";
+	qcom,intents = <512 20>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	/* Downstream local ports 3 and 7 address remote APM 1 and PRM 2. */
+	service@1 {
+		compatible = "qcom,q6apm";
+		reg = <1>;
+		#sound-dai-cells = <0>;
+
+		/* Retain the documented stream without creating a DMA consumer. */
+		dais {
+			compatible = "qcom,q6apm-dais";
+			iommus = <0 0x1c1 0>;
+			status = "disabled";
+		};
+
+		bedais {
+			compatible = "qcom,q6apm-lpass-dais";
+			#sound-dai-cells = <1>;
+			status = "disabled";
+		};
+	};
+
+	service@2 {
+		compatible = "qcom,q6prm";
+		reg = <2>;
+
+		clock-controller {
+			compatible = "qcom,q6prm-lpass-clocks";
+			#clock-cells = <2>;
+		};
+	};
+};

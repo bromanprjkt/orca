@@ -824,6 +824,14 @@
       "sha256": "23d6a00607cfaa0f3be1a63dc0aad938949270b0cb7168071e1e8c2bb982f286",
       "version": "6.12.1-r0"
     },
+    "qt6-qtwayland-dev": {
+      "aports_commit": "dc470b1c8837558f4b746a387eda619fa409f433",
+      "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+      "repo": "community",
+      "role": "headers",
+      "sha256": "c86bb605a84e618c4add1c0948c15195b80fc1530f40faee9328ea8cf4a12593",
+      "version": "6.12.1-r0"
+    },
     "spirv-tools": {
       "aports_commit": "b88f47732da41328dbfb110d3e555a0e14228716",
       "license": "Apache-2.0",

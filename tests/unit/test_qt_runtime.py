@@ -5,13 +5,73 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
 import qt_runtime
+import topaz_qt
 
 
 class QtRuntimeTests(unittest.TestCase):
+    def test_topaz_identity_covers_multimedia_package_lock(self):
+        arm = qt_runtime.shell_arm64
+        source = qt_runtime.digest_files(ROOT, [*arm.SOURCES, arm.PHONE])
+        self.assertEqual(topaz_qt.identity()["source_sha256"], source)
+        self.assertEqual(topaz_qt.identity()["build_id"], "qt-arm64-" + source[:12])
+
+    def test_multimedia_selection_resolves_private_pulseaudio(self):
+        plugin = "multimedia/libffmpegmediaplugin.so"
+        qml = "lib/qt6/qml/QtMultimedia/"
+        dependencies = {"libffmpegmediaplugin.so": ["libavformat.so.63"],
+                        "libquickmultimediaplugin.so": ["libQt6MultimediaQuick.so.6"],
+                        "libQt6MultimediaQuick.so.6": ["libQt6Multimedia.so.6"],
+                        "libQt6Multimedia.so.6": ["libpulse.so.0"],
+                        "libpulse.so.0": ["libpulsecommon-17.0.so"],
+                        "libpulsecommon-17.0.so": ["libc.musl-aarch64.so.1"]}
+        files = {"usr/bin/orca-shell", "lib/" + qt_runtime.LOADER,
+                 "usr/share/fonts/dejavu/DejaVuSans.ttf", "usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+                 "usr/share/icu/78.3/icudt78l.dat", "usr/lib/qt6/plugins/" + plugin,
+                 "usr/" + qml + "Video.qml", "usr/" + qml + "libquickmultimediaplugin.so",
+                 "usr/lib/libcrypto.so.3", "usr/lib/libavformat.so.63",
+                 "usr/lib/libQt6MultimediaQuick.so.6", "usr/lib/libQt6Multimedia.so.6",
+                 "usr/lib/libpulse.so.0", "usr/lib/pulseaudio/libpulsecommon-17.0.so",
+                 "usr/bin/firefox", "usr/lib/libQt6Test.so.6"}
+        files.update("usr/lib/qt6/qml/" + module + "/qmldir" for module in qt_runtime.MODULES)
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            with tarfile.open(folder / "runtime.tar", "w") as archive:
+                for name in sorted(files):
+                    entry = tarfile.TarInfo(name)
+                    entry.size = 7
+                    archive.addfile(entry, io.BytesIO(b"fixture"))
+            with tarfile.open(folder / "runtime.tar") as archive, \
+                    patch.object(qt_runtime, "needed", side_effect=lambda path, dest: dependencies.get(path.name, [])):
+                qt_runtime.select_files(archive, folder / "client", (plugin,))
+            selected = {str(path.relative_to(folder / "client")) for path in (folder / "client").rglob("*")
+                        if path.is_file()}
+            self.assertTrue({qml + "qmldir", qml + "Video.qml", qml + "libquickmultimediaplugin.so",
+                             "lib/qt6/plugins/" + plugin, "lib/libavformat.so.63",
+                             "lib/libQt6MultimediaQuick.so.6", "lib/libQt6Multimedia.so.6",
+                             "lib/libpulse.so.0", "lib/libpulsecommon-17.0.so"} <= selected)
+            self.assertNotIn("bin/firefox", selected)
+            self.assertNotIn("lib/libQt6Test.so.6", selected)
+
+    def test_pulseaudio_runpath_is_limited_to_locked_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            dest = Path(temporary)
+            library = dest / "lib/libpulse.so.0"
+            for directory in ("/usr/lib/pulseaudio", "/tmp/pulseaudio"):
+                elf = ("Machine: AArch64\n"
+                       "(NEEDED) Shared library: [libpulsecommon-17.0.so]\n"
+                       f"(RUNPATH) Library runpath: [{directory}]\n")
+                with patch.object(qt_runtime.subprocess, "check_output", return_value=elf):
+                    if directory == "/usr/lib/pulseaudio":
+                        self.assertEqual(qt_runtime.needed(library, dest), ["libpulsecommon-17.0.so"])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "search path"):
+                            qt_runtime.needed(library, dest)
+
     def test_mixed_and_stale_inputs_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

@@ -15,10 +15,12 @@ import shell_arm64
 RUNTIME = "orca-phone-runtime.tar"
 LOADER = "ld-musl-aarch64.so.1"
 PRIVATE_PATHS = {"libproxy.so.1": "/usr/lib/libproxy", "libpxbackend-1.0.so": "/usr/lib/libproxy",
-                 "libLLVM.so.23.1": "/usr/lib/llvm23"}
+                 "libLLVM.so.23.1": "/usr/lib/llvm23", "libpulse.so.0": "/usr/lib/pulseaudio",
+                 "libpulsecommon-17.0.so": "/usr/lib/pulseaudio"}
 MODULES = ("QML", "QtCore", "QtQml", "QtQml/Models", "QtQml/WorkerScript", "QtQuick", "QtQuick/Window",
            "QtQuick/Layouts", "QtQuick/Templates", "QtQuick/Controls", "QtQuick/Controls/impl",
-           "QtQuick/Controls/Basic", "QtQuick/Controls/Basic/impl")
+           "QtQuick/Controls/Basic", "QtQuick/Controls/Basic/impl",
+           "QtWayland/Compositor", "QtWayland/Compositor/XdgShell", "QtMultimedia")
 
 
 def digest(path):
@@ -103,8 +105,8 @@ def select_files(archive, dest, plugins):
         path = dest / "lib" / lib
         if path.exists() or lib == "libc.musl-aarch64.so.1":
             continue
-        if lib == "libpxbackend-1.0.so":
-            name = "usr/lib/libproxy/" + lib
+        if lib in ("libpxbackend-1.0.so", "libpulsecommon-17.0.so"):
+            name = PRIVATE_PATHS[lib].lstrip("/") + "/" + lib
         else:
             name = "usr/lib/" + lib if "usr/lib/" + lib in members else "lib/" + lib
         copy_member(archive, name, path)

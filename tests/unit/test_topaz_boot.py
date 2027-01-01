@@ -112,12 +112,12 @@ class BootBundleTests(unittest.TestCase):
 
     def test_qt_evidence_requires_each_case_and_correct_platform(self):
         version = qt.identity()["qt"]
-        text = f'--boot arm64-little_endian "offscreen" {version}\n'
+        text = f'--boot --wayland-server arm64-little_endian "offscreen" {version}\n'
         for case in ("initTestCase", *qt.CASES, "cleanupTestCase"):
             text += f"PASS   : ShellTest::{case}()\n"
         text += f"Totals: {len(qt.CASES) + 2} passed, 0 failed, 0 skipped, 0 blacklisted,"
         qt.check_log(text, version)
-        for word in ("--boot", "arm64", "offscreen", "0 skipped", *qt.CASES):
+        for word in ("--boot", "--wayland-server", "arm64", "offscreen", "0 skipped", *qt.CASES):
             with self.subTest(word=word), self.assertRaises(ValueError):
                 qt.check_log(text.replace(word, "missing"), version)
         with patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2",

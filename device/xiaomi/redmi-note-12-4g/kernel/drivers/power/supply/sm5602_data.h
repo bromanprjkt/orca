@@ -33,8 +33,11 @@ static inline int sm5602_decode(unsigned int reg, __u16 raw)
 		return -ENODATA;
 	switch (reg) {
 	case SM5602_SOC:
-		if (raw > 100 * 256)
+		/* Signed magnitude, eight fractional bits. Cap positive SOC at 100%. */
+		if (raw & 0x8000)
 			return -ENODATA;
+		if (raw >= 100 * 256)
+			return 100;
 		return raw >> 8;
 	case SM5602_VOLTAGE:
 		/* Signed magnitude relative to 2700 mV. sysfs uses microvolts. */

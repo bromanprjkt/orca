@@ -1,0 +1,157 @@
+--- a/drivers/soc/qcom/mdt_loader.c
++++ b/drivers/soc/qcom/mdt_loader.c
+@@ -18,6 +18,8 @@
+ #include <linux/sizes.h>
+ #include <linux/slab.h>
+ #include <linux/soc/qcom/mdt_loader.h>
++
++#include "mdt-loader-elf64.h"
+ 
+ static bool mdt_header_valid(const struct firmware *fw)
+ {
+@@ -489,6 +491,9 @@
+ 	void __iomem *mem_region;
+ 	int ret;
+ 
++	if (fw && fw->data && fw->size > EI_CLASS && fw->data[EI_CLASS] == ELFCLASS64)
++		return qcom_mdt64_pas_load(ctx, fw, firmware, reloc_base);
++
+ 	ret = __qcom_mdt_pas_init(ctx->dev, fw, firmware, ctx->pas_id, ctx->mem_phys, ctx);
+ 	if (ret)
+ 		return ret;
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -34,6 +34,9 @@
+ #include "qcom_q6v5.h"
+ #include "remoteproc_internal.h"
+ 
++#include <linux/soc/qcom/mdt-elf64.h>
++#include <dt-bindings/power/qcom-rpmpd.h>
++
+ #define QCOM_PAS_DECRYPT_SHUTDOWN_DELAY_MS	100
+ 
+ #define MAX_ASSIGN_COUNT 3
+@@ -48,9 +51,11 @@
+ 	int lite_dtb_pas_id;
+ 	unsigned int minidump_id;
+ 	bool auto_boot;
++	bool uses_elf64;
+ 	bool decrypt_shutdown;
+ 
+ 	char **proxy_pd_names;
++	unsigned int proxy_pd_state;
+ 
+ 	const char *load_state;
+ 	const char *ssr_name;
+@@ -81,6 +86,8 @@
+ 	struct device *proxy_pds[3];
+ 
+ 	int proxy_pd_count;
++	unsigned int proxy_pd_state;
++	bool uses_elf64;
+ 
+ 	const char *dtb_firmware_name;
+ 	int pas_id;
+@@ -167,7 +174,7 @@
+ 	int i;
+ 
+ 	for (i = 0; i < pd_count; i++) {
+-		dev_pm_genpd_set_performance_state(pds[i], INT_MAX);
++		dev_pm_genpd_set_performance_state(pds[i], pas->proxy_pd_state ?: INT_MAX);
+ 		ret = pm_runtime_get_sync(pds[i]);
+ 		if (ret < 0) {
+ 			pm_runtime_put_noidle(pds[i]);
+@@ -465,6 +472,17 @@
+ 	void *output_rt;
+ 	size_t table_sz;
+ 	int ret;
++
++	if (pas->uses_elf64) {
++		struct qcom_mdt64_image image;
++
++		/* The modem has a static carveout and supplies no Linux resource table.
++		 * Validate it before PAS and do not register raw radio coredumps.
++		 */
++		return !rproc->has_iommu &&
++		       qcom_mdt64_parse(fw->data, fw->size, pas->mem_phys, pas->mem_size, &image) ?
++		       0 : -EINVAL;
++	}
+ 
+ 	ret = qcom_register_dump_segments(rproc, fw);
+ 	if (ret) {
+@@ -861,7 +879,9 @@
+ 
+ 	rproc->has_iommu = of_property_present(pdev->dev.of_node, "iommus");
+ 	rproc->auto_boot = desc->auto_boot;
+-	rproc_coredump_set_elf_info(rproc, ELFCLASS32, EM_NONE);
++	rproc_coredump_set_elf_info(rproc, desc->uses_elf64 ? ELFCLASS64 : ELFCLASS32, EM_NONE);
++	if (desc->uses_elf64)
++		rproc->dump_conf = RPROC_COREDUMP_DISABLED;
+ 
+ 	pas = rproc->priv;
+ 	pas->dev = &pdev->dev;
+@@ -907,6 +927,8 @@
+ 	if (ret < 0)
+ 		goto unassign_mem;
+ 	pas->proxy_pd_count = ret;
++	pas->proxy_pd_state = desc->proxy_pd_state;
++	pas->uses_elf64 = desc->uses_elf64;
+ 
+ 	ret = qcom_q6v5_init(&pas->q6v5, pdev, rproc, desc->crash_reason_smem,
+ 			     desc->load_state, qcom_pas_handover);
+@@ -1345,6 +1367,20 @@
+ 		NULL
+ 	},
+ 	.load_state = "modem",
++	.ssr_name = "mpss",
++	.sysmon_name = "modem",
++	.ssctl_id = 0x12,
++};
++
++/* Khaje uses ELF64 MDT, PAS 4 and the PM6125 rwcx/0 level resource. */
++static const struct qcom_pas_data sm6225_mpss_resource = {
++	.crash_reason_smem = 421,
++	.firmware_name = "modem.mdt",
++	.pas_id = 4,
++	.auto_boot = false,
++	.uses_elf64 = true,
++	.proxy_pd_names = (char*[]){ "cx", NULL },
++	.proxy_pd_state = RPM_SMD_LEVEL_TURBO,
+ 	.ssr_name = "mpss",
+ 	.sysmon_name = "modem",
+ 	.ssctl_id = 0x12,
+@@ -1878,6 +1914,7 @@
+ 	{ .compatible = "qcom,sm6115-adsp-pas", .data = &adsp_resource_init },
+ 	{ .compatible = "qcom,sm6115-cdsp-pas", .data = &cdsp_resource_init },
+ 	{ .compatible = "qcom,sm6115-mpss-pas", .data = &sc8180x_mpss_resource },
++	{ .compatible = "qcom,sm6225-mpss-pas", .data = &sm6225_mpss_resource },
+ 	{ .compatible = "qcom,sm6350-adsp-pas", .data = &sm6350_adsp_resource },
+ 	{ .compatible = "qcom,sm6350-cdsp-pas", .data = &sm6350_cdsp_resource },
+ 	{ .compatible = "qcom,sm6350-mpss-pas", .data = &mpss_resource_init },
+--- a/Documentation/devicetree/bindings/remoteproc/qcom,sm6115-pas.yaml
++++ b/Documentation/devicetree/bindings/remoteproc/qcom,sm6115-pas.yaml
+@@ -4,7 +4,7 @@
+ $id: http://devicetree.org/schemas/remoteproc/qcom,sm6115-pas.yaml#
+ $schema: http://devicetree.org/meta-schemas/core.yaml#
+ 
+-title: Qualcomm SM6115 Peripheral Authentication Service
++title: Qualcomm SM6115 and SM6225 Peripheral Authentication Service
+ 
+ maintainers:
+   - Bjorn Andersson <andersson@kernel.org>
+@@ -21,6 +21,7 @@
+           - qcom,sm6115-adsp-pas
+           - qcom,sm6115-cdsp-pas
+           - qcom,sm6115-mpss-pas
++          - qcom,sm6225-mpss-pas
+ 
+       - items:
+           - const: qcom,qcm2290-adsp-pas
+@@ -113,6 +114,7 @@
+             enum:
+               - qcom,sm6115-cdsp-pas
+               - qcom,sm6115-mpss-pas
++              - qcom,sm6225-mpss-pas
+     then:
+       properties:
+         power-domains:

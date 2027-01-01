@@ -1,6 +1,6 @@
 # Status pengembangan
 
-Pembaruan 1 Januari 2027. [Uji fisik terbaru](INTEGRATION.md#uji-usb-build-53013369215-1-januari-2027) pada run `53013369215` mencapai OpenRC, root ext4 baca-tulis dan sesi Qt. USB ORCA memberikan laporan lengkap. Firmware ZAP lokal ditemukan melalui pemetaan vendor baca saja, tetapi adaptor masih menolak SMMU GPU. CPUFreq dua klaster dan sentuhan tersedia. Baterai terikat tanpa nilai telemetri, sementara monitor pengisian, keluaran audio serta radio belum aktif. Median interval frame sekitar 38–56 ms belum memenuhi target 60 Hz. ORCA juga menjalankan kernel dan antarmuka ARM64 di QEMU. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
+Pembaruan 1 Januari 2027. [Uji fisik terbaru](INTEGRATION.md#uji-usb-build-53091437145-1-januari-2027) pada run `53091437145` mencapai OpenRC, root ext4 baca-tulis dan sesi Qt. USB ORCA memberikan laporan lengkap. GPUCC serta SMMU GPU terikat, sementara probe Adreno gagal dengan `-22` dan rendering masih memakai CPU. Tegangan baterai, jumlah siklus serta status pengisian kini terbaca, tetapi persentase belum tersedia. CPUFreq dua klaster dan sentuhan tersedia. Audio serta radio belum aktif. Median interval frame sekitar 47–60 ms belum memenuhi target 60 Hz. Pengembangan sesi multi-aplikasi memakai Wayland dengan Qt Quick sebagai antarmuka. Status dalam tabel mengikuti [kriteria pengujian](TESTING.md#status).
 
 | Fase | Komponen | Implementasi | Verifikasi | Bukti dan batas |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Pembaruan 1 Januari 2027. [Uji fisik terbaru](INTEGRATION.md#uji-usb-build-53013
 | 5 | [Material kaca](INTEGRATION.md#material-kaca-dan-perataan-pencarian) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Pembiasan wallpaper dan pantulan tepi lulus uji OpenGL native. Jalur CPU dan pengurangan transparansi diuji terpisah. GPU Topaz belum diuji untuk efek ini. |
 | 6 | [Binder](ANDROID.md) | `IMPLEMENTED` | `EMULATOR_TESTED` | Transaksi IPC pada binderfs privat di profil `virt`. |
 | 6 | Runtime Android | `BLOCKED` | `NOT_TESTED` | Belum ada sesi Waydroid atau pengujian APK. |
-| 7 | [Aplikasi native](SHELL.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Berkas, Setelan dan PIN berada di shell. Kamera membutuhkan Qt Multimedia. Firefox memerlukan sesi Wayland. Pengelola paket hanya untuk pengembangan. |
+| 7 | [Aplikasi native](SHELL.md) | `IN_PROGRESS` | `INTEGRATION_TESTED` | Berkas, Setelan, PIN dan Terminal berada di shell. Sesi Wayland dan paket Firefox ditambahkan untuk userdebug. Browser ARM64 serta sesi baru di Topaz masih perlu diuji. Pengelola paket hanya untuk pengembangan. |
 | 8 | [Validasi tanda tangan](SECURITY.md) | `IMPLEMENTED` | `INTEGRATION_TESTED` | Satu rootfs laboratorium dan kunci uji sementara. |
 | 8 | [Pemulihan dan rilis](RELEASE.md) | `BLOCKED` | `NOT_TESTED` | Jalur pemulihan perangkat dan pengelolaan kunci produksi masih terbuka. |
 
@@ -33,10 +33,11 @@ Evaluasi 30 Desember 2026 pada build `52703330822` mengonfirmasi boot dan sentuh
 | Komponen | Implementasi | Verifikasi | Batas |
 |---|---|---|---|
 | GPUCC, DRM MSM dan RPM Khaje | `IN_PROGRESS` | `COMPILED` | Chip ID A610v2, speedbin, domain CX/MX dan DT kompilasi ditambahkan. Handoff, vote rail lengkap, interconnect, firmware dan eksekusi GPU belum teruji. |
-| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53013369215 menemukan ZAP lokal dan mencapai Qt melalui perangkat lunak. GPU ditolak pada pemeriksaan SMMU. Dukungan dua daftar compatible referensi dan diagnosis per resource lulus fixture native serta sanitizer. Koreksi ini belum dipasang pada perangkat. Eksekusi GPU belum berhasil. |
+| Akselerasi Qt pada GPU Topaz | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53091437145 mengikat GPUCC dan SMMU GPU. Probe Adreno gagal dengan `-22`. Koreksi pemetaan UBWC Khaje serta log tahap inisialisasi lulus uji native, sanitizer dan kompilasi objek AArch64. Eksekusi GPU fisik belum berhasil. |
 | Layar kunci, PIN dan zona waktu | `IN_PROGRESS` | `EMULATOR_TESTED` | Qt ARM64 menampilkan layar kunci setelah boot. Persistensi pada UFS belum diuji. |
-| Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Modem, radio, sensor dan layanan di perangkat belum diuji. |
-| Baterai dan pengisian | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53013369215 mengikat SM5602 pada SE1, tetapi telemetri ditolak pemeriksaan kesiapan. Monitor BQ belum terikat. Koreksi versi parameter gauge dan tambahan identitas SY6970D serta SC89890H lulus uji dekoder. Persentase dan status pengisian fisik belum terbaca. Kontrol arus serta proteksi termal belum teruji. |
+| Radio, SIM dan biometrik | `IN_PROGRESS` | `INTEGRATION_TESTED` | Kontrak D-Bus diuji pada bus privat. Port modem MDT64, WLAN dan Bluetooth memiliki fixture resource serta objek AArch64. Firmware lokal diperiksa sebelum start modem. Firmware WLAN/BT khusus unit dan fungsi RF/SIM belum terverifikasi. |
+| Audio, kamera dan sensor | `IN_PROGRESS` | `COMPILED` | Adaptor GPR dan descriptor ADSP tersedia. Startup DSP, DMA APM, backend DAI dan rantai kamera Khaje belum lengkap. Model serta sambungan sensor fisik masih perlu diverifikasi. |
+| Baterai dan pengisian | `IN_PROGRESS` | `PHYSICAL_DEVICE_TESTED` | Run 53091437145 mengikat SM5602 dan monitor pengisian. Tegangan, jumlah siklus, USB online serta status Charging terbaca. Persentase belum tersedia. Dekoder SOC pecahan dan diagnostik kesalahan baca sudah dikoreksi serta diuji lokal. Kontrol arus serta proteksi termal belum teruji. |
 | CPUFreq dan pengukuran frame | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengaktifkan dua kebijakan qcom-cpufreq-hw dengan schedutil. Snapshot median interval 29–35 ms. Target 60 Hz belum tercapai. |
 | Tombol PM6125 dan penguncian layar | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Run 52957689787 mengikat power, resin dan gpio-keys. Power berfungsi pada uji manual. Volume belum memberi efek yang diharapkan. |
 | PHY USB Femto v2 dan protokol ORCA | IN_PROGRESS | PHYSICAL_DEVICE_TESTED | Laporan lengkap run 52957689787 diterima lewat protokol ORCA. UDC configured pada laporan berikutnya. Koneksi masih memerlukan penyambungan ulang. |

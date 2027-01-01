@@ -87,6 +87,7 @@
 		nvmem-cells = <0>;
 		nvmem-cell-names = "speed_bin";
 		operating-points-v2 = <&topaz_gpu_opps>;
+		#cooling-cells = <2>;
 
 		zap-shader {
 			memory-region = <0>;

@@ -183,7 +183,7 @@ usb_kernel_log() {
         dmesg | grep -F 'ORCA Topaz' | head -n 64 | cut -c1-200 >"$1/kernel-bindings.log" || :
     fi
     cat "$1/kernel-bindings.log"
-    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|sm5602|topaz-bq2589x|4a84000|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
+    dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|sm5602|topaz-bq2589x|4a84000|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|ubwc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
         grep -vF 'ORCA Topaz' | awk '
             /remote wakeup not configured/ { if (seen_usb++) next }
             /sm5602-battery.*: telemetry unavailable until gauge initialization and parameter version are valid$/ {
@@ -274,12 +274,12 @@ usb_log_snapshot() {
         done
     done
     printf '\nQt session\n'
-    grep -E 'linuxfb|DRM|Keys|GPU|ORCA firmware|ORCA device-local ZAP' "$state/boot.log" 2>/dev/null | tail -n 16 || :
+    grep -E 'linuxfb|DRM|Keys|GPU|ORCA firmware|ORCA device-local ZAP|^Radio |^Modem |^ORCA device-local modem' "$state/boot.log" 2>/dev/null | tail -n 20 || :
     grep -Ei '^ORCA graphics|EGL|GBM|failed to create|failed to load driver' "$state/gpu-startup.log" 2>/dev/null |
         tail -n 8 | cut -c1-200 || :
     grep -Ei 'DRM|dumb|flip|QPA|No usable|Could not' "$state/drm-startup.log" 2>/dev/null | tail -n 12 || :
     grep -E '^ORCA graphics' "$state/shell.log" 2>/dev/null | head -n 5 | cut -c1-200 || :
-    grep -E '^ORCA (frames|device keys|device volume|CPU)' "$state/shell.log" 2>/dev/null | tail -n 12 || :
+    grep -E '^ORCA (frames|device keys|device volume|CPU|Firefox |Wayland )' "$state/shell.log" 2>/dev/null | tail -n 16 || :
     printf '\nTouch report counters\n'
     for device in "$sysfs"/bus/i2c/devices/*-0038; do
         [ -r "$device/stats" ] || continue

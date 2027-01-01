@@ -14,6 +14,40 @@ import kernel
 
 
 class TopazGpuTests(unittest.TestCase):
+    def test_adreno_initialization_errors_identify_the_failing_stage(self):
+        text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
+        for stage in ("GPU address space", "Adreno core", "Adreno GMU", "Adreno UBWC"):
+            self.assertIn(stage, text)
+        for name in ("drivers/gpu/drm/msm/msm_gpu.c", "drivers/gpu/drm/msm/adreno/a6xx_gpu.c"):
+            self.assertIn("+++ b/" + name + "\n", text)
+            self.assertIn(name, kernel.SPEC["adreno_khaje"]["patched_sha256"])
+
+    def test_ubwc_port_matches_the_khaje_a610_layout(self):
+        text = (kernel.KERNEL / "adreno-khaje.patch").read_text()
+        marker = "+++ b/drivers/soc/qcom/ubwc_config.c\n"
+        self.assertIn(marker, text)
+        section = text.split(marker, 1)[1]
+        additions = "\n".join(line[1:] for line in section.splitlines()
+                              if line.startswith("+") and not line.startswith("+++"))
+        for compatible in ("qcom,khaje", "qcom,sm6225"):
+            self.assertIn('.compatible = "' + compatible + '", .data = &ubwc_1_0_hbb14', additions)
+        pin = kernel.SPEC["adreno_khaje"]
+        for field in ("upstream_sha256", "patched_sha256"):
+            self.assertRegex(pin[field]["drivers/soc/qcom/ubwc_config.c"], r"^[0-9a-f]{64}$")
+        self.assertEqual(kernel.objects_for("topaz")["QCOM_UBWC_CONFIG"],
+                         "drivers/soc/qcom/ubwc_config.o")
+
+    def test_gpu_cooling_is_built_and_has_two_dt_cells(self):
+        for config in (kernel.inputs("topaz"), (kernel.KERNEL / "topaz-userdebug.config").read_text()):
+            values = kernel.parse_config(config)
+            for option in ("PM_DEVFREQ", "DEVFREQ_GOV_SIMPLE_ONDEMAND", "DEVFREQ_THERMAL",
+                           "QCOM_UBWC_CONFIG"):
+                self.assertEqual(values.get(option), "y", option)
+        for path, marker in ((kernel.TOPAZ_GPU[2], "qcom,kgsl-3d0@5900000 {"),
+                             (kernel.TREE / "khaje-gpu.dtsi", "gpu: gpu@5900000 {")):
+            body = path.read_text().split(marker, 1)[1].split("zap-shader {", 1)[0]
+            self.assertIn("#cooling-cells = <2>;", body)
+
     def test_legacy_smmu_reference_and_bounded_diagnostics(self):
         pin = kernel.SPEC["topaz_gpu"]
         self.assertIn("/dde629307b13e953b8a91391de4ab022fc32b869/", pin["legacy_smmu_reference"])

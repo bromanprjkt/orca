@@ -157,7 +157,7 @@ Hilangkan `--check` untuk membuka jendela dan menguji **Pasang** serta **Hapus**
 
 ### Terminal
 
-Opsi `--terminal` mengaktifkan [Terminal](../ui/shell/Terminal.h) pada host. Setiap perintah memakai proses `/bin/sh -c` baru dengan hak akses pengguna yang menjalankan shell. Baca [batas keamanan](SECURITY.md#terminal) sebelum mengaktifkannya. Terminal membatasi satu proses aktif, 1.024 karakter masukan, 16 KiB keluaran, 10 detik eksekusi dan 32 entri riwayat. Sesi tidak menyediakan PTY interaktif.
+Opsi `--terminal` mengaktifkan [Terminal](../ui/shell/Terminal.h). Sesi pengembangan Topaz memilih opsi ini pada akun `orca` dengan `no-new-privs`. Setiap perintah memakai proses `/bin/sh -c` baru dengan hak akses pengguna yang menjalankan shell. Baca [batas keamanan](SECURITY.md#terminal) sebelum mengaktifkannya. Terminal membatasi satu proses aktif, 1.024 karakter masukan, 16 KiB keluaran, 10 detik eksekusi dan 32 entri riwayat. Sesi tidak menyediakan PTY interaktif.
 
 ## Memori dan waktu antarbingkai
 

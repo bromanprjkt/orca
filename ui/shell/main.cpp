@@ -12,6 +12,7 @@
 #include "Memory.h"
 #include "PackageOps.h"
 #include "Terminal.h"
+#include "WaylandHost.h"
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -46,6 +47,7 @@ int main(int argc, char **argv)
     parser.addOption({"performance-cores", "Use the highest scheduler-capacity CPUs allowed to the GUI thread"});
     parser.addOption({"preview-network", "Enable the isolated QEMU virtual Ethernet control"});
     parser.addOption({"terminal", "Enable local commands on this computer as the current user"});
+    parser.addOption({"wayland-server", "Host XDG Shell applications inside the locked ORCA session"});
     parser.addOption({"files", "Directory to browse", "path",
                       QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)});
     parser.addOption({"database", "Alpine installed database", "path", "/lib/apk/db/installed"});
@@ -72,7 +74,6 @@ int main(int argc, char **argv)
         QDir().mkpath(parser.value("files"));
     Inventory inventory(parser.value("files"), root.isEmpty() ? parser.value("database")
                                                             : root + "/lib/apk/db/installed");
-    AppServices services(inventory);
     Memory memory;
     PackageOps packages(60000, apk, root);
     Terminal terminal;
@@ -80,6 +81,23 @@ int main(int argc, char **argv)
     ScreenLock screenLock(config.isEmpty() ? QString{} : config + "/security", 180000, QFile::exists("/etc/orca-topaz"));
     // Install the lock before any QML window can show a first frame.
     screenLock.lock();
+    std::unique_ptr<WaylandHost> wayland;
+    if (parser.isSet("wayland-server")) {
+        if (!WaylandHost::privateRuntime()) {
+            qCritical("Wayland requires a private, owned XDG_RUNTIME_DIR and a non-root account.");
+            return 1;
+        }
+        wayland = std::make_unique<WaylandHost>(screenLock);
+        wayland->setSocketName("orca-0");
+        wayland->create();
+        if (!wayland->isCreated()) return 1;
+        qInfo("ORCA Wayland server ready, XDG Shell");
+        QObject::connect(wayland.get(), &QWaylandCompositor::createdChanged, &app, [&] {
+            if (!wayland->isCreated()) { screenLock.lock(); app.exit(1); }
+        });
+    }
+    AppServices services(inventory, wayland || QGuiApplication::platformName().startsWith("wayland"),
+                         QStringLiteral("/usr/bin/waydroid"), QStringLiteral("/usr/bin/firefox"), wayland.get());
     ZoneClock zones;
     app.installEventFilter(&screenLock);
     const auto platform = QGuiApplication::platformName();
@@ -101,6 +119,7 @@ int main(int argc, char **argv)
                                  {"deviceKeys", QVariant::fromValue(&deviceKeys)},
                                  {"displayBrightness", QVariant::fromValue(&displayBrightness)},
                                  {"appServices", QVariant::fromValue(&services)},
+                                 {"waylandHost", QVariant::fromValue(wayland.get())},
                                  {"connectivity", QVariant::fromValue(&connectivity)},
                                  {"memory", QVariant::fromValue(&memory)},
                                  {"packageOps", QVariant::fromValue(root.isEmpty() ? nullptr : &packages)},
@@ -109,6 +128,7 @@ int main(int argc, char **argv)
     if (engine.rootObjects().isEmpty())
         return 1;
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+        if (wayland) wayland->setOutputWindow(window);
 #ifdef ORCA_TOPAZ_GPU
         if (adreno) display.attach(window);
 #endif

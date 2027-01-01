@@ -25,9 +25,12 @@ INPUT_TEST = ROOT / "tests/kernel/topaz_input_fdt_test.c"
 STORAGE_TEST = ROOT / "tests/kernel/topaz_storage_overlay_test.c"
 GPU_TEST = ROOT / "tests/kernel/topaz_gpu_fdt_test.c"
 GPU_FIXTURE = ROOT / "tests/kernel/topaz_gpu.dts"
+RADIO_TEST = ROOT / "tests/kernel/topaz_radio_fdt_test.c"
+RADIO_FIXTURE = ROOT / "tests/kernel/topaz_radio.dts"
+AUDIO_TEST = ROOT / "tests/unit/topaz_audio_fdt_test.c"
 BOOT_POLICY = ROOT / "build/kernel/topaz-boot.json"
 SOURCES = {*kernel.SOURCES, *session.SOURCES, Path(__file__).resolve(), BOOTFB_TEST, INPUT_TEST, STORAGE_TEST,
-           GPU_TEST, GPU_FIXTURE,
+           GPU_TEST, GPU_FIXTURE, RADIO_TEST, RADIO_FIXTURE, AUDIO_TEST,
            BOOT_POLICY,
            ROOT / "scripts/build/virt_boot.py"}
 PAGE = 4096
@@ -164,7 +167,7 @@ def check_bootfb(src, out, env, log):
                    env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30)
     test = out / "topaz-storage-overlay-test"
     names = (*names, "fdt_overlay", "fdt_strerror", "fdt_addresses")
-    command = ["gcc", "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
+    command = ["gcc", "-std=c11", "-O2", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
                "-I", library, "-I", kernel.BOOTFB[0].parent, STORAGE_TEST,
                *(library / (name + ".c") for name in names), "-o", test]
     subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
@@ -179,6 +182,24 @@ def check_bootfb(src, out, env, log):
     subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
     subprocess.run([test, fixture, out / "drivers/firmware/qcom/topaz-adreno.dtbo"],
                    env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
+    fixture = out / "topaz-radio-test.dtb"
+    preprocessed = out / "topaz-radio-test.dts"
+    subprocess.run(["clang", "-E", "-P", "-nostdinc", "-undef", "-D__DTS__",
+                    "-x", "assembler-with-cpp", "-I", src / "include",
+                    RADIO_FIXTURE, "-o", preprocessed],
+                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30)
+    subprocess.run([out / "scripts/dtc/dtc", "-@", "-Wno-unit_address_format",
+                    "-I", "dts", "-O", "dtb", "-o", fixture, preprocessed],
+                   env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30)
+    source_index = command.index(GPU_TEST)
+    for source, name, arguments in (
+            (RADIO_TEST, "radio", [fixture, out / "drivers/firmware/qcom/topaz-radio.dtbo"]),
+            (AUDIO_TEST, "audio", [out / "drivers/firmware/qcom/topaz-audio.dtbo"])):
+        command[source_index] = source
+        command[-1] = out / ("topaz-" + name + "-fdt-test")
+        subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
+        subprocess.run([command[-1], *arguments], env=env, stdout=log, stderr=subprocess.STDOUT,
+                       check=True, timeout=120)
 
 
 def build_revision():
@@ -233,13 +254,15 @@ def build(folder, userdata):
                 run_make([*make, *target], src, env, log)
                 session.check_config(out / ".config")
                 if target == ["scripts_dtc"]:
-                    run_make([*make, "drivers/firmware/qcom/topaz-adreno.dtbo.o"], src, env, log)
+                    run_make([*make, *("drivers/firmware/qcom/topaz-" + name + ".dtbo.o"
+                                      for name in ("adreno", "radio", "audio"))], src, env, log)
                     # Compile the reference wiring only. The lab container takes its DTB from ABL.
                     kernel.check_board(src, out, env, log, "topaz")
                     check_bootfb(src, out, env, log)
             for key in ("SCSI_UFS_QCOM", "PHY_QCOM_QMP_UFS", "ARM_SMMU",
                         "TOUCHSCREEN_TOPAZ_FTS", "I2C_QCOM_GENI", "DRM_SIMPLEDRM",
                         "SM_GPUCC_6225", "QCOM_RPMPD", "DRM_MSM",
+                        "QCOM_UBWC_CONFIG", "DEVFREQ_THERMAL",
                         "BATTERY_SM5602", "XIAOMI_TOPAZ_FINGERPRINT_IRQ", "ATH10K_SNOC",
                         "BT_QCOMSMD", "BT_HCIUART_QCA", "QCOM_Q6V5_PAS",
                         "SPMI_MSM_PMIC_ARB", "MFD_SPMI_PMIC", "POWER_RESET_QCOM_PON",
@@ -261,10 +284,13 @@ def build(folder, userdata):
                         "drivers/net/wwan/wwan_core.o", "drivers/net/wwan/rpmsg_wwan_ctrl.o",
                         "drivers/power/supply/topaz_bq2589x.o",
                         "net/qrtr/af_qrtr.o", "net/qrtr/smd.o", "drivers/rtc/rtc-pm8xxx.o",
+                        "drivers/gpu/drm/msm/msm_gpu.o",
                         "drivers/gpu/drm/msm/adreno/a6xx_gpu.o", "drivers/gpu/drm/msm/adreno/a6xx_gmu.o",
                         "drivers/gpu/drm/msm/adreno/a6xx_catalog.o", "drivers/nvmem/qfprom.o",
                         "drivers/soc/qcom/mdt_loader.o", "drivers/firmware/qcom/qcom_pas.o",
-                        "drivers/firmware/qcom/topaz-gpu.o", "drivers/firmware/qcom/topaz-adreno.dtbo.o"):
+                        "drivers/firmware/qcom/topaz-gpu.o", "drivers/firmware/qcom/topaz-adreno.dtbo.o",
+                        "drivers/firmware/qcom/topaz-radio.o", "drivers/firmware/qcom/topaz-radio.dtbo.o",
+                        "drivers/firmware/qcom/topaz-audio.o", "drivers/firmware/qcom/topaz-audio.dtbo.o"):
                 print("Checked", obj, kernel.check_object(out / obj, env), file=log)
             obj = "drivers/firmware/qcom/topaz-bootfb.o"
             print("Checked", obj, kernel.check_object(out / obj, env), file=log)

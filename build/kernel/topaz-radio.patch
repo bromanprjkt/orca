@@ -1,0 +1,28 @@
+--- a/drivers/firmware/qcom/Kconfig
++++ b/drivers/firmware/qcom/Kconfig
+@@ -61,6 +61,15 @@
+ 	help
+ 	  Validate the firmware tree and attach the Khaje GPU resources.
+ 	  Use separate DRM devices for the render engine and ABL scanout.
++
++config QCOM_TOPAZ_RADIO
++	bool "Topaz radio firmware binding adapter"
++	depends on QCOM_TOPAZ_STORAGE && QCOM_RPMPD=y
++	select OF_OVERLAY
++	help
++	  Validate the Khaje modem, Bluetooth UART and WLAN resources before
++	  platform enumeration. Firmware is supplied only by the local device.
++	  Modem boot requires the userspace remoteproc firmware service.
+ 
+ config QCOM_PAS
+ 	tristate "Qualcomm generic PAS interface driver"
+--- a/drivers/firmware/qcom/Makefile
++++ b/drivers/firmware/qcom/Makefile
+@@ -7,6 +7,7 @@
+ obj-$(CONFIG_QCOM_TOPAZ_INPUT)	+= topaz-input.o
+ obj-$(CONFIG_QCOM_TOPAZ_STORAGE)	+= topaz-storage.o topaz-ufs.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_GPU)	+= topaz-gpu.o topaz-adreno.dtbo.o
++obj-$(CONFIG_QCOM_TOPAZ_RADIO)	+= topaz-radio.o topaz-radio.dtbo.o
+ obj-$(CONFIG_QCOM_TOPAZ_BOOTFB)	+= topaz-bootfb.o
+ obj-$(CONFIG_QCOM_SCM)		+= qcom-scm.o
+ qcom-scm-objs += qcom_scm.o qcom_scm-smc.o qcom_scm-legacy.o

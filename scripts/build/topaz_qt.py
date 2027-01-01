@@ -18,6 +18,7 @@ import shell_arm64 as shell
 import topaz_userdebug as session
 import qt_runtime
 
+SOURCES = [*shell.SOURCES, shell.PHONE]
 CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", "frameTiming",
          "deviceKeys", "displayControls", "keyboardEditing", "motionChoreography", "animationsUnderPressure",
          "bootLockAndZones", "radioProtocol", "networkSettings", "batteryTelemetry",
@@ -25,13 +26,14 @@ CASES = ("previewWithoutTerminal", "deviceDetails", "gestures", "systemPanels", 
 
 
 def identity():
-    source = digest_files(ROOT, shell.SOURCES)
+    source = digest_files(ROOT, SOURCES)
     return dict(build_id="qt-arm64-" + source[:12], source_sha256=source,
                 qt=shell.profile()["qt_version"], **session.GRAPHICS)
 
 
 def check_log(text, version):
-    require('"offscreen" ' + version in text and "arm64-little_endian" in text and "--boot" in text,
+    require('"offscreen" ' + version in text and "arm64-little_endian" in text
+            and "--boot" in text and "--wayland-server" in text,
             "expected ARM64 Qt offscreen and shell help")
     for case in ("initTestCase", *CASES, "cleanupTestCase"):
         require(f"PASS   : ShellTest::{case}()" in text, f"missing Qt test {case}")
@@ -133,7 +135,7 @@ def build(base, output, evidence, profile, packages, base_inputs):
         work = Path(tmp)
         stage = work / "artifact"
         stage.mkdir()
-        shell.acquire(work, base_inputs, packages)
+        shell.acquire(work, base_inputs, packages, [shell.PHONE])
         tools = shell.compile_shell(work, stage, app["build_id"], profile_name=profile, alpine_tools=True)
         client = work / "client"
         shutil.copyfile(stage / "orca-shell", work / "runtime/usr/bin/orca-shell")

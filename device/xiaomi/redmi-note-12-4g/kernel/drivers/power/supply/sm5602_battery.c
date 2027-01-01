@@ -50,11 +50,18 @@ static int sm5602_property(struct power_supply *psy,
 	}
 
 	raw = i2c_smbus_read_word_data(client, reg);
-	if (raw < 0)
+	if (raw < 0) {
+		if (reg == SM5602_SOC)
+			dev_warn_ratelimited(&client->dev, "SOC read failed (%d)\n", raw);
 		return raw;
+	}
 	ret = sm5602_decode(reg, raw);
-	if (ret < 0)
+	if (ret < 0) {
+		if (reg == SM5602_SOC)
+			dev_warn_ratelimited(&client->dev, "SOC sample rejected (%s)\n",
+					     raw == 0xffff ? "sentinel" : "negative sign");
 		return ret;
+	}
 	val->intval = ret;
 	return 0;
 }

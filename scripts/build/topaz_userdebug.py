@@ -18,6 +18,8 @@ import rootfs
 import topaz_debug
 import topaz_mobile as mobile
 import topaz_firmware as firmware
+import topaz_wayland as wayland
+import topaz_radio_runtime as radio
 
 CONFIG = ROOT / "build/kernel/topaz-userdebug.config"
 RUNTIME = ROOT / "system/userdebug"
@@ -27,13 +29,17 @@ USB_LOG = RUNTIME / "usb-log.sh"
 IMAGE = "userdata.ext4"
 LABEL = "ORCA_DEBUG"
 SIZE = 512 * 1024 ** 2
+GRAPHICAL_SIZE = 2 * 1024 ** 3
 RELEASE = kernel.SPEC["linux"]["version"] + "-orca"
 PLUGINS = ("platforms/libqlinuxfb.so", "generic/libqevdevtouchplugin.so",
            "platforms/libqeglfs.so", "egldeviceintegrations/libqeglfs-kms-integration.so",
+           "wayland-graphics-integration-server/libqt-wayland-compositor-wayland-egl.so",
+           "multimedia/libffmpegmediaplugin.so",
            "imageformats/libqsvg.so", "iconengines/libqsvgicon.so")
 GPU_DRIVERS = ("dri/msm_dri.so", "gbm/dri_gbm.so")
 GPU_LIBS = (*GPU_DRIVERS, "libEGL.so.1", "libGLESv2.so.2", "libgbm.so.1", "libdrm.so.2")
-GRAPHICS = dict(platform="eglfs", renderer="opengl", fallback="linuxfb/software", gpu="NOT_TESTED")
+GRAPHICS = dict(window_system="wayland", compositor="qt-wayland-compositor",
+                platform="eglfs", renderer="opengl", fallback="linuxfb/software", gpu="NOT_TESTED")
 SOURCES = [Path(__file__).resolve(), CONFIG, INIT, SESSION, USB_LOG, *topaz_debug.SOURCES, *rootfs.SOURCES,
            kernel.KERNEL / "linux.json", Path(kernel.__file__), ROOT / "scripts/validation/kernel_config.py"]
 
@@ -127,10 +133,16 @@ def tool(*args, commands=None):
     return result.stdout
 
 
-def make_ext4(tree, image):
+def image_size(info):
+    return GRAPHICAL_SIZE if info["shell"] else SIZE
+
+
+def make_ext4(tree, image, *, size=None):
     # Create only a fresh, regular image. No loop devices, mounts or host chown.
+    size = SIZE if size is None else size
+    require(size in (SIZE, GRAPHICAL_SIZE), "unexpected ext4 image size")
     with image.open("xb") as output:
-        output.truncate(SIZE)
+        output.truncate(size)
     tool("mke2fs", "-q", "-t", "ext4", "-b", "4096", "-m", "1", "-L", LABEL,
          "-E", "root_owner=0:0,lazy_itable_init=0,lazy_journal_init=0", "-d", tree, image)
     commands = []
@@ -146,12 +158,13 @@ def make_ext4(tree, image):
 
 
 def check_ext4(image, info):
-    require(not image.is_symlink() and image.is_file() and image.stat().st_size == SIZE, "invalid ext4 image size")
+    size = image_size(info)
+    require(not image.is_symlink() and image.is_file() and image.stat().st_size == size, "invalid ext4 image size")
     with image.open("rb") as stream:
         stream.seek(1024)
         sb = stream.read(1024)
     require(sb[56:58] == bytes.fromhex("53ef") and sb[120:136].rstrip(bytes(1)) == LABEL.encode()
-            and int.from_bytes(sb[24:28], "little") == 2 and int.from_bytes(sb[4:8], "little") * 4096 == SIZE,
+            and int.from_bytes(sb[24:28], "little") == 2 and int.from_bytes(sb[4:8], "little") * 4096 == size,
             "wrong ext4 superblock or label")
     tool("e2fsck", "-fn", image)
     for name, contents in (("/etc/orca-release", info["build_id"] + "\n"), ("/etc/orca-profile", "topaz-userdebug\n"),
@@ -166,6 +179,11 @@ def check_ext4(image, info):
     expected["bin/busybox"] = (0o100755, 0, 0)
     if info["shell"]:
         firmware.check_ext4(image)
+        radio.verify_ext4(image, tool)
+        wayland_record = wayland.verify_ext4(image, tool)
+        expected[wayland.RECORD] = (0o100644, 0, 0)
+        for name, item in wayland_record["files"].items():
+            expected[name] = (0o100000 | int(item["mode"], 8), 0, 0)
         expected["sbin/orca-device-firmware"] = (0o100700, 0, 0)
         expected["var/lib/misc/openrc-shutdowntime"] = (0o100600, 0, 0)
         for name in firmware.SPEC["firmware"]:
@@ -237,6 +255,8 @@ def inputs(base, shell, *, qt=None):
     if app:
         sources.extend(mobile.SOURCES)
         sources.extend(firmware.SOURCES)
+        sources.extend(wayland.SOURCES)
+        sources.extend(radio.SOURCES)
     source = digest_files(ROOT, sources)
     tag = "topaz-userdebug-" + source[:12] + ("-" + app["build_id"] if app else "-console")
     return dict(project="ORCA", profile="topaz-userdebug", target="aarch64-linux-musl", build_id=tag,
@@ -247,7 +267,7 @@ def inputs(base, shell, *, qt=None):
 
 def manifest(folder, info):
     path = folder / IMAGE
-    return {**info, "image": IMAGE, "bytes": SIZE, "sha256": kernel.digest(path), "label": LABEL}
+    return {**info, "image": IMAGE, "bytes": image_size(info), "sha256": kernel.digest(path), "label": LABEL}
 
 
 def verify(folder, info):
@@ -276,7 +296,9 @@ def build(output, base, shell, info, *, prepared_client=None, profile="ubuntu-24
         if client:
             mobile.install(work / "mobile", tree)
             firmware.install(tree)
-        make_ext4(tree, stage / IMAGE)
+            radio.install(work / "radio", tree, profile=profile)
+            wayland.install(work / "wayland", tree)
+        make_ext4(tree, stage / IMAGE, size=image_size(info))
         app = info["shell"] if prepared_client else None
         require(inputs(base, shell, qt=app) == info, "userdebug inputs changed during assembly")
         shutil.copyfile(CONFIG, stage / CONFIG.name)

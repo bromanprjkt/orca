@@ -799,12 +799,12 @@
       "version": "1.2.1-r2"
     },
     "sqlite-libs": {
-      "aports_commit": "d646efc0e3ced7e713ecc98ececaab2dff149397",
+      "aports_commit": "eb623da36d9671a3ad661a25d452ce217787c614",
       "license": "blessing",
       "repo": "main",
-      "role": "runtime",
-      "sha256": "77338193d8602310a5b9ce34cba8c195af92831ef1aaf2edd14fb691d2da8425",
-      "version": "3.54.1-r1"
+      "sha256": "29bcaa0def7dc8d9ccce1f0c69e6a89bf2ef5ea036b814400715a4b3e8fcb948",
+      "version": "3.54.1-r2",
+      "role": "runtime"
     },
     "tdb-libs": {
       "aports_commit": "138cce73b696a2c7b1af3f4d4c2e7da8b643839d",

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Inventory.h"
+#include "ClientEnvironment.h"
+#include "WaylandHost.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -8,12 +10,15 @@
 #include <QProcess>
 #include <QTimer>
 #include <unistd.h>
+#include <sys/prctl.h>
 
 class AppServices final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool androidAvailable READ androidAvailable CONSTANT)
     Q_PROPERTY(bool browserAvailable READ browserAvailable CONSTANT)
+    Q_PROPERTY(bool browserRunning READ browserRunning NOTIFY browserChanged)
+    Q_PROPERTY(QString browserMessage READ browserMessage NOTIFY browserChanged)
     Q_PROPERTY(bool cameraAvailable READ cameraAvailable CONSTANT)
     Q_PROPERTY(bool androidBusy READ androidBusy NOTIFY changed)
     Q_PROPERTY(QString androidMessage READ androidMessage NOTIFY changed)
@@ -21,8 +26,9 @@ class AppServices final : public QObject
 public:
     explicit AppServices(Inventory &inventory, bool wayland = QGuiApplication::platformName().startsWith("wayland"),
                          QString waydroid = QStringLiteral("/usr/bin/waydroid"),
-                         QString firefox = QStringLiteral("/usr/bin/firefox"))
+                         QString firefox = QStringLiteral("/usr/bin/firefox"), WaylandHost *host = nullptr)
         : files(inventory), waydroid(std::move(waydroid)), firefox(std::move(firefox)),
+          host(host),
           android(wayland && geteuid() != 0 && QFileInfo(this->waydroid).isExecutable()),
           browser(wayland && geteuid() != 0 && QFileInfo(this->firefox).isExecutable()),
           multimedia(QFileInfo(QLibraryInfo::path(QLibraryInfo::QmlImportsPath)
@@ -79,10 +85,52 @@ public:
         });
         process.setProcessChannelMode(QProcess::MergedChannels);
         process.setStandardInputFile(QProcess::nullDevice());
+        browserProcess.setStandardInputFile(QProcess::nullDevice());
+        browserProcess.setStandardOutputFile(QProcess::nullDevice());
+        using Flag = QProcess::UnixProcessFlag;
+        browserProcess.setUnixProcessParameters(Flag::CreateNewSession | Flag::CloseFileDescriptors);
+        const auto shellPid = getpid();
+        browserProcess.setChildProcessModifier([shellPid] {
+            if (::prctl(PR_SET_PDEATHSIG, SIGTERM) != 0 || getppid() != shellPid) ::_exit(126);
+        });
+        connect(&browserProcess, &QProcess::started, this, [this] {
+            browserDetail = tr("Menunggu jendela Firefox…");
+            emit browserChanged();
+        });
+        connect(&browserProcess, &QProcess::errorOccurred, this, [this] {
+            browserDetail = tr("Firefox gagal dijalankan.");
+            qWarning("ORCA Firefox failed to start or communicate");
+            emit browserChanged();
+        });
+        connect(&browserProcess, &QProcess::readyReadStandardError, this, [this] {
+            const auto data = browserProcess.readAllStandardError();
+            browserErrorBytes += quint64(data.size());
+            browserError += data.left(qMax(0, 16384 - int(browserError.size())));
+        });
+        connect(&browserProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+            qInfo("ORCA Firefox exit status=%s code=%d stderr-bytes=%llu category=%s",
+                  status == QProcess::NormalExit ? "normal" : "crash", code,
+                  static_cast<unsigned long long>(browserErrorBytes), browserDiagnostic(browserError));
+            browserDetail = status == QProcess::NormalExit && code == 0
+                ? tr("Firefox telah ditutup.") : tr("Firefox berhenti. Coba buka kembali.");
+            browserError.clear();
+            emit browserChanged();
+        });
+        if (host) connect(host, &WaylandHost::inputChanged, this, [this] {
+            if (this->host->secure() && browserRunning()) browserProcess.terminate();
+        });
     }
 
     ~AppServices() override
     {
+        browserProcess.disconnect(this);
+        if (browserProcess.state() != QProcess::NotRunning) {
+            browserProcess.terminate();
+            if (!browserProcess.waitForFinished(1000)) {
+                browserProcess.kill();
+                browserProcess.waitForFinished(1000);
+            }
+        }
         process.disconnect(this);
         if (process.state() != QProcess::NotRunning) {
             process.kill();
@@ -92,6 +140,17 @@ public:
 
     bool androidAvailable() const { return android; }
     bool browserAvailable() const { return browser; }
+    bool browserRunning() const { return browserProcess.state() != QProcess::NotRunning; }
+    QString browserMessage() const { return browserDetail; }
+    static const char *browserDiagnostic(const QByteArray &data)
+    {
+        const auto lower = data.toLower();
+        if (lower.contains("cancreateusernamespace") || lower.contains("sandbox")) return "sandbox";
+        if (lower.contains("wayland") || lower.contains("wl_display")) return "wayland";
+        if (lower.contains("error loading shared library")) return "libraries";
+        if (lower.contains("egl") || lower.contains("glxtest") || lower.contains("rendercompositor")) return "graphics";
+        return data.isEmpty() ? "none" : "unclassified";
+    }
     bool cameraAvailable() const { return multimedia; }
     bool androidBusy() const { return step != Idle; }
     QString androidMessage() const { return message; }
@@ -139,20 +198,20 @@ public:
 
     Q_INVOKABLE bool openBrowser()
     {
-        if (!browser) return false;
-        QProcess launch;
-        launch.setProgram(firefox);
-        auto env = QProcessEnvironment::systemEnvironment();
+        if (!browser || (host && (!host->isCreated() || host->secure()))) return false;
+        if (browserRunning()) return true;
+        auto env = waylandClientEnvironment(host ? host->socketName() : qgetenv("WAYLAND_DISPLAY"));
         env.insert("MOZ_ENABLE_WAYLAND", "1");
-        launch.setProcessEnvironment(env);
-        launch.setStandardOutputFile(QProcess::nullDevice());
-        launch.setStandardErrorFile(QProcess::nullDevice());
-        launch.setStandardInputFile(QProcess::nullDevice());
-        return launch.startDetached();
+        browserError.clear();
+        browserErrorBytes = 0;
+        browserProcess.setProcessEnvironment(env);
+        browserProcess.start(firefox, {"--no-remote", "--new-window"});
+        return true;
     }
 
 signals:
     void changed();
+    void browserChanged();
 
 private:
     enum Step { Idle, Check, Install };
@@ -187,12 +246,14 @@ private:
     }
     Inventory &files;
     const QString waydroid, firefox;
+    WaylandHost *const host;
     const bool android, browser, multimedia;
-    QProcess process;
+    QProcess process, browserProcess;
     QTimer timer;
     QFile source;
     struct stat original {};
-    QByteArray output;
+    QByteArray output, browserError;
+    quint64 browserErrorBytes = 0;
     Step step = Idle;
-    QString filename, folder, message;
+    QString filename, folder, message, browserDetail;
 };

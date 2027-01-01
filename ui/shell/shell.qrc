@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>Main.qml</file>
+        <file>WaylandHost.qml</file>
         <file>Wallpaper.qml</file>
         <file>GlassSurface.qml</file>
         <file>shaders/glass.frag</file>
