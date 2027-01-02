@@ -13,7 +13,7 @@ USB, mount host, penulisan partisi atau flashing dalam pipeline ini.
 | Rootfs | ext4 256 MiB dengan identitas ORCA, OpenRC dan userspace ARM64 dari sumber. |
 | Akun | Root terkunci. Akun orca 1000 dengan GID 1000, home 0700 dan login dinonaktifkan. |
 | Tampilan | Compositor C++20 mencoba komposisi Adreno melalui GLES2 dan DMA-BUF. Raster aplikasi tetap CPU. fbdev menjadi fallback. |
-| Status | Build 53281242535 lulus CI. Uji fisiknya berhenti pada pemeriksaan identity sebelum OpenRC. USB debug, root ext4 baca saja dan node Adreno tersedia. UI serta GPU native belum berjalan. |
+| Status | Build 53290198865 lulus CI. Uji fisik melewati identity dan mencapai root ext4 rw, dengan USB debug serta node Adreno. Sesi UI belum menghasilkan frame. Koreksi pemeriksaan resource layar dan pemasok radio menunggu build serta uji ulang. |
 
 Kernel mengaktifkan orca.native_topaz_lab=1 secara eksplisit. Init memeriksa
 board Khaje 518, varian NFC, partisi userdata, pengendali UFS serta root ext4
@@ -29,7 +29,8 @@ tidak dipakai sebagai bukti identitas pengendali.
 
 Helper sesi memilih framebuffer simpledrm 1080 × 2400 dan input yang cocok
 dengan driver serta DT-nya. Registrasi platform-data topaz-bootfb tidak memiliki
-of_node. Helper memeriksa binding serta resource 0x5c000000–0x5cefffff.
+of_node. Helper memeriksa binding serta resource 0x5c000000–0x5cefffff melalui
+/proc/iomem. Perangkat platform tidak menyediakan atribut sysfs resource.
 Hak node diberikan sementara sebagai root:orca. Framebuffer bermode 0660,
 input 0440. Render node Adreno dan kartu simpledrm yang lolos identifikasi
 memakai mode 0660 selama sesi. Kegagalan identifikasi GPU tetap mengizinkan
@@ -81,7 +82,10 @@ dan diuji pada host. Penemuan ZAP perangkat memakai mount baca saja setelah
 debug dimulai, dengan tenggat 20 detik. SQE bersama disertakan berdasarkan
 checksum dan lisensi terkunci. Autentikasi ZAP tetap melalui kernel/PAS.
 Eksekusi GPU native dan pemulihan boot pada Topaz masih memerlukan uji fisik.
-Layanan Wi-Fi/Bluetooth/modem, ALSA, kamera, sensor, kompatibilitas
+Worker modem memakai firmware perangkat yang dipasang baca saja, validator
+MDT64 dan autentikasi kernel/PAS. Worker ini terpisah dari startup UI dan
+dibatasi 45 detik. Pengikatan modem dan hasil start setelah koreksi masih
+memerlukan uji fisik. Layanan Wi-Fi/Bluetooth, ALSA, kamera, sensor, kompatibilitas
 Wayland/XWayland serta Android belum diaktifkan pada profil native.
 Hasil fisik Qt lama tetap dicatat pada revisi asalnya.
 
@@ -105,3 +109,9 @@ orca-native-check menguji metadata executable, jalur sukses timeout dan
 penghentian sleep sebelum menandai Core siap. Uji boot ARM64 menjalankan
 applet sebenarnya. Uji shell host memakai fixture perintah dan memiliki
 lingkup verifikasi terpisah.
+
+Kegagalan preflight sesi disimpan dalam log sebelum daemon dibuat. USB
+melaporkan alasan pemeriksaan, penanda OpenRC dari layanan tetap, hasil
+penemuan ZAP dan tahap worker modem. Penanda started adalah keadaan OpenRC.
+Fungsi perangkat tetap memerlukan bukti tersendiri. Log ini tidak memberikan
+shell atau endpoint untuk menjalankan perintah arbitrer.

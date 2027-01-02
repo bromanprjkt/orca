@@ -28,7 +28,8 @@ SOURCES = {Path(__file__).resolve(), ROOT / '.github/workflows/native-platform.y
            ROOT / 'system/native/topaz-init.sh', ROOT / 'system/native/topaz-session.c',
            ROOT / 'system/native/topaz-service', ROOT / 'system/native/topaz-debug-service',
            ROOT / 'system/native/topaz-debug.sh', ROOT / 'system/native/usb-log.sh',
-           ROOT / 'system/native/gpu-firmware.sh', ROOT / 'system/native/gpu-firmware-service'}
+           ROOT / 'system/native/gpu-firmware.sh', ROOT / 'system/native/gpu-firmware-service',
+           ROOT / 'system/native/radio-firmware.sh', ROOT / 'system/native/radio-service'}
 PATH_PATTERN = re.compile(r'[a-zA-Z0-9_./:+@\[\]-]+')
 
 
@@ -125,6 +126,8 @@ def overlay(tree, records):
     services = ['orca-topaz', 'orca-native-debug']
     if 'etc/init.d/orca-gpu-firmware' in records:
         services.append('orca-gpu-firmware')
+    if 'etc/init.d/orca-radio' in records:
+        services.append('orca-radio')
     for service in services:
         name = 'etc/runlevels/default/' + service
         require(name not in records, 'native Topaz service already enabled')

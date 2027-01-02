@@ -1,7 +1,8 @@
 ORCA_NATIVE_VERSION = 1
 ORCA_NATIVE_SITE = $(ORCA_CORE_SOURCE)
 ORCA_NATIVE_SITE_METHOD = local
-ORCA_NATIVE_LICENSE = NOASSERTION
+ORCA_NATIVE_LICENSE = NOASSERTION, GPL-2.0-only (radio-mdt-validate)
+ORCA_NATIVE_LICENSE_FILES = LICENSES/GPL-2.0
 ORCA_NATIVE_INSTALL_STAGING = YES
 ORCA_NATIVE_DEPENDENCIES = host-rustc orca-core orca-graphics
 
@@ -63,6 +64,13 @@ define ORCA_NATIVE_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/system/native/topaz-debug-service $(TARGET_DIR)/etc/init.d/orca-native-debug
 	$(INSTALL) -D -m 0755 $(@D)/system/native/gpu-firmware.sh $(TARGET_DIR)/usr/libexec/orca/gpu-firmware
 	$(INSTALL) -D -m 0755 $(@D)/system/native/gpu-firmware-service $(TARGET_DIR)/etc/init.d/orca-gpu-firmware
+	$(INSTALL) -D -m 0755 $(@D)/build/system/radio-mdt-validate $(TARGET_DIR)/usr/libexec/orca/radio-mdt-validate
+	$(INSTALL) -D -m 0755 $(@D)/system/native/radio-firmware.sh $(TARGET_DIR)/usr/libexec/orca/radio-firmware
+	$(INSTALL) -D -m 0755 $(@D)/system/native/radio-service $(TARGET_DIR)/etc/init.d/orca-radio
+	$(INSTALL) -d $(TARGET_DIR)/usr/lib/firmware/qcom/xiaomi/topaz
+	for name in modem.mdt $$(seq -f 'modem.b%02g' 0 99); do \
+		ln -snf /run/orca/radio-firmware/image/$$name $(TARGET_DIR)/usr/lib/firmware/qcom/xiaomi/topaz/$$name; \
+	done
 	$(ORCA_NATIVE_INSTALL_GPU_FIRMWARE)
 endef
 

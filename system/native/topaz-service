@@ -10,6 +10,13 @@ topaz_requested() {
     /usr/libexec/orca/topaz-session --requested
 }
 
+topaz_session_check() { /usr/libexec/orca/topaz-session --check-session; }
+topaz_session_start() {
+    start-stop-daemon --start --background --make-pidfile \
+        --stdout /run/orca-native-ui.log --stderr /run/orca-native-ui.log \
+        --pidfile /run/orca-topaz.pid --exec /usr/libexec/orca/topaz-session -- --run
+}
+
 start() {
     local requested
     if topaz_requested; then
@@ -22,20 +29,27 @@ start() {
         3) einfo "Topaz native graphics is disabled"; return 0 ;;
         *) eerror "Invalid Topaz native graphics opt-in"; return 1 ;;
     esac
-    /usr/libexec/orca/topaz-session --check-session || return 1
     umask 077
+    : >/run/orca-native-ui.log || return 1
+    if ! topaz_session_check >>/run/orca-native-ui.log 2>&1; then
+        printf 'ORCA_NATIVE_TOPAZ_SERVICE_FAILED stage=preflight\n' >>/run/orca-native-ui.log
+        eerror "Topaz native graphics preflight failed. See ORCA USB diagnostics"
+        return 1
+    fi
     ebegin "Starting Topaz native graphics as orca, with an unauthenticated prototype lock"
-    start-stop-daemon --start --background --make-pidfile \
-        --stdout /run/orca-native-ui.log --stderr /run/orca-native-ui.log \
-        --pidfile /run/orca-topaz.pid --exec /usr/libexec/orca/topaz-session -- --run
-    eend $?
+    if topaz_session_start; then
+        eend 0
+    else
+        printf 'ORCA_NATIVE_TOPAZ_SERVICE_FAILED stage=daemon\n' >>/run/orca-native-ui.log
+        eend 1
+        return 1
+    fi
 }
 
 stop() {
     if [ ! -f /run/orca-topaz.pid ]; then return 0; fi
     ebegin "Stopping Topaz native graphics"
     start-stop-daemon --stop --retry TERM/4/KILL/1 \
-        --stdout /run/orca-native-ui.log --stderr /run/orca-native-ui.log \
         --pidfile /run/orca-topaz.pid --exec /usr/libexec/orca/topaz-session
     eend $?
 }

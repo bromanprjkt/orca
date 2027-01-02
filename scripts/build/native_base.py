@@ -20,7 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "build/native/source-base.json"
 GPU_FIRMWARE_LOCK = ROOT / "build/firmware/topaz.json"
 EXTERNAL = LOCK.parent / "external"
+RADIO_HEADER = ROOT / "device/xiaomi/redmi-note-12-4g/kernel/include/linux/soc/qcom/mdt-elf64.h"
 SOURCES = [Path(__file__).resolve(), LOCK, GPU_FIRMWARE_LOCK, ROOT / "build/firmware/native-tools.json",
+           RADIO_HEADER, ROOT / "LICENSES/GPL-2.0",
            ROOT / "scripts/build/source_tools.py", ROOT / "build/platform/orca.json",
            ROOT / "LICENSES/qcom-firmware-license.txt", ROOT / "LICENSES/qcom-firmware-notice.txt",
            Path(rust_toolchain.__file__).resolve(), rust_toolchain.LOCK,
@@ -52,12 +54,17 @@ NATIVE_LIBRARIES = {
 NATIVE_APPLICATIONS = ("org.orca.calculator", "org.orca.terminal")
 NATIVE_PROGRAMS = ("usr/bin/orca-compositor", "usr/bin/orca-system-ui",
                    "usr/libexec/orca/topaz-session", "usr/libexec/orca/usb-debug",
+                   "usr/libexec/orca/radio-mdt-validate",
                    *("usr/lib/orca/applications/" + name + "/orca-" + name.rsplit(".", 1)[-1]
                      for name in NATIVE_APPLICATIONS))
 NATIVE_GPU_PROGRAMS = ("usr/libexec/orca/gpu-vendor-table", "usr/sbin/dmsetup")
 NATIVE_GPU_LIBRARIES = {"libEGL.so.1", "libGLESv2.so.2", "libgbm.so.1", "libdrm.so.2"}
 # The pinned Mesa recipe links EGL/GBM to this shared Gallium library.
 NATIVE_GPU_DRIVER = "libgallium-26.2.8.so"
+NATIVE_RADIO_LINKS = {
+    "usr/lib/firmware/qcom/xiaomi/topaz/" + name: "/run/orca/radio-firmware/image/" + name
+    for name in ("modem.mdt", *(f"modem.b{index:02d}" for index in range(100)))
+}
 
 NATIVE_SCRIPTS = {
     "usr/libexec/orca/native-ui-check": EXTERNAL / "native-ui-check",
@@ -68,6 +75,8 @@ NATIVE_SCRIPTS = {
     "etc/init.d/orca-native-debug": ROOT / "system/native/topaz-debug-service",
     "usr/libexec/orca/gpu-firmware": ROOT / "system/native/gpu-firmware.sh",
     "etc/init.d/orca-gpu-firmware": ROOT / "system/native/gpu-firmware-service",
+    "usr/libexec/orca/radio-firmware": ROOT / "system/native/radio-firmware.sh",
+    "etc/init.d/orca-radio": ROOT / "system/native/radio-service",
 }
 
 
@@ -107,6 +116,17 @@ def stable_tar_metadata(item, epoch):
 def source_digest():
     hashes = {str(path.relative_to(ROOT)): digest(path) for path in SOURCES}
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
+def stage_sources(selected):
+    for part in ("core", "framework", "graphics", "runtime", "ui/native",
+                 "applications/native", "system/native", "system/debug"):
+        (selected / part).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(ROOT / part, selected / part)
+    for source in (RADIO_HEADER, ROOT / "LICENSES/GPL-2.0"):
+        destination = selected / source.relative_to(ROOT)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
 
 
 def prepare_gpu_firmware(selected):
@@ -309,6 +329,9 @@ def check_rootfs(path, build_id=None, native_components=False, native_gpu=False)
             for name, source in NATIVE_SCRIPTS.items():
                 require(read(name) == source.read_bytes() and entries[resolve(name)].mode == 0o755,
                         "different native profile script")
+            for name, target in NATIVE_RADIO_LINKS.items():
+                require(name in entries and entries[name].issym() and entries[name].linkname == target,
+                        "different native radio firmware link")
         accounts = [line.split(b":") for line in read("etc/passwd").splitlines()]
         roots = [fields for fields in accounts if fields[0] == b"root"]
         require(len(roots) == 1 and len(roots[0]) == 7 and roots[0][2:4] == [b"0", b"0"]
@@ -459,9 +482,7 @@ def build(output, offline=None, configure_only=False, jobs=2):
         tree = acquire(work, offline)
         rust_toolchain.check_buildroot(tree)
         selected = work / "source"
-        for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native", "system/native", "system/debug"):
-            (selected / part).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(ROOT / part, selected / part)
+        stage_sources(selected)
         target = work / "output"
         environment = dict(os.environ, LC_ALL="C", TZ="UTC",
                            SOURCE_DATE_EPOCH=str(spec["source_date_epoch"]),

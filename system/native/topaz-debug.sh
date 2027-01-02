@@ -41,6 +41,29 @@ write_status() {
     usb_device_status /sys /run/orca > /run/orca/device-status
     grep -E '^ORCA_NATIVE_(GPU_|RENDERER |TOPAZ_(PROCESS_STARTED|REJECT)|SYSTEM_UI |APP_(READY|EXIT|LAUNCH_FAILED)|TERMINAL_EXIT)|^ORCA (compositor|graphics)' \
         /run/orca-native-ui.log 2>/dev/null | tail -n 16 | cut -c1-200 > /run/orca/native.log || :
+    grep -E '^ORCA_NATIVE_TOPAZ_(SESSION_CHECKED|SERVICE_FAILED)' /run/orca-native-ui.log 2>/dev/null |
+        tail -n 4 >>/run/orca/native.log || :
+    native_startup_status >>/run/orca/native.log
+}
+
+native_startup_status() {
+    for service in orca-native-check orca-native-debug orca-gpu-firmware orca-topaz orca-radio; do
+        service_state=stopped
+        for marker in started inactive starting failed; do
+            if [ -e "/run/openrc/$marker/$service" ]; then service_state=$marker; fi
+        done
+        printf 'ORCA_NATIVE_SERVICE name=%s state=%s\n' "$service" "$service_state"
+    done
+    firmware_state=unknown
+    if [ -f /run/orca/gpu-firmware.state ]; then
+        read -r firmware_state </run/orca/gpu-firmware.state || firmware_state=unknown
+    fi
+    case "$firmware_state" in ready|unavailable) ;; *) firmware_state=unknown ;; esac
+    printf 'ORCA_NATIVE_FIRMWARE name=gpu state=%s\n' "$firmware_state"
+    grep -E '^ORCA native GPU (ZAP ready|firmware unavailable)' /run/orca/gpu-firmware.log 2>/dev/null |
+        tail -n 2 | cut -c1-200 || :
+    grep -E '^ORCA_NATIVE_RADIO_START stage=(firmware|modem)$|^ORCA (device-local modem|modem start rejected|authenticated modem remoteproc)' \
+        /run/orca/radio.log 2>/dev/null | tail -n 4 | cut -c1-200 || :
 }
 
 write_debug_files() {
@@ -55,6 +78,7 @@ write_debug_files() {
             printf 'ORCA_NATIVE_TOPAZ_INIT_FAILED stage=%s\n' "$boot_failure"
         fi
         cat /run/orca/device-status
+        cat /run/orca/native.log
     } > "$debug/status.tmp"
     usb_log_snapshot /sys /proc /run/orca > "$debug/snapshot.tmp"
     cat /run/orca/kernel-debug.log > "$debug/kernel.tmp"

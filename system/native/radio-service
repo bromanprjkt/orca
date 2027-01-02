@@ -1,0 +1,31 @@
+#!/sbin/openrc-run
+description="Start the opt-in Topaz modem with device-local firmware and kernel PAS authentication"
+
+depend() {
+    need devfs sysfs localmount
+    after orca-native-debug
+}
+
+start() {
+    local requested
+    if /usr/libexec/orca/topaz-session --requested; then requested=0; else requested=$?; fi
+    case "$requested" in
+        0) ;;
+        3) einfo "Topaz native radio disabled"; return 0 ;;
+        *) return 1 ;;
+    esac
+    [ -d /run/orca ] && [ ! -L /run/orca ] || return 1
+    umask 077
+    ebegin "Starting Topaz radio firmware worker"
+    start-stop-daemon --start --background --make-pidfile \
+        --pidfile /run/orca-radio.pid --stdout /run/orca/radio.log --stderr /run/orca/radio.log \
+        --exec /bin/busybox -- timeout -s TERM -k 2 45 /bin/sh /usr/libexec/orca/radio-firmware bring-up
+    eend $?
+}
+
+stop() {
+    [ -f /run/orca-radio.pid ] || return 0
+    ebegin "Stopping Topaz radio firmware worker"
+    start-stop-daemon --stop --retry TERM/5/KILL/1 --pidfile /run/orca-radio.pid
+    eend $?
+}

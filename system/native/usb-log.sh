@@ -8,12 +8,12 @@ usb_hardware_errors() {
         function add(name) { if (count[name] < 16) count[name]++ }
         {
             line = tolower($0)
-            if (line !~ /fail|error|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
+            if (line !~ /fail|error|reject|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
             if (line ~ /qcom.spmi.adc|spmi.temp.alarm|tsens|thermal_zone[0-9]+/) add("thermal")
-            if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc/) add("audio")
+            if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc|topaz audio/) add("audio")
             if (line ~ /ath10k|wcn3990|cnss/) add("wifi")
             if (line ~ /bluetooth|btqca|bt_qcomsmd|hci[0-9]/) add("bluetooth")
-            if (line ~ /remoteproc|q6v5|qcom.pas/) add("remoteproc")
+            if (line ~ /remoteproc|q6v5|qcom.pas|topaz modem/) add("remoteproc")
             if (line ~ /firmware/) add("firmware")
         }
         END {
@@ -29,12 +29,12 @@ usb_hardware_failures() {
     awk '
         {
             line = tolower($0)
-            if (line !~ /fail|error|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
+            if (line !~ /fail|error|reject|timed out|timeout|deferred probe pending|supplier.*unavailable/) next
             kind = ""
-            if (line ~ /remoteproc|q6v5|qcom.pas/) kind = "remoteproc"
+            if (line ~ /remoteproc|q6v5|qcom.pas|topaz modem/) kind = "remoteproc"
             else if (line ~ /ath10k|wcn3990|cnss/) kind = "wifi"
             else if (line ~ /bluetooth|btqca|bt_qcomsmd|hci[0-9]/) kind = "bluetooth"
-            else if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc/) kind = "audio"
+            else if (line ~ /q6core|q6afe|qcom.apr|soundwire|wcd937|asoc|topaz audio/) kind = "audio"
             else if (line ~ /qcom.spmi.adc|spmi.temp.alarm|tsens|thermal_zone[0-9]+/) kind = "thermal"
             if (!length(kind)) next
             reason = "other"

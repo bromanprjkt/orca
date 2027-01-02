@@ -74,7 +74,7 @@ class NativeTopazSessionTests(unittest.TestCase):
                              ('bits_per_pixel', '32'), ('dev', '29:0')):
             self.write('sys/class/graphics/fb0/' + name, value + '\n')
         fb = 'sys/devices/platform/simple-framebuffer.0.auto'
-        self.write(fb + '/resource', '0x000000005c000000 0x000000005cefffff 0x00000200\n')
+        self.write('proc/iomem', '5c000000-5cefffff : simpledrm\n')
         self.driver(fb, 'sys/bus/platform/drivers/simple-framebuffer')
         self.link('sys/class/graphics/fb0/device', fb)
         touch_node = self.dt + '/soc/qup@4ac0000/i2c@4a88000/touchscreen@38'
@@ -239,6 +239,9 @@ class NativeTopazSessionTests(unittest.TestCase):
         self.inspect('--check-root', 1)
 
     def test_display_geometry_resource_and_supplier_must_match(self):
+        self.write('proc/iomem', '5c000000-5cefffff : simple-framebuffer.0.auto\n'
+                                '  5c000000-5cefffff : simpledrm\n')
+        self.inspect()
         for name, changed in (('name', 'otherdrmfb'), ('virtual_size', '1080,2401'),
                                ('bits_per_pixel', '16'), ('dev', '29:1')):
             path = self.root / 'sys/class/graphics/fb0' / name
@@ -246,9 +249,12 @@ class NativeTopazSessionTests(unittest.TestCase):
             path.write_text(changed + '\n')
             self.inspect(expected=1)
             path.write_bytes(original)
-        self.write('sys/devices/platform/simple-framebuffer.0.auto/resource',
-                   '0x5c000000 0x5d000000 0x200\n')
-        self.inspect(expected=1)
+        for resource in ('5c000000-5d000000 : simpledrm\n',
+                         '5c000000-5cefffff : private-memory-owner\n',
+                         '00000000-00000000 : simpledrm\n',
+                         '5c000000-5cefffff : simpledrm\n' * 2):
+            self.write('proc/iomem', resource)
+            self.inspect(expected=1)
 
     def gpu_fixture(self, card=3, render=140):
         display = 'sys/devices/platform/simple-framebuffer.0.auto'
@@ -430,6 +436,32 @@ start
         result = subprocess.run(['sh', '-eu', '-c', script], capture_output=True, text=True, timeout=3)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('disabled', result.stdout)
+
+    def test_service_records_preflight_failures_before_launching_a_daemon(self):
+        log = self.root / 'session.log'
+        definitions = SERVICE.read_text().replace('/run/orca-native-ui.log', str(log))
+        program = definitions + r'''
+topaz_requested() { return 0; }
+topaz_session_check() { printf 'ORCA_NATIVE_TOPAZ_REJECT reason=display\n'; return "$CHECK_STATUS"; }
+topaz_session_start() { printf 'DAEMON_START\n'; }
+ebegin() { :; }
+eerror() { :; }
+eend() { return "$1"; }
+start
+'''
+        for status in (0, 1):
+            with self.subTest(status=status):
+                result = subprocess.run(['sh', '-eu', '-c', program], capture_output=True, text=True,
+                                        env={**os.environ, 'CHECK_STATUS': str(status)}, timeout=3)
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual('DAEMON_START' in result.stdout, status == 0)
+                self.assertIn('reason=display', log.read_text())
+                self.assertEqual('SERVICE_FAILED stage=preflight' in log.read_text(), status != 0)
+
+    def test_stop_does_not_pass_start_only_daemon_redirection_flags(self):
+        stop = SERVICE.read_text().split('stop() {', 1)[1]
+        self.assertNotIn('--stdout', stop)
+        self.assertNotIn('--stderr', stop)
 
     def test_failure_debug_mode_only_accepts_fixed_init_stages(self):
         prefix = SOURCE.with_name('topaz-debug.sh').read_text().split('\n[ "$(id -u)"', 1)[0]

@@ -152,7 +152,7 @@ def check_bootfb(src, out, env, log):
     subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=60)
     subprocess.run([test], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=10)
     overlay = out / "topaz-storage-test.dtbo"
-    subprocess.run([out / "scripts/dtc/dtc", "-@", "-I", "dts", "-O", "dtb", "-o", overlay,
+    subprocess.run([out / "scripts/dtc/dtc", "-I", "dts", "-O", "dtb", "-o", overlay,
                     kernel.DEVICE / "drivers/firmware/qcom/topaz-ufs.dtso"],
                    env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30)
     test = out / "topaz-storage-overlay-test"

@@ -114,18 +114,18 @@ static inline const char *topaz_audio_check(const void *fdt, struct topaz_audio_
 	return NULL;
 }
 
-/* Keep the ABL reservation, including a relocation by the bootloader. */
-static inline unsigned int topaz_audio_pas_memory(const void *fdt, int consumer)
+/* ABL owns the reservation extent. PAS validates each segment against it. */
+static inline const char *topaz_audio_pas_memory(const void *fdt, int consumer,
+					       unsigned int *result)
 {
-	const unsigned long long size = 0x1e00000;
-	unsigned long long base, other_base, other_size;
+	unsigned long long base, size, other_base, other_size;
 	const fdt32_t *value;
 	unsigned int handle;
 	int node, parent, other, len, i;
 
 	value = fdt_getprop(fdt, consumer, "memory-region", &len);
 	if (!value || len != 4 || !fdt32_to_cpu(*value))
-		return 0;
+		return "ADSP reservation reference";
 	handle = fdt32_to_cpu(*value);
 	node = fdt_node_offset_by_phandle(fdt, handle);
 	parent = fdt_path_offset(fdt, "/reserved-memory");
@@ -135,14 +135,15 @@ static inline unsigned int topaz_audio_pas_memory(const void *fdt, int consumer)
 	    !topaz_fdt_u32(fdt, parent, "#size-cells", 2) ||
 	    fdt_getprop(fdt, node, "reusable", NULL) ||
 	    !fdt_getprop(fdt, node, "no-map", &len) || len)
-		return 0;
+		return "ADSP reservation attributes";
 	value = fdt_getprop(fdt, node, "reg", &len);
-	if (!value || len != 16 || fdt32_to_cpu(value[2]) || fdt32_to_cpu(value[3]) != size)
-		return 0;
+	if (!value || len != 16)
+		return "ADSP reservation extent";
 	base = (unsigned long long)fdt32_to_cpu(value[0]) << 32 | fdt32_to_cpu(value[1]);
-	if (!base || (base & 4095) || base > ~0ULL - size ||
+	size = (unsigned long long)fdt32_to_cpu(value[2]) << 32 | fdt32_to_cpu(value[3]);
+	if (!base || !size || ((base | size) & 4095) || base > ~0ULL - size ||
 	    (base < TOPAZ_FB_BASE + TOPAZ_FB_RESERVED && base + size > TOPAZ_FB_BASE))
-		return 0;
+		return "ADSP reservation extent";
 	fdt_for_each_subnode(other, fdt, parent) {
 		if (other == node)
 			continue;
@@ -150,16 +151,17 @@ static inline unsigned int topaz_audio_pas_memory(const void *fdt, int consumer)
 		if (!value)
 			continue;
 		if (len <= 0 || len % 16)
-			return 0;
+			return "ADSP reservation neighbor";
 		for (i = 0; i < len / 4; i += 4) {
 			other_base = (unsigned long long)fdt32_to_cpu(value[i]) << 32 | fdt32_to_cpu(value[i + 1]);
 			other_size = (unsigned long long)fdt32_to_cpu(value[i + 2]) << 32 | fdt32_to_cpu(value[i + 3]);
 			if (other_base > ~0ULL - other_size ||
 			    (base < other_base + other_size && other_base < base + size))
-				return 0;
+				return "ADSP reservation overlap";
 		}
 	}
-	return handle;
+	*result = handle;
+	return NULL;
 }
 
 static inline int topaz_audio_pas_rail(const void *fdt, int pas, const char *property,
@@ -193,6 +195,7 @@ static inline const char *topaz_audio_pas_check(const void *fdt, struct topaz_au
 	static const char names[] = "wdog\0fatal\0handover\0ready\0stop-ack";
 	static const char rails[] = "cx\0mx";
 	unsigned int gic, apcs, incoming, outgoing, memory, extended[16], cells[2];
+	const char *memory_error;
 	int pas, smp2p, in, output, edge, length;
 
 	if (!out || !topaz_bootfb_fdt(fdt))
@@ -272,9 +275,9 @@ static inline const char *topaz_audio_pas_check(const void *fdt, struct topaz_au
 	    !topaz_input_cells(fdt, edge, "mboxes", cells, 2) ||
 	    !topaz_audio_string(fdt, edge, "label", "adsp"))
 		return "ADSP GLink resources";
-	memory = topaz_audio_pas_memory(fdt, pas);
-	if (!memory)
-		return "ADSP reservation";
+	memory_error = topaz_audio_pas_memory(fdt, pas, &memory);
+	if (memory_error)
+		return memory_error;
 	out->pas_memory = memory;
 	out->pas_gic = gic;
 	out->pas_input = incoming;

@@ -23,7 +23,7 @@ static const char *__init topaz_audio_pas_live(const void *fdt, struct topaz_aud
 	struct memblock_region *region;
 	unsigned int handles[2], i;
 	const fdt32_t *reg;
-	phys_addr_t base;
+	phys_addr_t base, size;
 	u32 count;
 	bool reserved = false;
 	int offset;
@@ -46,7 +46,9 @@ static const char *__init topaz_audio_pas_live(const void *fdt, struct topaz_aud
 	offset = fdt_node_offset_by_phandle(fdt, board->pas_memory);
 	reg = fdt_getprop(fdt, offset, "reg", NULL);
 	base = reg ? (u64)fdt32_to_cpu(reg[0]) << 32 | fdt32_to_cpu(reg[1]) : 0;
-	if (memory && reg && memory->base == base && memory->size == 0x1e00000) {
+	size = reg ? (u64)fdt32_to_cpu(reg[2]) << 32 | fdt32_to_cpu(reg[3]) : 0;
+	if (memory && reg && base && size && !((base | size) & 4095) &&
+	    base <= (phys_addr_t)-1 - size && memory->base == base && memory->size == size) {
 		for_each_mem_region(region) {
 			if (memblock_is_nomap(region) && memory->base >= region->base &&
 			    memory->base + memory->size <= region->base + region->size) {

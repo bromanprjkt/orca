@@ -1,5 +1,67 @@
 # Hasil integrasi ARM64
 
+## Startup sesi dan pemasok radio native, 2 Januari 2027
+
+Run 53290198865 pada revisi 738908893efe375e97b62493bed5c9fd3cd60631
+meluluskan tujuh job native. Checksum artefak unduhan, kontainer boot, 745 entri
+ext4, lima screenshot UI serta dua cold boot konsol diperiksa ulang pada host.
+Laporan fisik penguji mengonfirmasi ORCA_NATIVE_TOPAZ_ROOT_CHECKED dan root
+ext4 rw. Penolakan identity terdahulu sudah dilewati. Sesi native belum
+menghasilkan penanda proses atau frame. Modem masih ditolak pada pemasok RPM,
+Bluetooth pada L9 bersama dan ADSP pada reservasi. Wi-Fi belum memiliki
+antarmuka ieee80211 dan ALSA belum memiliki kartu suara.
+
+Pemeriksa sesi mewajibkan atribut resource di direktori sysfs perangkat
+platform. Linux yang dikunci tidak mengekspor atribut tersebut. Fixture yang
+meniru ABI sysfs asli mereproduksi penolakan display-or-input. Pemeriksa kini
+mencocokkan binding simple-framebuffer, geometri dan rentang memori di
+/proc/iomem dengan pemilik platform atau simpledrm. Duplikat, pemilik lain,
+alamat tersembunyi serta rentang yang berubah tetap ditolak. Kegagalan
+preflight disimpan sebelum start-stop-daemon berjalan dan diteruskan melalui
+USB. Penolakan akses perangkat, direktori runtime, konsol serta exec kini
+memiliki alasan tetap.
+
+Overlay storage yang dikompilasi tanpa opsi simbol DTC tidak memiliki phandle
+untuk clock-controller dan L9 yang belum direferensikan secara internal.
+Tes lama memakai -@ sehingga tidak mereproduksi keluaran produksi. Phandle
+lokal eksplisit kini direlokasi oleh OF, dan tes overlay memakai mode produksi.
+Modem, Bluetooth dan ADSP dapat merujuk pemasok yang sama tanpa membuat
+duplikat atau mengubah batas tegangan L9 panel.
+
+Pemeriksa ADSP mengikuti extent reservasi ABL yang bernilai positif, sejajar
+halaman, no-map dan tanpa reusable atau tumpang tindih. Ukuran tidak lagi
+dipatok 30 MiB. Extent tetap harus cocok dengan reservasi Linux dan memblock
+no-map. Loader upstream tetap membatasi segmen firmware ke extent tersebut
+serta melakukan autentikasi PAS. Variasi ukuran fisik belum diketahui dari
+laporan penguji. Penolakan baru membedakan referensi, atribut, extent dan
+tumpang tindih agar penyebab berikutnya dapat dibaca. DMA audio tetap nonaktif.
+
+Profil native kini memasang validator MDT64 dan worker modem yang sebelumnya
+hanya tersedia pada sistem transisi. Worker berjalan terpisah dari startup UI,
+dibatasi 45 detik dan hanya aktif pada opt-in Topaz. Firmware tetap berada
+pada partisi perangkat yang dipasang baca saja. Nama symlink dibatasi ke
+modem.mdt dan modem.b00 sampai modem.b99. Metadata, sumber UFS, opsi mount,
+binding remoteproc dan keadaan offline diperiksa sebelum permintaan start.
+Permintaan start tetap melalui kernel/PAS. Tidak ada firmware modem yang
+diunduh atau didistribusikan. Status OpenRC, hasil penemuan ZAP dan tahap
+modem kini tersedia di USB. Penolakan adaptor ikut dihitung dalam penghitung
+kesalahan hardware.
+
+Suite gabungan lokal menjalankan 478 tes dalam 513,093 detik dengan hasil
+OK dan empat tes dilewati. Fixture C memakai libfdt dari sumber Linux terkunci.
+Penerapan overlay storage tanpa -@ menerima phandle pemasok dan mempertahankan
+IOMMU UFS/USB serta kepemilikan display. Fixture input, key, CPUFreq dan PMIC
+juga lulus. Tes paket mengeksekusi makro build serta install sebenarnya memakai
+compiler host. Validator, skrip, symlink firmware tetap dan layanan radio
+ikut diperiksa. Hasil ini memiliki lingkup host dan fixture.
+
+Perubahan ini masih memerlukan build ARM64 gabungan serta pengujian Topaz.
+Keberhasilan fixture tidak membuktikan frame GPU native, koneksi SIM, Wi-Fi,
+Bluetooth atau audio. Peringatan OF tentang memory leak saat overlay dilepas
+tetap dicatat. Log fisik melewati peringatan itu sampai root rw. Pengikatan
+cooling CPU0 juga masih gagal karena state 7 pada peta vendor melampaui
+max_state 6 yang dilaporkan perangkat. Batas termal tidak diubah.
+
 ## Init native Topaz dan dependensi firmware, 2 Januari 2027
 
 Run 53281242535 pada revisi 332e67a83febbf49aa50a240ec5658149abfad35

@@ -42,7 +42,7 @@ Daemon diagnostik USB ORCA dalam system/debug ditulis dengan penanda SPDX MIT da
 
 ## Layanan perangkat Topaz
 
-Port MDT64, adaptor radio, adaptor GPR serta descriptor ADSP memakai GPL-2.0-only. [Manifes kernel](../build/kernel/linux.json) mencatat revisi, hash referensi dan hash hasil patch. Header indeks domain audio menyediakan pilihan GPL-2.0-only atau BSD-2-Clause. Firmware modem tetap berasal dari partisi perangkat baca saja dan tidak dimasukkan ke repositori maupun artefak CI.
+Port MDT64, adaptor radio, adaptor GPR serta descriptor ADSP memakai GPL-2.0-only. Validator radio-mdt-validate pada profil native memakai lisensi yang sama. Resep mencatat lisensinya dan menyertakan teks GPL versi 2 serta sumber validator dan header MDT64 dalam inventaris legal. Lisensi umum userspace ORCA tetap belum ditetapkan. [Manifes kernel](../build/kernel/linux.json) mencatat revisi, hash referensi dan hash hasil patch. Header indeks domain audio menyediakan pilihan GPL-2.0-only atau BSD-2-Clause. Firmware modem tetap berasal dari partisi perangkat baca saja dan tidak dimasukkan ke repositori maupun artefak CI.
 
 Paket grafis dari sistem transisi telah dikeluarkan dari main. Asal, lisensi dan bukti distribusi sebelumnya tetap disimpan pada revisi yang menghasilkan artefak tersebut.
 
@@ -58,4 +58,4 @@ Profil grafis mengambil `qcom/a630_sqe.fw` tanpa modifikasi dari revisi linux-fi
 
 Shader ZAP tidak didistribusikan. [Layanan firmware perangkat](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/system/userdebug/device-firmware.sh) mencari shader pada partisi modem FAT atau vendor Android yang sudah ada. Seluruh pemasangan memakai mode baca saja. Pemetaan vendor memakai dm-linear baca saja dari metadata super yang diperiksa liblp. Mount ext4 menonaktifkan pemulihan jurnal. Layanan tidak menyalin isi partisi, tidak mengekspor biner melalui USB dan tidak mengubah firmware. Autentikasi shader oleh firmware aman tetap berlaku. Firmware OEM atau board lain tidak dipakai sebagai pengganti.
 
-Alat sistem berkas privat dari paket distribusi terdahulu telah dikeluarkan dari main. Layanan penemuan firmware dan alat lpdump/dmsetup belum diintegrasikan ulang dari sumber untuk profil native. Firmware OEM serta ZAP tidak disertakan dalam rootfs native. Header, driver serta referensi berlisensi GPL tetap dipertahankan.
+Profil native membangun dmsetup dari sumber dan memakai parser metadata vendor terbatas untuk pemetaan baca saja. Penemuan ZAP dan worker modem hanya mengekspos berkas milik perangkat melalui mount baca saja. Alat lpdump tidak disertakan. Firmware modem OEM serta ZAP tidak disertakan dalam rootfs native. Header, driver serta referensi berlisensi GPL tetap dipertahankan.

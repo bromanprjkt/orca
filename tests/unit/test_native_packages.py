@@ -18,9 +18,11 @@ class NativePackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="orca-native-package-") as temporary:
             work = Path(temporary)
             source, staging, target = work / "source", work / "staging", work / "target"
-            for part in ("core", "framework", "graphics", "runtime", "ui/native", "applications/native", "system/native", "system/debug"):
-                (source / part).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(ROOT / part, source / part)
+            native.stage_sources(source)
+            self.assertEqual((source / native.RADIO_HEADER.relative_to(ROOT)).read_bytes(),
+                             native.RADIO_HEADER.read_bytes())
+            self.assertEqual((source / 'LICENSES/GPL-2.0').read_bytes(),
+                             (ROOT / 'LICENSES/GPL-2.0').read_bytes())
             for part in ("core", "graphics"):
                 try:
                     subprocess.run(["make", "-C", source / part, "BUILD_DIR=" + str(staging / "usr/lib")],
@@ -29,6 +31,8 @@ class NativePackageTests(unittest.TestCase):
                     output = (failure.stdout or b'') + (failure.stderr or b'')
                     self.fail(type(failure).__name__ + '\n' + output[-16384:].decode('utf-8', errors='replace'))
             recipe = native.EXTERNAL / "package/orca-native/orca-native.mk"
+            self.assertIn('GPL-2.0-only (radio-mdt-validate)', recipe.read_text())
+            self.assertIn('ORCA_NATIVE_LICENSE_FILES = LICENSES/GPL-2.0', recipe.read_text())
             makefile = work / "package.mk"
             compiler = Path(shutil.which('rustc')).resolve()
             makefile.write_text(
@@ -56,6 +60,15 @@ class NativePackageTests(unittest.TestCase):
                     self.assertNotIn("libapk", report)
             for name, source_header in native.NATIVE_HEADERS.items():
                 self.assertEqual((staging / "usr" / name).read_bytes(), source_header.read_bytes())
+            for name, expected in native.NATIVE_SCRIPTS.items():
+                # The post-build hook installs this script in a separate test.
+                if name == 'usr/libexec/orca/native-ui-check':
+                    continue
+                self.assertEqual((target / name).read_bytes(), expected.read_bytes())
+                self.assertEqual((target / name).stat().st_mode & 0o777, 0o755)
+            for name, expected in native.NATIVE_RADIO_LINKS.items():
+                self.assertTrue((target / name).is_symlink())
+                self.assertEqual((target / name).readlink(), Path(expected))
             for name, expected in native.NATIVE_LIBRARIES.items():
                 report = subprocess.check_output(["readelf", "-sW", staging / "usr" / name],
                                                  text=True, timeout=5)

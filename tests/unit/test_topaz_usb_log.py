@@ -394,6 +394,14 @@ class TopazUsbLogTests(unittest.TestCase):
     def test_native_renderer_and_fallback_are_available_in_usb_frames(self):
         state = self.folder / 'state'
         (state / 'debug').mkdir(parents=True)
+        openrc = self.folder / 'openrc'
+        (openrc / 'started').mkdir(parents=True)
+        (openrc / 'failed').mkdir()
+        (openrc / 'started/orca-native-debug').touch()
+        (openrc / 'failed/orca-topaz').touch()
+        (state / 'gpu-firmware.state').write_text('private-firmware-state\n')
+        (state / 'radio.log').write_text('private-radio-information\n'
+                                         'ORCA_NATIVE_RADIO_START stage=firmware\n')
         session = self.folder / 'session.log'
         renderer = 'ORCA_NATIVE_RENDERER backend=adreno-dmabuf renderer=FD610 app_raster=cpu'
         fallback = 'ORCA_NATIVE_GPU_FALLBACK stage=gpu-completion errno=110 backend=fbdev'
@@ -402,6 +410,7 @@ class TopazUsbLogTests(unittest.TestCase):
         body = 'write_status() {' + script.split('write_status() {', 1)[1].split(
             '# Start the protocol before the snapshot worker', 1)[0]
         body = body.replace('/run/orca-native-ui.log', str(session)).replace('/run/orca', str(state))
+        body = body.replace('/run/openrc', str(openrc))
         body = body.replace('/sys/class/input', str(self.folder / 'no-input'))
         functions = '\n'.join(name + '() { printf "fixture\\n"; }' for name in (
             'usb_kernel_log', 'usb_device_status', 'usb_log_snapshot'))
@@ -412,6 +421,13 @@ class TopazUsbLogTests(unittest.TestCase):
             self.assertIn(renderer, path.read_text())
             self.assertIn(fallback, path.read_text())
             self.assertNotIn('private-unrelated-line', path.read_text())
+        for path in (state / 'native.log', state / 'debug/status'):
+            text = path.read_text()
+            self.assertIn('ORCA_NATIVE_SERVICE name=orca-native-debug state=started\n', text)
+            self.assertIn('ORCA_NATIVE_SERVICE name=orca-topaz state=failed\n', text)
+            self.assertIn('ORCA_NATIVE_FIRMWARE name=gpu state=unknown\n', text)
+            self.assertIn('ORCA_NATIVE_RADIO_START stage=firmware\n', text)
+            self.assertNotIn('private', text)
 
     def test_thermal_zone_cooling_failure_is_visible(self):
         message = "thermal thermal_zone4: binding cdev cpufreq-cpu0 to trip 0 failed: -22"
@@ -422,6 +438,15 @@ class TopazUsbLogTests(unittest.TestCase):
                                     input=message + chr(10), check=True, capture_output=True,
                                     text=True, timeout=5)
             self.assertIn(expected + chr(10), result.stdout)
+
+    def test_adapter_rejections_are_counted_as_hardware_failures(self):
+        messages = ('ORCA Topaz modem binding rejected (modem RPM suppliers)\n'
+                    'ORCA Topaz Bluetooth binding rejected (Bluetooth shared L9 constraints)\n'
+                    'ORCA Topaz audio ADSP binding rejected (ADSP reservation)\n')
+        result = subprocess.run(['sh', '-c', self.target_functions() + '\nusb_hardware_errors'],
+                                input=messages, check=True, capture_output=True, text=True, timeout=5)
+        for kind in ('remoteproc', 'bluetooth', 'audio'):
+            self.assertIn('hardware_' + kind + '_errors=1\n', result.stdout)
 
     def test_probe_failures_preserve_reasons_and_errno_without_private_text(self):
         messages = (

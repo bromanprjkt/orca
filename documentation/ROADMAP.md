@@ -2,7 +2,12 @@
 
 ## Platform independen
 
-Main memakai sistem dasar dari sumber, compiler kernel terpisah, API C, compositor, toolkit, runtime dan Kalkulator native. Alur APK serta Qt lama dikeluarkan dari main. QEMU dan OpenSSL host juga dialihkan ke sumber upstream. UI Toolkit, compositor dan raster memakai C++20. Core daya serta runtime memakai Rust dengan C ABI dan shim C Linux. Compiler Rust host serta standard library target berasal dari arsip biner resmi terkunci. Run 53281242535 meluluskan tujuh job, termasuk userspace ARM64, UI QEMU dan image Topaz. Uji fisik berikutnya memulihkan USB debug dan menunjukkan root ext4 baca saja, node Adreno serta telemetri daya. Init berhenti pada identity sehingga UI dan renderer belum dimulai. Koreksi penomoran partisi UFS dinamis, diagnosis root dan dependensi BusyBox sudah diimplementasikan setelah laporan itu. Pengulangan build dan uji fisik koreksi masih diperlukan. Radio, audio dan kamera tetap belum aktif pada profil native.
+Main memakai sistem dasar dari sumber, compiler kernel terpisah, API C, compositor, toolkit, runtime dan Kalkulator native. Alur APK serta Qt lama dikeluarkan dari main. QEMU dan OpenSSL host juga dialihkan ke sumber upstream. UI Toolkit, compositor dan raster memakai C++20. Core daya serta runtime memakai Rust dengan C ABI dan shim C Linux. Compiler Rust host serta standard library target berasal dari arsip biner resmi terkunci. Run 53290198865 meluluskan tujuh job, termasuk userspace ARM64, UI QEMU dan image Topaz. Penguji mengonfirmasi USB debug, root ext4 baca-tulis, node Adreno serta telemetri daya. UI native belum menghasilkan frame pada Topaz. Radio, audio dan kamera belum aktif pada profil native.
+
+Uji fisik run 53290198865 melewati identity dan mencapai root ext4 rw. Sesi
+native belum menghasilkan frame. Koreksi startup layar, referensi pemasok
+modem/Bluetooth dan extent ADSP digabung dengan worker firmware modem native.
+Perubahan itu masih menunggu build serta pengujian Topaz. [Laporan integrasi](INTEGRATION.md#startup-sesi-dan-pemasok-radio-native-2-januari-2027) memuat bukti dan batasnya.
 
 ## Sistem transisi
 

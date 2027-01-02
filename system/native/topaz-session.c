@@ -410,11 +410,36 @@ static int supplier(const struct inventory *inventory, const char *node,
     return 1;
 }
 
+static int check_display_memory(const struct inventory *inventory, const char *platform_name)
+{
+    char path[PATH_MAX], text[65536], *line, *save;
+    unsigned int matches = 0;
+
+    /* Platform devices have no resource sysfs attribute. simpledrm claims
+     * the platform framebuffer in the standard kernel I/O memory inventory.
+     */
+    if (path_join(path, inventory->prefix, "/proc/iomem") ||
+        read_text(path, text, sizeof(text)) < 0)
+        return 0;
+    for (line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        unsigned long long first, last;
+        char owner[64], extra;
+
+        if (sscanf(line, " %llx-%llx : %63s %c", &first, &last, owner, &extra) == 3 &&
+            first == 0x5c000000ULL && last == 0x5cefffffULL) {
+            unsigned int bit = !strcmp(owner, platform_name) ? 1u : !strcmp(owner, "simpledrm") ? 2u : 0u;
+
+            if (matches & bit)
+                return 0;
+            matches |= bit;
+        }
+    }
+    return matches != 0;
+}
+
 static int check_display(struct inventory *inventory)
 {
-    char path[PATH_MAX], node[PATH_MAX], base[PATH_MAX], actual[PATH_MAX], expected[PATH_MAX], resource[256];
-    unsigned long long first, last, flags;
-    char extra;
+    char path[PATH_MAX], node[PATH_MAX], base[PATH_MAX], actual[PATH_MAX], expected[PATH_MAX];
 
     if (path_join(path, inventory->prefix, "/sys/class/graphics/fb0/name") ||
         !exact_text(path, "simpledrmdrmfb") ||
@@ -427,12 +452,10 @@ static int check_display(struct inventory *inventory)
         path_join(base, inventory->prefix, "/sys/devices") || !resolve_beneath(path, base, node) ||
         path_join(path, node, "/driver") || realpath(path, actual) == NULL ||
         path_join(path, inventory->prefix, "/sys/bus/platform/drivers/simple-framebuffer") ||
-        realpath(path, expected) == NULL || strcmp(actual, expected) ||
-        path_join(path, node, "/resource") || read_text(path, resource, sizeof(resource)) < 0 ||
-        sscanf(resource, "%llx %llx %llx %c", &first, &last, &flags, &extra) != 3)
+        realpath(path, expected) == NULL || strcmp(actual, expected))
         return 0;
     /* topaz-bootfb.c registers platform data with this reservation and no of_node. */
-    return first == 0x5c000000ULL && last == 0x5cefffffULL && flags == 0x200ULL;
+    return check_display_memory(inventory, strrchr(node, '/') + 1);
 }
 
 static int input_kind(struct inventory *inventory, const char *event)
@@ -771,18 +794,22 @@ static int run_session(struct inventory *inventory)
     int lock = -1, executable = -1, result = 1, child_status = 0;
     int startup[2] = { -1, -1 };
     int console = -1, console_mode = -1, console_changed = 0;
+    const char *stage = "account";
     pid_t child = -1, supervisor = getpid();
 
     for (unsigned int index = 0; index < 7; ++index)
         grants[index].descriptor = -1;
     if (!check_account(inventory->prefix) || !trusted_directory("/dev", 0) || !trusted_directory("/dev/input", 0))
         goto done;
+    stage = "executable";
     executable = open("/usr/bin/orca-compositor", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (executable < 0 || fstat(executable, &status) < 0 || !S_ISREG(status.st_mode) ||
         status.st_uid != 0 || !(status.st_mode & 0111) || status.st_mode & (0022 | S_ISUID | S_ISGID))
         goto done;
+    stage = "framebuffer-access";
     if (pin_device("/dev/fb0", inventory->devices[0], O_RDWR, &grants[0]) != 0)
         goto done;
+    stage = "input-access";
     for (unsigned int index = 0; index < inventory->inputs; ++index) {
         if (pin_device(inventory->events[index], inventory->devices[index + 1], O_RDONLY, &grants[index + 1]) != 0)
             goto done;
@@ -792,7 +819,11 @@ static int run_session(struct inventory *inventory)
     arguments[argument++] = "--shell";
     arguments[argument++] = "/usr/bin/orca-system-ui";
     arguments[argument] = NULL;
-    if (!device_attributes(grants, count) || (lock = prepare_runtime()) < 0)
+    stage = "device-attributes";
+    if (!device_attributes(grants, count))
+        goto done;
+    stage = "runtime-directory";
+    if ((lock = prepare_runtime()) < 0)
         goto done;
     /* GPU access is optional. Retain the checked fbdev path on any failure. */
     if (check_gpu(inventory) && trusted_directory("/dev/dri", 0)) {
@@ -819,6 +850,7 @@ static int run_session(struct inventory *inventory)
             fputs("ORCA_NATIVE_GPU_FALLBACK stage=device-access renderer=cpu\n", stderr);
         }
     }
+    stage = "console";
     console = open("/dev/tty0", O_RDWR | O_NOCTTY | O_NOFOLLOW | O_CLOEXEC);
     if (console < 0 || fstat(console, &status) < 0 || !S_ISCHR(status.st_mode) ||
         status.st_rdev != makedev(4, 0) || ioctl(console, KDGETMODE, &console_mode) < 0)
@@ -832,12 +864,14 @@ static int run_session(struct inventory *inventory)
     sigaction(SIGTERM, &action, NULL);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
+    stage = "device-permissions";
     for (unsigned int index = 0; index < count; ++index) {
         grants[index].changed = 1;
         if (fchown(grants[index].descriptor, 0, SESSION_GID) < 0 ||
             fchmod(grants[index].descriptor, index == 0 || index > inventory->inputs ? 0660 : 0440) < 0)
             goto done;
     }
+    stage = "exec";
     if (stopping || pipe2(startup, O_CLOEXEC) < 0)
         goto done;
     fflush(NULL);
@@ -883,6 +917,7 @@ child_failed:
     startup[0] = -1;
     puts("ORCA_NATIVE_TOPAZ_PROCESS_STARTED uid=1000 gid=1000 renderer=auto fallback=cpu lock=unauthenticated-prototype");
     fflush(stdout);
+    stage = "process-exit";
     while (!stopping) {
         siginfo_t ended = { 0 };
         int waited = waitid(P_PID, (id_t)child, &ended, WEXITED | WNOWAIT);
@@ -896,6 +931,8 @@ child_failed:
     if (stopping)
         result = 0;
 done:
+    if (result != 0)
+        fprintf(stderr, "ORCA_NATIVE_TOPAZ_REJECT reason=%s\n", stage);
     if (child > 0) {
         /* Keep the leader unreaped while addressing its process group. */
         kill(-child, SIGTERM);
@@ -988,8 +1025,12 @@ int main(int argc, char **argv)
         if (opt_in != 1)
             return opt_in == 0 ? 3 : 1;
     }
-    if (!check_display(&inventory) || !check_inputs(&inventory)) {
-        fputs("ORCA_NATIVE_TOPAZ_REJECT reason=display-or-input\n", stderr);
+    if (!check_display(&inventory)) {
+        fputs("ORCA_NATIVE_TOPAZ_REJECT reason=display\n", stderr);
+        return 1;
+    }
+    if (!check_inputs(&inventory)) {
+        fputs("ORCA_NATIVE_TOPAZ_REJECT reason=input\n", stderr);
         return 1;
     }
     if (!check_account(inventory.prefix)) {

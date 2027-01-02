@@ -116,6 +116,10 @@ def native_component_records():
         item = tarfile.TarInfo(name)
         item.size, item.mode = len(data), mode
         records[name] = item, data
+    for name, target in native.NATIVE_RADIO_LINKS.items():
+        item = tarfile.TarInfo(name)
+        item.type, item.mode, item.linkname = tarfile.SYMTYPE, 0o777, target
+        records[name] = item, None
     return records
 
 
@@ -495,6 +499,23 @@ if check_native_tools; then printf 'READY\n'; else printf 'FAILED\n'; fi
             archive = Path(temporary) / "rootfs.tar"
             write_native_rootfs(archive, native_rootfs_records())
             native.check_rootfs(archive)
+
+    def test_native_radio_firmware_links_are_exact_and_cannot_escape_the_runtime(self):
+        name = 'usr/lib/firmware/qcom/xiaomi/topaz/modem.mdt'
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / 'rootfs.tar'
+            records = native_component_records()
+            write_native_rootfs(archive, records)
+            native.check_rootfs(archive, native_components=True)
+            for target in (None, '/private-unit/modem.mdt', '/run/orca/radio-firmware/image/modem.b00'):
+                records = native_component_records()
+                if target is None:
+                    del records[name]
+                else:
+                    records[name][0].linkname = target
+                write_native_rootfs(archive, records)
+                with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'radio firmware link'):
+                    native.check_rootfs(archive, native_components=True)
 
     def test_rootfs_checks_rust_support_library_and_transitive_dependencies(self):
         # Structural ELF fixtures are parsed by readelf and never executed.

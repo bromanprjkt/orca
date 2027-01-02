@@ -138,6 +138,17 @@ umount() {
         self.assertNotIn("modprobe", self.functions)
         self.assertNotIn("crbtfw", self.functions)
         self.assertNotIn("board.bin", self.functions)
+        subprocess.run(["sh", "-n", SERVICE.with_name('radio-service')], check=True, timeout=5)
+
+    def test_native_worker_is_opt_in_bounded_and_independent_of_graphics(self):
+        service = SERVICE.with_name('radio-service').read_text()
+        self.assertIn('topaz-session --requested', service)
+        self.assertIn('--background --make-pidfile', service)
+        self.assertIn('timeout -s TERM -k 2 45', service)
+        self.assertIn('radio-firmware bring-up', service)
+        self.assertNotIn('before orca-topaz', service)
+        self.assertIn('topaz-native)', self.functions)
+        self.assertIn('/usr/libexec/orca/radio-mdt-validate', self.functions)
 
     def test_partition_requires_unique_verified_ufs_parent_and_label(self):
         self.partition()

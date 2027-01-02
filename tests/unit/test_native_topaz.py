@@ -99,6 +99,17 @@ class NativeTopazTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'parent'):
             topaz.write_record(tree, records, 'sbin/escape', b'bad')
 
+    def test_overlay_enables_radio_worker_independently_of_graphics(self):
+        tree, records = self.base()
+        service = (ROOT / 'system/native/radio-service').read_bytes()
+        topaz.write_record(tree, records, 'etc/init.d/orca-radio', service, 0o755)
+        topaz.overlay(tree, records)
+        self.assertEqual(os.readlink(tree / 'etc/runlevels/default/orca-radio'),
+                         '../../init.d/orca-radio')
+        self.assertEqual((tree / 'etc/init.d/orca-radio').read_bytes(), service)
+        self.assertNotIn('orca-radio', (ROOT / 'system/native/topaz-service').read_text())
+        self.assertNotIn('orca-topaz', service.decode())
+
     def test_unpack_rejects_path_traversal_and_symlink_parent_before_extracting(self):
         for name in ('../escape', '/escape', 'unsafe path', 'a;quit', 'a\nquit'):
             path = self.archive([(name, b'bad', 0o644, tarfile.REGTYPE)])

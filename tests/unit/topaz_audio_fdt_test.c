@@ -560,6 +560,9 @@ static void pas_mutations(void)
 	const char *boolean_names[] = { "no-map", "interrupt-controller", "qcom,use-voltage-level", "qcom,use-voltage-level" };
 	const char *forbidden[] = { "power-domains", "iommus", "firmware-name" };
 	const unsigned int moved[] = { 1, 0x23800000, 0, 0x1e00000 };
+	const unsigned int resized[] = { 0, 0x53800000, 0, 0x2300000 };
+	const unsigned int empty[] = { 0, 0x53800000, 0, 0 };
+	const unsigned int unaligned_size[] = { 0, 0x53800000, 0, 0x2300001 };
 	const unsigned int overlap[] = { 0, 0x54000000, 0, 0x1000 };
 	const unsigned int malformed[] = { 0, 0x23800001, 0, 0x1e00000 };
 	unsigned char bytes[128], *value;
@@ -615,6 +618,15 @@ static void pas_mutations(void)
 	memcpy(tree, pas_original, sizeof(tree));
 	cells("/reserved-memory/adsp", "reg", moved, 4);
 	pas_valid();
+	memcpy(tree, pas_original, sizeof(tree));
+	cells("/reserved-memory/adsp", "reg", resized, 4);
+	pas_valid();
+	memcpy(tree, pas_original, sizeof(tree));
+	cells("/reserved-memory/adsp", "reg", empty, 4);
+	pas_invalid();
+	memcpy(tree, pas_original, sizeof(tree));
+	cells("/reserved-memory/adsp", "reg", unaligned_size, 4);
+	pas_invalid();
 	memcpy(tree, pas_original, sizeof(tree));
 	cells("/reserved-memory/adsp", "reg", malformed, 4);
 	pas_invalid();

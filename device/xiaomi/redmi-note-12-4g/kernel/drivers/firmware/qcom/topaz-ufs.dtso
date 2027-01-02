@@ -15,6 +15,8 @@
 		qcom,glink-channels = "rpm_requests";
 
 		topaz_ufs_rpmcc: clock-controller {
+			/* Later radio/audio overlays reuse this live provider. */
+			phandle = <16>;
 			compatible = "qcom,rpmcc-sm6225", "qcom,rpmcc";
 			#clock-cells = <1>;
 			clocks = <0>;
@@ -39,6 +41,8 @@
 
 			/* Enabled only for a verified primary DSI VDDIO supply. */
 			topaz_ufs_l9: l9 {
+				/* The Bluetooth adapter must reuse the panel's 1.8 V rail. */
+				phandle = <17>;
 				status = "disabled";
 				regulator-name = "pm6125_l9";
 				regulator-min-microvolt = <1800000>;

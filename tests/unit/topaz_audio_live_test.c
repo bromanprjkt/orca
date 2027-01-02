@@ -151,6 +151,10 @@ int main(void)
 	reset(); memory_present = false; invalid("ADSP Linux reservation");
 	reset(); memory.base += 4096; invalid("ADSP Linux reservation");
 	reset(); memory.size -= 4096; invalid("ADSP Linux reservation");
+	reset(); memory.size = 0x2300000; reg[3] = cpu_to_fdt32(0x2300000); valid();
+	reset(); memory.size = 0; reg[3] = 0; invalid("ADSP Linux reservation");
+	reset(); memory.size = 0x2300001; reg[3] = cpu_to_fdt32(0x2300001);
+	invalid("ADSP Linux reservation");
 	reset(); ranges[0].nomap = false; invalid("ADSP Linux reservation");
 	reset(); ranges[0].base = memory.base + 4096; invalid("ADSP Linux reservation");
 	reset(); ranges[0].size = memory.base + memory.size - ranges[0].base - 4096;

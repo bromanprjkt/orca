@@ -7,7 +7,10 @@ radio_find_modem_partition() {
     radio_label=$2
     case "$radio_label" in modem_a|modem_b) ;; *) return 1 ;; esac
     radio_found=''
+    radio_scanned=0
     for radio_node in "$radio_sysfs"/class/block/sd*; do
+        radio_scanned=$((radio_scanned + 1))
+        [ "$radio_scanned" -le 256 ] || return 1
         [ -f "$radio_node/partition" ] && [ -f "$radio_node/uevent" ] || continue
         grep -qx "PARTNAME=$radio_label" "$radio_node/uevent" || continue
         grep -qx 'DEVTYPE=partition' "$radio_node/uevent" || return 1
@@ -156,7 +159,10 @@ radio_start_rejected() {
 radio_find_modem_remoteproc() {
     radio_sysfs=$1
     radio_found=''
+    radio_scanned=0
     for radio_proc in "$radio_sysfs"/class/remoteproc/remoteproc*; do
+        radio_scanned=$((radio_scanned + 1))
+        [ "$radio_scanned" -le 16 ] || return 1
         [ -d "$radio_proc" ] || continue
         [ "$(readlink -f "$radio_proc/device/of_node")" = \
             "$radio_sysfs/firmware/devicetree/base/soc/remoteproc-mss@6080000" ] || continue
@@ -241,8 +247,16 @@ radio_start_modem() {
 
 radio_main() {
     [ "$(id -u)" = 0 ] && [ "$(uname -m)" = aarch64 ] || return 1
-    [ -f /etc/orca-topaz ] && [ -d /run/orca ] || return 1
-    [ "$(cat /etc/orca-profile)" = topaz-userdebug ] || return 1
+    [ -d /run/orca ] && [ ! -L /run/orca ] || return 1
+    radio_validator=/usr/libexec/orca/radio-mdt-validate
+    case $(cat /etc/orca-profile) in
+        topaz-native) /usr/libexec/orca/topaz-session --requested || return 1 ;;
+        topaz-userdebug)
+            [ -f /etc/orca-topaz ] || return 1
+            radio_validator=/sbin/orca-radio-mdt-validate
+            ;;
+        *) return 1 ;;
+    esac
     umask 077
     [ "$#" -le 1 ] || return 1
     radio_action=discover
@@ -250,7 +264,13 @@ radio_main() {
     case "$radio_action" in
         discover) radio_discover_modem /sys /dev /proc/self/mountinfo /run/orca/radio-firmware ;;
         start-modem) radio_start_modem /sys /run/orca/radio-firmware \
-            /sbin/orca-radio-mdt-validate /proc/self/mountinfo ;;
+            "$radio_validator" /proc/self/mountinfo ;;
+        bring-up)
+            printf 'ORCA_NATIVE_RADIO_START stage=firmware\n'
+            radio_discover_modem /sys /dev /proc/self/mountinfo /run/orca/radio-firmware || return 1
+            printf 'ORCA_NATIVE_RADIO_START stage=modem\n'
+            radio_start_modem /sys /run/orca/radio-firmware "$radio_validator" /proc/self/mountinfo
+            ;;
         *) return 1 ;;
     esac
 }
