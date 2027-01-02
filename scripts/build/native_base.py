@@ -227,7 +227,8 @@ def elf_report(data, program=False):
 def check_rootfs(path, build_id=None, native_components=False, native_gpu=False):
     required = {"etc/inittab", "etc/os-release", "usr/bin/orca-power",
                 "usr/share/orca/platform-status", "etc/shadow", "etc/passwd",
-                "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
+                "usr/bin/busybox", "usr/bin/stat", "usr/bin/timeout",
+                "usr/sbin/openrc", "usr/sbin/openrc-run",
                 "usr/bin/rc-status", "usr/sbin/rc-service",
                 "sbin/init", "bin/sh", "lib/ld-musl-aarch64.so.1",
                 "usr/libexec/orca/native-ready", "etc/runlevels/default/orca-native-check"}
@@ -319,6 +320,8 @@ def check_rootfs(path, build_id=None, native_components=False, native_gpu=False)
                 "root account unlocked or missing")
         require(entries[resolve("etc/shadow")].mode == 0o600, "unsafe shadow permissions")
         require(resolve("sbin/init") == resolve("bin/sh") == "usr/bin/busybox", "wrong native PID 1 or shell")
+        require(all(resolve("usr/bin/" + name) == "usr/bin/busybox" for name in ("stat", "timeout")),
+                "different required BusyBox applet links")
         require(resolve("lib/ld-musl-aarch64.so.1") == "usr/lib/libc.so", "different native libc layout")
         reports = [elf_report(read("lib/ld-musl-aarch64.so.1", 4 * 1024 * 1024))]
         programs = ("usr/bin/orca-power", "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",

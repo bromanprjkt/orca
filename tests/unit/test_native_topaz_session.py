@@ -61,14 +61,15 @@ class NativeTopazSessionTests(unittest.TestCase):
                                 'orca:x:1000:1000::/home/orca:/bin/false\n')
         self.write('etc/group', 'root:x:0:\ndaemon:x:1:\norca:x:1000:\n')
         self.write('proc/cmdline', 'root=PARTLABEL=userdata ro orca.native_topaz_lab=1\n')
-        self.write('proc/self/mountinfo', '24 1 8:21 / / ro,relatime - ext4 /dev/root ro\n')
+        self.root_number = '259:0'
+        self.write('proc/self/mountinfo', '24 1 259:0 / / ro,relatime - ext4 /dev/root ro\n')
         self.ufs = 'sys/devices/platform/soc/4804000.ufshc'
         self.block = self.ufs + '/host0/target0:0:0/0:0:0:0/block/sda/sda21'
         self.write(self.block + '/partition', '21\n')
-        self.write(self.block + '/dev', '8:21\n')
+        self.write(self.block + '/dev', self.root_number + '\n')
         self.write(self.block + '/uevent', 'DEVTYPE=partition\nDEVNAME=sda21\nPARTN=21\nPARTNAME=userdata\n')
         self.driver(self.ufs, 'sys/bus/platform/drivers/ufshcd-qcom')
-        self.link('sys/dev/block/8:21', self.block)
+        self.link('sys/dev/block/' + self.root_number, self.block)
         for name, value in (('name', 'simpledrmdrmfb'), ('virtual_size', '1080,2400'),
                              ('bits_per_pixel', '32'), ('dev', '29:0')):
             self.write('sys/class/graphics/fb0/' + name, value + '\n')
@@ -110,6 +111,14 @@ class NativeTopazSessionTests(unittest.TestCase):
                  hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else '')
                 for path in sorted(self.root.rglob('*'))]
 
+    def set_root_device_number(self, number):
+        mountinfo = self.root / 'proc/self/mountinfo'
+        mountinfo.write_text(mountinfo.read_text().replace(self.root_number, number))
+        self.write(self.block + '/dev', number + '\n')
+        (self.root / ('sys/dev/block/' + self.root_number)).unlink()
+        self.link('sys/dev/block/' + number, self.block)
+        self.root_number = number
+
     def test_valid_fixture_is_read_only_and_uses_platform_framebuffer_without_of_node(self):
         before = self.fingerprint()
         self.assertIn('ORCA_TOPAZ_FIXTURE_ROOT_CHECKED', self.inspect('--check-root').stdout)
@@ -143,7 +152,7 @@ class NativeTopazSessionTests(unittest.TestCase):
         original = (self.root / 'proc/self/mountinfo').read_text()
         for text in (original.replace('ro,relatime', 'rw,relatime'), original.replace(' - ext4 ', ' - f2fs '),
                      original.replace(' / / ', ' /subdirectory / '), original + original,
-                     original.replace('8:21', '8:22')):
+                     original.replace('259:0', '259:1')):
             self.write('proc/self/mountinfo', text)
             self.inspect('--check-root', 1)
 
@@ -156,6 +165,50 @@ class NativeTopazSessionTests(unittest.TestCase):
         self.write(self.block + '/uevent', original)
         (self.root / self.ufs / 'driver').unlink()
         self.inspect('--check-root', 1)
+
+    def test_extended_ufs_partition_device_numbers_are_accepted(self):
+        # SCSI partitions beyond the disk's minor range use dynamic dev_t values.
+        self.set_root_device_number('259:17')
+        before = self.fingerprint()
+        self.inspect('--check-root')
+        self.inspect()
+        self.assertEqual(before, self.fingerprint())
+
+    def test_extended_root_still_requires_matching_partition_and_ufs_supplier(self):
+        self.inspect('--check-root')
+        for attribute, changed in (('dev', '259:1\n'), ('partition', '20\n'),
+                                   ('uevent', 'DEVTYPE=partition\nPARTNAME=system_a\nPARTN=21\n')):
+            path = self.root / self.block / attribute
+            original = path.read_bytes()
+            path.write_text(changed)
+            self.inspect('--check-root', 1)
+            path.write_bytes(original)
+        (self.root / self.ufs / 'driver').unlink()
+        self.inspect('--check-root', 1)
+
+    def test_legacy_scsi_partition_device_number_is_still_accepted(self):
+        block = self.block.rsplit('/', 1)[0] + '/sda5'
+        (self.root / self.block).rename(self.root / block)
+        self.block = block
+        self.write(self.block + '/partition', '5\n')
+        self.write(self.block + '/uevent',
+                   'DEVTYPE=partition\nDEVNAME=sda5\nPARTN=5\nPARTNAME=userdata\n')
+        self.set_root_device_number('8:5')
+        self.inspect('--check-root')
+        self.inspect()
+
+    def test_root_rejection_identifies_the_failed_check_without_paths_or_content(self):
+        for name, changed, reason in (
+                ('etc/orca-profile', 'private-profile\n', 'profile'),
+                (self.dt + '/compatible', b'private-board\0', 'board'),
+                ('proc/self/mountinfo', 'private-mount-info\n', 'root-mountinfo'),
+                (self.block + '/uevent', 'private-partition\n', 'root-partition')):
+            path = self.root / name
+            original = path.read_bytes()
+            self.write(name, changed)
+            result = self.inspect('--check-root', 1)
+            self.assertEqual(result.stderr, 'ORCA_NATIVE_TOPAZ_REJECT reason=' + reason + '\n')
+            path.write_bytes(original)
 
     def test_board_and_nfc_wiring_must_match(self):
         for name, bad, original in (('qcom,board-id', (0x20022, 0), (0x30022, 0)),
@@ -307,6 +360,29 @@ topaz_boot
         result = self.boot_fixture(mount_ok=0)
         self.assertEqual(result.returncode, 1)
         self.assertNotIn('EXEC_INIT', result.stdout)
+
+    def test_init_preserves_fixed_root_rejection_reason_and_filters_other_output(self):
+        definitions = INIT.read_text().split('trap topaz_init_failed EXIT\n', 1)[0]
+        script = definitions + '\n' + r'''
+topaz_root_check_command() { printf '%s\n' "$REPORT"; return "$CHECK_STATUS"; }
+topaz_log() { printf 'LOG %s\n' "$1"; }
+if topaz_check_root; then printf 'ACCEPT\n'; else printf 'REJECT %s\n' "$topaz_init_reason"; fi
+'''
+        for report, status, expected in (
+                ('ORCA_NATIVE_TOPAZ_ROOT_CHECKED', 0, 'ACCEPT'),
+                ('ORCA_NATIVE_TOPAZ_REJECT reason=root-device', 1, 'REJECT root-device'),
+                ('ORCA_NATIVE_TOPAZ_REJECT reason=root-ufs-driver', 1, 'REJECT root-ufs-driver'),
+                ('ORCA_NATIVE_TOPAZ_REJECT reason=private-value', 1, 'REJECT root-helper'),
+                ('ORCA_NATIVE_TOPAZ_REJECT reason=board\nprivate-data', 1, 'REJECT root-helper'),
+                ('private-loader-error', 127, 'REJECT root-helper'),
+                ('private-success-output', 0, 'REJECT root-helper')):
+            with self.subTest(status=status, expected=expected):
+                result = subprocess.run(['sh', '-eu', '-c', script], capture_output=True, text=True,
+                                        timeout=3, env={**os.environ, 'REPORT': report,
+                                                        'CHECK_STATUS': str(status)})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected + '\n', result.stdout)
+                self.assertNotIn('private', result.stdout)
 
     def test_failed_boot_keeps_root_read_only_and_starts_ram_diagnostics(self):
         definitions = INIT.read_text().split('trap topaz_init_failed EXIT\n', 1)[0]

@@ -6,8 +6,28 @@ depend() {
     after localmount
 }
 
+native_busybox() { /bin/busybox "$@"; }
+
+check_native_tools() {
+    [ "$(native_busybox stat -c %u /usr/bin/busybox)" = 0 ] || return 1
+    [ "$(native_busybox stat -c %a /usr/bin/busybox)" = 755 ] || return 1
+    [ "$(native_busybox stat -c %s /usr/bin/busybox)" -gt 0 ] || return 1
+    [ "$(native_busybox stat -c %Y /usr/bin/busybox)" -gt 0 ] || return 1
+    native_busybox timeout -s TERM -k 1 2 /bin/busybox true || return 1
+    if native_busybox timeout -s TERM -k 1 1 /bin/busybox sleep 5; then
+        return 1
+    else
+        case "$?" in 124|143) ;; *) return 1 ;; esac
+    fi
+}
+
 start() {
     ebegin "Checking ORCA native Core"
+    if ! check_native_tools; then
+        printf 'ORCA_NATIVE_CORE_FAILED reason=required-tools\n'
+        eend 1 "Required BusyBox stat/timeout checks failed"
+        return 1
+    fi
     if ! /usr/bin/orca-power --help >/dev/null; then
         eend 1 "ORCA Core executable failed"
         return 1

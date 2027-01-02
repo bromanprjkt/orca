@@ -7,7 +7,28 @@ umask 077
 topaz_pid_one() { [ "$$" = 1 ]; }
 topaz_mountpoint() { /bin/busybox mountpoint -q "$1"; }
 topaz_mount() { /bin/busybox mount "$@"; }
-topaz_check_root() { /usr/libexec/orca/topaz-session --check-root; }
+topaz_root_check_command() { /usr/libexec/orca/topaz-session --check-root; }
+topaz_check_root() {
+    if topaz_root_report=$(topaz_root_check_command 2>&1); then
+        if [ "$topaz_root_report" = ORCA_NATIVE_TOPAZ_ROOT_CHECKED ]; then
+            topaz_log "$topaz_root_report"
+            return 0
+        fi
+    fi
+    case "$topaz_root_report" in
+        'ORCA_NATIVE_TOPAZ_REJECT reason='*)
+            case "${topaz_root_report#ORCA_NATIVE_TOPAZ_REJECT reason=}" in
+                execution-context|profile|board|root-mountinfo|root-filesystem|root-device|root-ufs-path|root-ufs-driver|root-partition|root-stat)
+                    topaz_init_reason=${topaz_root_report#ORCA_NATIVE_TOPAZ_REJECT reason=}
+                    ;;
+                *) topaz_init_reason=root-helper ;;
+            esac
+            ;;
+        *) topaz_init_reason=root-helper ;;
+    esac
+    topaz_log "ORCA_NATIVE_TOPAZ_REJECT reason=$topaz_init_reason"
+    return 1
+}
 topaz_log() {
     printf '%s\n' "$1" >/dev/console || :
     printf '<6>%s\n' "$1" >/dev/kmsg || :
@@ -29,11 +50,11 @@ topaz_start_failure_debug() {
 
 topaz_init_failed() {
     trap - EXIT
-    topaz_log "ORCA_NATIVE_TOPAZ_INIT_FAILED stage=$topaz_init_stage"
+    topaz_log "ORCA_NATIVE_TOPAZ_INIT_FAILED stage=$topaz_init_stage reason=$topaz_init_reason"
     topaz_start_failure_debug || :
     while :; do
         topaz_failure_pause
-        topaz_log "ORCA_NATIVE_TOPAZ_INIT_FAILED stage=$topaz_init_stage"
+        topaz_log "ORCA_NATIVE_TOPAZ_INIT_FAILED stage=$topaz_init_stage reason=$topaz_init_reason"
     done
 }
 
@@ -55,5 +76,6 @@ topaz_boot() {
 }
 
 topaz_init_stage=context
+topaz_init_reason=unknown
 trap topaz_init_failed EXIT
 topaz_boot "$@"

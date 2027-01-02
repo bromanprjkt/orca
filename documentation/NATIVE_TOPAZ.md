@@ -13,7 +13,7 @@ USB, mount host, penulisan partisi atau flashing dalam pipeline ini.
 | Rootfs | ext4 256 MiB dengan identitas ORCA, OpenRC dan userspace ARM64 dari sumber. |
 | Akun | Root terkunci. Akun orca 1000 dengan GID 1000, home 0700 dan login dinonaktifkan. |
 | Tampilan | Compositor C++20 mencoba komposisi Adreno melalui GLES2 dan DMA-BUF. Raster aplikasi tetap CPU. fbdev menjadi fallback. |
-| Status | Uji fisik run 53263282219 tertahan di konsol kernel. Pemulihan, suspend/resume dan kelancaran belum diterima. |
+| Status | Build 53281242535 lulus CI. Uji fisiknya berhenti pada pemeriksaan identity sebelum OpenRC. USB debug, root ext4 baca saja dan node Adreno tersedia. UI serta GPU native belum berjalan. |
 
 Kernel mengaktifkan orca.native_topaz_lab=1 secara eksplisit. Init memeriksa
 board Khaje 518, varian NFC, partisi userdata, pengendali UFS serta root ext4
@@ -21,6 +21,11 @@ baca saja sebelum remount. Nama node DT boleh mempertahankan nama downstream.
 Identitas perangkat dan alamat supplier tetap diperiksa. Pemindaian board dibatasi
 1.024 entri untuk mencakup device tree downstream Khaje yang besar sekaligus
 menolak duplikat ST21.
+
+Nomor perangkat root dicocokkan melalui mountinfo, sysfs, partisi userdata,
+pengendali ufshcd-qcom dan stat pada root. Pemeriksa menerima penomoran SCSI
+legacy serta nomor dinamis partisi, termasuk major 259. Nomor major tetap
+tidak dipakai sebagai bukti identitas pengendali.
 
 Helper sesi memilih framebuffer simpledrm 1080 × 2400 dan input yang cocok
 dengan driver serta DT-nya. Registrasi platform-data topaz-bootfb tidak memiliki
@@ -90,3 +95,13 @@ berjalan sebelum snapshot sehingga pembacaan sysfs yang tertahan tidak menahan
 HELLO. STATUS serta SNAPSHOT dapat melaporkan belum tersedia sampai pekerja
 selesai. Kegagalan proc, sysfs, executable atau transport masih dapat menghalangi
 diagnosis. Pengujian fixture tidak membuktikan transport USB fisik pulih.
+
+Koreksi setelah uji fisik 53281242535 menambahkan reason tetap untuk profil,
+board, mountinfo, filesystem, nomor perangkat, jalur UFS, driver, partisi dan
+stat root. Init menyalin hanya hasil helper yang dikenali ke ring kernel dan
+mengulang alasan saat gagal. Path, isi properti serta pesan loader tidak disalin.
+BusyBox stat dengan format -c dan timeout disertakan secara eksplisit. Layanan
+orca-native-check menguji metadata executable, jalur sukses timeout dan
+penghentian sleep sebelum menandai Core siap. Uji boot ARM64 menjalankan
+applet sebenarnya. Uji shell host memakai fixture perintah dan memiliki
+lingkup verifikasi terpisah.

@@ -1,5 +1,56 @@
 # Hasil integrasi ARM64
 
+## Init native Topaz dan dependensi firmware, 2 Januari 2027
+
+Run 53281242535 pada revisi 332e67a83febbf49aa50a240ec5658149abfad35
+meluluskan tujuh job native. Arsip Topaz memiliki SHA-256
+16e7d7b2bef26623f41151c76ae01885498565f0e5186b167eb0713a9c4b05c4.
+Pemeriksaan lokal menerima checksum, pasangan Image dengan boot-v4, serta
+isi dan metadata seluruh 743 entri ext4. Lima screenshot dan transisi UI
+QEMU cocok dengan manifest. Hasil emulasi tersebut memakai raster CPU.
+
+Laporan fisik penguji setelah pemasangan mencatat handshake serta balasan
+USB debug, root ext4 baca saja, baterai dan status Charging. Adreno,
+GPUCC dan GPU SMMU terikat. card1 dan renderD128 tersedia. Init mengulang
+ORCA_NATIVE_TOPAZ_INIT_FAILED stage=identity. OpenRC, layanan penemuan
+firmware dan compositor belum dimulai. Status boot fisik native adalah
+PHYSICAL_DEVICE_TESTED dengan hasil gagal. Keberadaan render node belum
+membuktikan presentasi frame atau akselerasi UI native.
+
+Audit menemukan pembatas major root harus 8 dalam helper. Sumber Linux
+7.3.11 pada block/partitions/core.c mengalokasikan BLOCK_EXT_MAJOR untuk
+partisi di luar rentang minor disk. drivers/scsi/sd.c memakai 16 minor
+per disk dan include/uapi/linux/major.h mendefinisikan major ekstensi 259.
+Fixture lama memasangkan sda21 dengan 8:21 dan melewatkan kasus tersebut.
+Dua regresi baru gagal pada pemeriksa lama. Koreksi menerima penomoran
+dinamis dan tetap mencocokkan mountinfo, sysfs, stat root, binding UFS,
+DEVTYPE, PARTNAME serta PARTN. Fixture utama kini memakai 259:0. Nomor
+perangkat root fisik tidak disertakan dalam laporan USB sehingga penyebab
+fisik ini tetap HYPOTHESIS sampai pengujian koreksi.
+
+Init juga mempertahankan alasan tetap dari helper dalam log konsol serta
+ring kernel. Pesan asing dari loader atau isi properti tidak diteruskan.
+Sebanyak 25 tes helper dan init lulus, termasuk penomoran legacy, penomoran
+dinamis, penolakan driver/partisi salah dan penyaringan pesan kegagalan.
+
+Audit read-only atas BusyBox dalam ext4 yang diverifikasi menemukan 284
+applet tanpa stat dan timeout. Path keduanya juga tidak ada. Layanan
+firmware memakai stat -c dan /bin/busybox timeout, sehingga penemuan ZAP
+akan terhambat sesudah init pulih. Konfigurasi mengaktifkan STAT,
+FEATURE_STAT_FORMAT dan TIMEOUT. Pemeriksa arsip mewajibkan kedua path
+menuju BusyBox yang sama. Layanan pemeriksaan Core menguji stat dan
+timeout, termasuk penghentian proses, sebelum menandai kesiapan. Uji
+ARM64 serta uji fisik setelah perubahan ini masih menunggu build baru.
+
+SQE, symlink ZAP ke direktori runtime, helper metadata vendor, dmsetup,
+libcrypto dan pustaka Mesa tersedia pada image sebelumnya. Perintah
+shell lain dalam jalur startup native tersedia. Penolakan modem pada
+RPM suppliers, Bluetooth pada batas L9 bersama dan ADSP pada reservasi
+memori merupakan kegagalan adaptor kernel terpisah. Wi-Fi terikat tetapi
+belum menghasilkan antarmuka ieee80211. Audio, modem, Bluetooth, kamera
+dan layanan sensor lengkap belum dinyatakan aktif. Tidak ada operasi USB
+atau penulisan perangkat dari proses audit dan koreksi ini.
+
 ## Integrasi boot dan backend Adreno native, 2 Januari 2027
 
 Perubahan berikutnya menggabungkan koreksi pemeriksa board dan diagnosis init

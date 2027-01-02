@@ -73,6 +73,7 @@ def native_rootfs_records():
     }
     links = {"bin": "usr/bin", "lib": "usr/lib", "sbin": "usr/sbin",
              "usr/bin/sh": "busybox", "usr/sbin/init": "../bin/busybox",
+             "usr/bin/stat": "busybox", "usr/bin/timeout": "busybox",
              "usr/lib/ld-musl-aarch64.so.1": "libc.so",
              "etc/runlevels/default/orca-native-check": "/etc/init.d/orca-native-check"}
     records = {}
@@ -391,6 +392,38 @@ esac
                         self.assertIn("ORCA_NATIVE_DEFAULT_FAILED", result.stdout)
                         self.assertNotIn("ORCA_NATIVE_DEFAULT_READY", result.stdout)
 
+    def test_required_busybox_tools_are_enabled_and_checked_at_boot(self):
+        options = set((native.EXTERNAL / "busybox.fragment").read_text().splitlines())
+        self.assertTrue({"CONFIG_STAT=y", "CONFIG_FEATURE_STAT_FORMAT=y", "CONFIG_TIMEOUT=y"} <= options)
+        # Host shell fixtures cover the predicate. The ARM64 VM runs the actual
+        # BusyBox stat and timeout applets before Core/default readiness.
+        source = (native.EXTERNAL / "orca-native-check").read_text()
+        script = source + '\n' + r'''
+native_busybox() {
+    case "$*" in
+        'stat -c %u /usr/bin/busybox') printf '%s\n' "$OWNER" ;;
+        'stat -c %a /usr/bin/busybox') printf '%s\n' "$MODE" ;;
+        'stat -c %s /usr/bin/busybox') printf '4096\n' ;;
+        'stat -c %Y /usr/bin/busybox') printf '1798761600\n' ;;
+        'timeout -s TERM -k 1 2 /bin/busybox true') return "$SUCCESS_STATUS" ;;
+        'timeout -s TERM -k 1 1 /bin/busybox sleep 5') return "$TIMEOUT_STATUS" ;;
+        *) return 127 ;;
+    esac
+}
+if check_native_tools; then printf 'READY\n'; else printf 'FAILED\n'; fi
+'''
+        environment = dict(os.environ, OWNER='0', MODE='755', SUCCESS_STATUS='0', TIMEOUT_STATUS='143')
+        for changes, expected in (({}, 'READY'), ({'TIMEOUT_STATUS': '124'}, 'READY'),
+                                  ({'OWNER': '1000'}, 'FAILED'), ({'MODE': '777'}, 'FAILED'),
+                                  ({'SUCCESS_STATUS': '127'}, 'FAILED'),
+                                  ({'TIMEOUT_STATUS': '0'}, 'FAILED'),
+                                  ({'TIMEOUT_STATUS': '127'}, 'FAILED')):
+            with self.subTest(changes=changes):
+                result = subprocess.run(['sh', '-eu', '-c', script], env=environment | changes,
+                                        capture_output=True, text=True, timeout=3)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected + '\n')
+
     def test_console_permissions_use_a_profile_owned_device_table(self):
         config = (native.EXTERNAL / "configs/orca_virt_defconfig").read_text().splitlines()
         self.assertIn('BR2_ROOTFS_DEVICE_TABLE="$(BR2_EXTERNAL_ORCA_PATH)/permissions"', config)
@@ -497,7 +530,8 @@ esac
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "rootfs.tar"
             for name in ("bin", "lib", "sbin", "usr/sbin/init", "usr/bin/sh",
-                         "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
+                         "usr/bin/busybox", "usr/bin/stat", "usr/bin/timeout",
+                         "usr/sbin/openrc", "usr/sbin/openrc-run",
                          "usr/lib/libc.so", "usr/lib/ld-musl-aarch64.so.1",
                          "usr/libexec/orca/native-ready", "etc/init.d/orca-native-check",
                          "etc/runlevels/default/orca-native-check"):
@@ -505,6 +539,17 @@ esac
                 del records[name]
                 write_native_rootfs(archive, records)
                 with self.subTest(missing=name), self.assertRaises(ValueError):
+                    native.check_rootfs(archive)
+
+    def test_rootfs_requires_tools_to_resolve_to_the_verified_busybox(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "rootfs.tar"
+            for name in ("stat", "timeout"):
+                records = native_rootfs_records()
+                entry = records["usr/bin/" + name][0]
+                entry.linkname = "orca-power"
+                write_native_rootfs(archive, records)
+                with self.subTest(tool=name), self.assertRaisesRegex(ValueError, 'BusyBox applet links'):
                     native.check_rootfs(archive)
 
     def test_rootfs_requires_merged_usr_aliases(self):

@@ -31,6 +31,7 @@
 
 struct inventory {
     const char *prefix;
+    const char *rejection;
     unsigned int major, minor;
     char root_block[PATH_MAX];
     char events[4][32];
@@ -305,17 +306,25 @@ static int check_root(struct inventory *inventory, int require_read_only)
     unsigned int partition;
     struct stat status;
 
-    if (path_join(path, inventory->prefix, "/etc/orca-profile") || !exact_text(path, "topaz-native") ||
-        !check_board(inventory) || path_join(path, inventory->prefix, "/proc/self/mountinfo") ||
+    inventory->rejection = "profile";
+    if (path_join(path, inventory->prefix, "/etc/orca-profile") || !exact_text(path, "topaz-native"))
+        return 0;
+    inventory->rejection = "board";
+    if (!check_board(inventory))
+        return 0;
+    inventory->rejection = "root-mountinfo";
+    if (path_join(path, inventory->prefix, "/proc/self/mountinfo") ||
         read_text(path, text, sizeof(text)) < 0)
         return 0;
     for (line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         char current[32], source[128], super[256], *separator;
 
+        inventory->rejection = "root-mountinfo";
         if (sscanf(line, "%*u %*u %31s %127s %127s %255s", current, root, mountpoint, options) != 4)
             return 0;
         if (strcmp(mountpoint, "/"))
             continue;
+        inventory->rejection = "root-filesystem";
         separator = strstr(line, " - ");
         if (++roots != 1 || strcmp(root, "/") || separator == NULL ||
             sscanf(separator, " - %31s %127s %255s", filesystem, source, super) != 3 ||
@@ -328,12 +337,20 @@ static int check_root(struct inventory *inventory, int require_read_only)
             return 0;
         memcpy(number, current, strlen(current) + 1);
     }
+    inventory->rejection = "root-device";
+    /* UFS uses the SCSI block layer. Extended partitions receive dynamic dev_t
+     * numbers, including major 259. Bind the number to sysfs and stat("/")
+     * below instead of assuming the legacy SCSI major.
+     */
     if (roots != 1 || (require_read_only && !read_only) ||
-        !device_number(number, &inventory->major, &inventory->minor) || inventory->major != 8 ||
+        !device_number(number, &inventory->major, &inventory->minor) || inventory->major == 0 ||
+        major(makedev(inventory->major, inventory->minor)) != inventory->major ||
+        minor(makedev(inventory->major, inventory->minor)) != inventory->minor ||
         path_join(devices, inventory->prefix, "/sys/devices") ||
         snprintf(path, sizeof(path), "%s/sys/dev/block/%s", inventory->prefix, number) >= PATH_MAX ||
         !resolve_beneath(path, devices, inventory->root_block))
         return 0;
+    inventory->rejection = "root-ufs-path";
     {
         char *component = strstr(inventory->root_block + strlen(devices), "/4804000.");
         char *end = component == NULL ? NULL : strchr(component + 1, '/');
@@ -343,10 +360,13 @@ static int check_root(struct inventory *inventory, int require_read_only)
         memcpy(controller, inventory->root_block, (size_t)(end - inventory->root_block));
         controller[end - inventory->root_block] = '\0';
     }
+    inventory->rejection = "root-ufs-driver";
     if (path_join(path, controller, "/driver") ||
         path_join(driver, inventory->prefix, "/sys/bus/platform/drivers/ufshcd-qcom") ||
-        realpath(path, controller) == NULL || realpath(driver, path) == NULL || strcmp(controller, path) ||
-        path_join(path, inventory->root_block, "/partition") ||
+        realpath(path, controller) == NULL || realpath(driver, path) == NULL || strcmp(controller, path))
+        return 0;
+    inventory->rejection = "root-partition";
+    if (path_join(path, inventory->root_block, "/partition") ||
         read_text(path, expected, sizeof(expected)) < 0 || !decimal(expected, &partition) || partition == 0 ||
         path_join(path, inventory->root_block, "/dev") || !exact_text(path, number) ||
         path_join(path, inventory->root_block, "/uevent") || read_text(path, uevent, sizeof(uevent)) < 0 ||
@@ -355,10 +375,12 @@ static int check_root(struct inventory *inventory, int require_read_only)
     snprintf(expected, sizeof(expected), "PARTN=%u", partition);
     if (!has_line(uevent, expected))
         return 0;
+    inventory->rejection = "root-stat";
     if (inventory->prefix[0] == '\0' &&
         (stat("/", &status) < 0 || major(status.st_dev) != inventory->major ||
          minor(status.st_dev) != inventory->minor))
         return 0;
+    inventory->rejection = NULL;
     return 1;
 }
 
@@ -953,7 +975,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (!check_root(&inventory, root_only)) {
-        fputs("ORCA_NATIVE_TOPAZ_REJECT reason=board-or-root\n", stderr);
+        fprintf(stderr, "ORCA_NATIVE_TOPAZ_REJECT reason=%s\n", inventory.rejection);
         return 1;
     }
     if (root_only) {
