@@ -12,7 +12,7 @@
 
 ORCA adalah proyek sistem operasi seluler independen berbasis Linux ARM64. Target perangkat utamanya Redmi Note 12 4G NFC (topaz, SM6225). Profil virt menyediakan lingkungan QEMU untuk pengujian sebelum perubahan mencapai ponsel. Profil tapas ditujukan untuk varian tanpa NFC dan masih memerlukan pengujian perangkat tersendiri.
 
-> **Dalam pengembangan aktif.** Fondasi native mencakup sistem dasar dari sumber, API C, compositor, toolkit dan aplikasi terpisah. Pengujian host telah lulus. Verifikasi build ARM64 dan boot native sedang berlangsung. Keamanan aplikasi, kelengkapan driver serta penerimaan perangkat belum memenuhi kebutuhan penggunaan harian.
+> **Dalam pengembangan aktif.** Fondasi native mencakup sistem dasar dari sumber, API C, compositor, toolkit dan aplikasi terpisah. Build ARM64 serta boot UI di QEMU sudah lulus. Uji fisik native Topaz tertahan pada boot dan perbaikannya sedang diverifikasi. Keamanan aplikasi, kelengkapan driver serta penerimaan perangkat belum memenuhi kebutuhan penggunaan harian.
 
 ## Enam lapisan ORCA
 
@@ -45,7 +45,7 @@ python3 -B scripts/build/native_base.py out/native-config --configure-only
 
 [Workflow native](.github/workflows/native-platform.yml) memisahkan uji host, kompilasi sistem dasar ARM64, kernel dan boot QEMU. Build penuh dipicu manual atau melalui penanda commit [build-native]. Setiap tahap memeriksa manifes dan checksum inputnya. Artefak CI bersifat sementara.
 
-Antarmuka native saat ini menyediakan layar pembuka tanpa autentikasi, Beranda, Setelan daya baca saja, Kalkulator dan Terminal non-root. Sesi grafis diaktifkan secara eksplisit pada VM laboratorium tanpa disk atau jaringan. Teks masih ASCII dan rendering masih CPU. Perakit [image native Topaz](documentation/NATIVE_TOPAZ.md) tersedia untuk uji offline. Boot fisik native belum terverifikasi.
+Antarmuka native saat ini menyediakan layar pembuka tanpa autentikasi, Beranda, Setelan daya baca saja, Kalkulator dan Terminal non-root. Sesi grafis diaktifkan secara eksplisit pada VM laboratorium tanpa disk atau jaringan. Teks masih ASCII dan raster aplikasi memakai CPU. Backend [komposisi Adreno](documentation/NATIVE_GPU.md) eksperimental menyediakan fallback fbdev dan masih menunggu pengujian native pada Topaz. Perakit [image native Topaz](documentation/NATIVE_TOPAZ.md) tersedia untuk uji offline. Boot fisik native belum terverifikasi.
 
 ## Perangkat dan bukti
 

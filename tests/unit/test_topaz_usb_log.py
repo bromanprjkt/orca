@@ -352,6 +352,67 @@ class TopazUsbLogTests(unittest.TestCase):
             os.killpg(process.pid, signal.SIGTERM)
             process.wait(timeout=5)
 
+    def test_native_debug_entrypoint_responds_before_blocked_initial_snapshot(self):
+        daemon = self.folder / 'usb-debug'
+        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2',
+                        ROOT / 'system/debug/usb-debug.c', '-o', daemon], check=True, timeout=30)
+        state, requests, blocked = self.folder / 'state', self.folder / 'requests', self.folder / 'blocked'
+        os.mkfifo(requests)
+        os.mkfifo(blocked)
+        descriptor = os.open(requests, os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, descriptor)
+        wrapper = self.folder / 'daemon-wrapper'
+        wrapper.write_text('#!/bin/sh\nexec ' + shlex.quote(str(daemon)) + ' --stdio --state '
+                           + shlex.quote(str(state / 'debug')) + ' < ' + shlex.quote(str(requests)) + '\n')
+        wrapper.chmod(0o700)
+        body = (ROOT / 'system/native/topaz-debug.sh').read_text().split(
+            '# Normal init checks the UFS root before OpenRC. Failure mode keeps it read-only.\n', 1)[1]
+        body = body.replace('/run/orca', str(state)).replace('/usr/libexec/orca/usb-debug', str(wrapper))
+        command = self.target_functions() + '\nboot_failure=identity\nblocked=$1\n'
+        command += 'usb_kernel_log() { cat "$blocked"; }\n' + body
+        process = subprocess.Popen(['sh', '-c', command, 'fixture', blocked],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            os.write(descriptor, b'ORCA_DEBUG/1 1 HELLO\nORCA_DEBUG/1 2 SNAPSHOT\n')
+            deadline = time.monotonic() + 5
+            response = ''
+            while time.monotonic() < deadline:
+                if (state / 'usb-debug-service.log').exists():
+                    response = (state / 'usb-debug-service.log').read_text()
+                if 'ORCA_DEBUG/1 2 UNAVAILABLE' in response:
+                    break
+                time.sleep(0.02)
+            self.assertIn('ORCA_DEBUG/1 1 OK', response)
+            self.assertIn('ORCA_DEBUG/1 2 UNAVAILABLE', response)
+            self.assertFalse((state / 'debug/snapshot').exists())
+            self.assertIn('ORCA_NATIVE_TOPAZ_INIT_FAILED stage=identity', (state / 'boot.log').read_text())
+            self.assertIsNone(process.poll())
+        finally:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=5)
+
+    def test_native_renderer_and_fallback_are_available_in_usb_frames(self):
+        state = self.folder / 'state'
+        (state / 'debug').mkdir(parents=True)
+        session = self.folder / 'session.log'
+        renderer = 'ORCA_NATIVE_RENDERER backend=adreno-dmabuf renderer=FD610 app_raster=cpu'
+        fallback = 'ORCA_NATIVE_GPU_FALLBACK stage=gpu-completion errno=110 backend=fbdev'
+        session.write_text('private-unrelated-line\n' + renderer + '\n' + fallback + '\n')
+        script = (ROOT / 'system/native/topaz-debug.sh').read_text()
+        body = 'write_status() {' + script.split('write_status() {', 1)[1].split(
+            '# Start the protocol before the snapshot worker', 1)[0]
+        body = body.replace('/run/orca-native-ui.log', str(session)).replace('/run/orca', str(state))
+        body = body.replace('/sys/class/input', str(self.folder / 'no-input'))
+        functions = '\n'.join(name + '() { printf "fixture\\n"; }' for name in (
+            'usb_kernel_log', 'usb_device_status', 'usb_log_snapshot'))
+        subprocess.run(['sh', '-eu', '-c', functions + '\nboot_failure=\n' + body
+                        + '\nwrite_status\nwrite_debug_files\n'],
+                       check=True, capture_output=True, text=True, timeout=5)
+        for path in (state / 'native.log', state / 'debug/frames'):
+            self.assertIn(renderer, path.read_text())
+            self.assertIn(fallback, path.read_text())
+            self.assertNotIn('private-unrelated-line', path.read_text())
+
     def test_thermal_zone_cooling_failure_is_visible(self):
         message = "thermal thermal_zone4: binding cdev cpufreq-cpu0 to trip 0 failed: -22"
         for function, expected in (("usb_hardware_errors", "hardware_thermal_errors=1"),
@@ -491,6 +552,15 @@ class TopazUsbLogTests(unittest.TestCase):
             self.assertIn(ubwc, result.stdout)
             self.assertEqual(result.stdout.count("telemetry unavailable until"), 1)
             self.assertNotIn("unrelated", result.stdout)
+
+    def test_native_init_failure_is_kept_in_bounded_kernel_diagnostics(self):
+        command = self.target_functions() + '\ndmesg() { cat "$ring"; }\nring=$1/ring\nusb_kernel_log "$1"\n'
+        failure = '[   12.000000] ORCA_NATIVE_TOPAZ_INIT_FAILED stage=identity'
+        (self.folder / 'ring').write_text((failure + '\n') * 50 + 'unrelated diagnostic\n')
+        result = subprocess.run(['sh', '-c', command, 'fixture', self.folder],
+                                capture_output=True, check=True, text=True, timeout=5)
+        self.assertEqual(result.stdout.count(failure), 12)
+        self.assertNotIn('unrelated', result.stdout)
 
     def test_target_snapshot_selects_technical_fields_without_identifiers(self):
         sysfs, procfs, state = (self.folder / name for name in ("sys", "proc", "run"))

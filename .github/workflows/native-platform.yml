@@ -11,6 +11,9 @@ on:
       - ui/native/**
       - applications/native/**
       - build/native/**
+      - build/firmware/topaz.json
+      - build/firmware/native-tools.json
+      - LICENSES/qcom-firmware-*.txt
       - build/platform/**
       - scripts/build/native_base.py
       - scripts/build/native_topaz.py
@@ -53,11 +56,15 @@ concurrency:
 jobs:
   core:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Prepare host-only GPU regression dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes libegl-dev libgles-dev libgbm-dev libdrm-dev libgl1-mesa-dri
       - name: Prepare the pinned official Rust host compiler
         run: |
           python3 -B scripts/build/rust_toolchain.py "$RUNNER_TEMP/orca-rust"

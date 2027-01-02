@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "project": "ORCA native GPU firmware discovery",
+  "format_reference": {
+    "repository": "https://android.googlesource.com/platform/system/core",
+    "revision": "fc7bc8c4bfb4c6095e34ea784509dae56f25b486",
+    "release_tag": "android-15.0.0_r1",
+    "license": "Apache-2.0",
+    "files": {
+      "fs_mgr/liblp/include/liblp/metadata_format.h": {
+        "sha256": "6fc7d8e07bb408c94627168ad33d063e4a7eb74a233d0d5b2e6a51afb70abd88",
+        "bytes": 14932
+      },
+      "fs_mgr/liblp/reader.cpp": {
+        "sha256": "ab1161d81cdf4983b69323021afbaf266e8304c701a4b67709674cfc2a2e0d96",
+        "bytes": 19037
+      },
+      "fs_mgr/liblp/utility.cpp": {
+        "sha256": "a101896ab4ea2b73a7708fb5b40d5fb06232fe85b8c840127cc6a4c8acefee77",
+        "bytes": 11578
+      }
+    }
+  },
+  "implementation": "Read-only ORCA parser for checksummed liblp geometry and one readonly vendor partition. No liblp source is compiled or vendored.",
+  "tools": {
+    "metadata_reader": "system/native/gpu-vendor-table.c",
+    "checksum_backend": "OpenSSL EVP SHA-256 from the pinned Buildroot source recipe",
+    "mapping_backend": "dmsetup from the pinned Buildroot LVM2 source recipe, standard install disabled",
+    "device_access": "O_RDONLY block device with BLKGETSIZE64. Fixture mode accepts only regular image files.",
+    "mapping_mode": "dm-linear --readonly",
+    "mount_modes": [
+      "vfat ro,nosuid,nodev,noexec",
+      "erofs ro,nosuid,nodev,noexec",
+      "ext4 ro,noload,nosuid,nodev,noexec"
+    ],
+    "limit": "20 second service deadline. Each metadata, mapper, mount or unmount command has a 5 second timeout."
+  },
+  "firmware_source": "Device-local A610 ZAP only. No shader binary is distributed or copied. Authentication remains in kernel/PAS. SQE provenance is recorded separately in topaz.json."
+}

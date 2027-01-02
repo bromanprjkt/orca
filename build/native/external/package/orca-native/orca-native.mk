@@ -5,12 +5,31 @@ ORCA_NATIVE_LICENSE = NOASSERTION
 ORCA_NATIVE_INSTALL_STAGING = YES
 ORCA_NATIVE_DEPENDENCIES = host-rustc orca-core orca-graphics
 
+ifeq ($(BR2_PACKAGE_ORCA_NATIVE_GPU),y)
+ORCA_NATIVE_DEPENDENCIES += host-pkgconf libdrm lvm2 mesa3d openssl
+ORCA_NATIVE_GPU_OPTIONS = ORCA_GPU=1 PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)"
+ORCA_NATIVE_GPU_SYSTEM_OPTIONS = ORCA_GPU_FIRMWARE=1 PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)"
+define ORCA_NATIVE_INSTALL_GPU_FIRMWARE
+	$(INSTALL) -D -m 0755 $(@D)/build/system/gpu-vendor-table $(TARGET_DIR)/usr/libexec/orca/gpu-vendor-table
+	$(INSTALL) -D -m 0644 $(@D)/system/native/firmware/qcom/a630_sqe.fw $(TARGET_DIR)/usr/lib/firmware/qcom/a630_sqe.fw
+	$(INSTALL) -d $(TARGET_DIR)/usr/share/licenses/orca-firmware $(TARGET_DIR)/usr/lib/firmware/qcom/xiaomi/topaz
+	$(INSTALL) -m 0644 $(@D)/system/native/firmware/qcom-firmware-*.txt $(TARGET_DIR)/usr/share/licenses/orca-firmware/
+	for name in a610_zap.mdt $$(seq -f 'a610_zap.b%02g' 0 31); do \
+		ln -snf /run/orca/device-firmware/image/$$name $(TARGET_DIR)/usr/lib/firmware/qcom/xiaomi/topaz/$$name; \
+	done
+endef
+else
+ORCA_NATIVE_GPU_OPTIONS = ORCA_GPU=0
+ORCA_NATIVE_GPU_SYSTEM_OPTIONS = ORCA_GPU_FIRMWARE=0
+endif
+
 define ORCA_NATIVE_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D)/runtime \
 		BUILD_DIR=$(@D)/build/runtime RUSTC=$(HOST_DIR)/bin/rustc RUST_TARGET=$(RUSTC_TARGET_NAME) \
 		RUSTFLAGS="$(ORCA_RUSTFLAGS)" CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
 	$(TARGET_MAKE_ENV) $(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D)/graphics/native \
-		BUILD_DIR=$(@D)/build/surface CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
+		BUILD_DIR=$(@D)/build/surface $(ORCA_NATIVE_GPU_OPTIONS) \
+		CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
 	$(TARGET_MAKE_ENV) $(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D)/ui/native \
 		BUILD_DIR=$(@D)/build/ui GRAPHICS_DIR=$(STAGING_DIR)/usr/lib \
 		SURFACE_DIR=$(@D)/build/surface RUNTIME_DIR=$(@D)/build/runtime \
@@ -20,7 +39,8 @@ define ORCA_NATIVE_BUILD_CMDS
 		GRAPHICS_DIR=$(STAGING_DIR)/usr/lib SURFACE_DIR=$(@D)/build/surface \
 		CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
 	$(TARGET_MAKE_ENV) $(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D)/system/native \
-		BUILD_DIR=$(@D)/build/system CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
+		BUILD_DIR=$(@D)/build/system $(ORCA_NATIVE_GPU_SYSTEM_OPTIONS) \
+		CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)"
 endef
 
 define ORCA_NATIVE_INSTALL_TARGET_CMDS
@@ -41,6 +61,9 @@ define ORCA_NATIVE_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/system/native/usb-log.sh $(TARGET_DIR)/usr/libexec/orca/usb-log
 	$(INSTALL) -D -m 0755 $(@D)/system/native/topaz-debug.sh $(TARGET_DIR)/usr/libexec/orca/topaz-debug
 	$(INSTALL) -D -m 0755 $(@D)/system/native/topaz-debug-service $(TARGET_DIR)/etc/init.d/orca-native-debug
+	$(INSTALL) -D -m 0755 $(@D)/system/native/gpu-firmware.sh $(TARGET_DIR)/usr/libexec/orca/gpu-firmware
+	$(INSTALL) -D -m 0755 $(@D)/system/native/gpu-firmware-service $(TARGET_DIR)/etc/init.d/orca-gpu-firmware
+	$(ORCA_NATIVE_INSTALL_GPU_FIRMWARE)
 endef
 
 define ORCA_NATIVE_INSTALL_STAGING_CMDS

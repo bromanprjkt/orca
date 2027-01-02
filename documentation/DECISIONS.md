@@ -24,7 +24,7 @@ Compositor mengatur fokus, layar pembuka dan gestur Home. Aplikasi menggunakan s
 
 Wayland/XWayland menjadi lapisan kompatibilitas Linux opsional. Lingkungan tersebut belum tersedia pada compositor native. Firefox belum dibangun untuk profil sumber. Integrasi protokol, pengelolaan jendela, clipboard, papan ketik dan penguncian lintas proses memerlukan implementasi serta pengujian aplikasi nyata.
 
-[Implementasi Qt sebelumnya](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/DECISIONS.md#d4-grafis) disimpan dalam riwayat dan cabang alpine. Hasil fisik Adreno pada sistem tersebut tetap berlaku pada revisi asal. Backend GPU, Unicode, aksesibilitas, frame pacing dan penerimaan compositor native memerlukan pekerjaan berikutnya.
+[Implementasi Qt sebelumnya](https://github.com/bromanprjkt/orca/blob/de619145cc845f82a56502ae8b1727c87e7738fb/documentation/DECISIONS.md#d4-grafis) disimpan dalam riwayat dan cabang alpine. Hasil fisik Adreno pada sistem tersebut tetap berlaku pada revisi asal. Backend [komposisi Adreno](NATIVE_GPU.md) eksperimental memakai GLES2, DMA-BUF dan fallback CPU. Raster aplikasi tetap CPU. Uji fisik backend, Unicode, aksesibilitas, frame pacing dan penerimaan compositor native masih diperlukan.
 
 ## D5. Aplikasi Android
 
@@ -48,7 +48,7 @@ Cabang `alpine` mempertahankan jalur berbasis Alpine. Cabang `main` menjadi jalu
 
 API daya awal memakai C11, header yang dapat dipakai dari C/C++, validitas bidang eksplisit dan akses sysfs baca saja. Versi 1 masih eksperimental. Runtime proses Rust, transport permukaan AF_UNIX/memfd, compositor CPU serta toolkit C++20 tersedia untuk pengujian laboratorium. Daemon, izin IPC produksi, format paket produksi dan ABI SDK stabil belum tersedia. Runtime Android belum diimplementasikan.
 
-Bootstrap awal memakai Buildroot terkunci sebagai alat perakit dari sumber. Sistem target memakai musl, BusyBox dan OpenRC 0.64.3. ORCA menyediakan external tree, init, runlevel, identitas dan paket native. QEMU dan OpenSSL host dibangun dari sumber upstream terkunci pada job terpisah. Manifes host terpisah dari manifes target ARM64. Pustaka raster C menjadi implementasi Graphics awal dan kini dimigrasikan ke C++20 sesuai D11, diikuti compositor CPU dengan output fbdev atau berkas headless. Backend GPU dan penerimaan compositor produksi tetap memerlukan pekerjaan berikutnya.
+Bootstrap awal memakai Buildroot terkunci sebagai alat perakit dari sumber. Sistem target memakai musl, BusyBox dan OpenRC 0.64.3. ORCA menyediakan external tree, init, runlevel, identitas dan paket native. QEMU dan OpenSSL host dibangun dari sumber upstream terkunci pada job terpisah. Manifes host terpisah dari manifes target ARM64. Pustaka raster C menjadi implementasi Graphics awal dan kini dimigrasikan ke C++20 sesuai D11, diikuti compositor CPU dengan output fbdev atau berkas headless. Backend GPU eksperimental tersedia dengan batas yang dijelaskan dalam [kontrak GPU native](NATIVE_GPU.md). Penerimaan compositor produksi tetap memerlukan pengujian lanjutan.
 
 ## D10. Pemisahan dependensi main
 

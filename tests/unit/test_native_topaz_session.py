@@ -167,6 +167,24 @@ class NativeTopazSessionTests(unittest.TestCase):
         self.cells(self.nfc + '/reg', 9)
         self.inspect('--check-root', 1)
 
+    def test_full_downstream_soc_inventory_does_not_reject_valid_board(self):
+        # The locked Khaje reference already has 266 direct /soc nodes.
+        # Sysfs also contains its properties. Scan to the end to detect duplicates.
+        for index in range(300):
+            (self.root / self.dt / 'soc' / f'peripheral@{index:x}').mkdir()
+        self.inspect('--check-root')
+        self.inspect()
+
+    def test_board_scan_stays_bounded_and_rejects_duplicate_nfc(self):
+        other = self.dt + '/soc/other-wrapper/i2c@4a90000/nfc@8'
+        self.write(other + '/compatible', b'st,st21nfc\0')
+        self.cells(other + '/reg', 8)
+        self.inspect('--check-root', 1)
+        (self.root / other / 'compatible').unlink()
+        for index in range(1025):
+            (self.root / self.dt / 'soc' / f'peripheral@{index:x}').mkdir()
+        self.inspect('--check-root', 1)
+
     def test_display_geometry_resource_and_supplier_must_match(self):
         for name, changed in (('name', 'otherdrmfb'), ('virtual_size', '1080,2401'),
                                ('bits_per_pixel', '16'), ('dev', '29:1')):
@@ -178,6 +196,49 @@ class NativeTopazSessionTests(unittest.TestCase):
         self.write('sys/devices/platform/simple-framebuffer.0.auto/resource',
                    '0x5c000000 0x5d000000 0x200\n')
         self.inspect(expected=1)
+
+    def gpu_fixture(self, card=3, render=140):
+        display = 'sys/devices/platform/simple-framebuffer.0.auto'
+        gpu = 'sys/devices/platform/soc/5900000.qcom,kgsl-3d0'
+        node = self.dt + '/soc/qcom,kgsl-3d0@5900000'
+        self.write(node + '/compatible', b'qcom,adreno-610.1\0qcom,adreno\0')
+        self.driver(gpu, 'sys/bus/platform/drivers/adreno')
+        self.link(gpu + '/of_node', node)
+        for name, device, number in ((f'card{card}', display, card), (f'renderD{render}', gpu, render)):
+            self.write(f'sys/class/drm/{name}/dev', f'226:{number}\n')
+            self.link(f'sys/class/drm/{name}/device', device)
+        return gpu, node
+
+    def test_gpu_selection_is_optional_and_matches_suppliers_not_node_order(self):
+        self.assertIn('gpu_nodes=unavailable', self.inspect().stdout)
+        self.gpu_fixture()
+        before = self.fingerprint()
+        self.assertIn('gpu_nodes=available', self.inspect().stdout)
+        self.assertEqual(before, self.fingerprint())
+
+    def test_gpu_selection_rejects_wrong_device_identity_without_blocking_cpu(self):
+        gpu, node = self.gpu_fixture()
+        self.write(node + '/compatible', b'qcom,adreno-660.0\0')
+        self.assertIn('gpu_nodes=unavailable', self.inspect().stdout)
+        self.write(node + '/compatible', b'qcom,adreno-610.1\0')
+        self.write('sys/class/drm/renderD140/dev', '226:141\n')
+        self.assertIn('gpu_nodes=unavailable', self.inspect().stdout)
+        self.write('sys/class/drm/renderD140/dev', '226:140\n')
+        (self.root / gpu / 'driver').unlink()
+        self.assertIn('gpu_nodes=unavailable', self.inspect().stdout)
+
+    def test_gpu_selection_rejects_duplicate_or_escaping_nodes_without_blocking_cpu(self):
+        gpu, _ = self.gpu_fixture()
+        self.write('sys/class/drm/renderD141/dev', '226:141\n')
+        self.link('sys/class/drm/renderD141/device', gpu)
+        self.assertIn('gpu_nodes=unavailable', self.inspect().stdout)
+        (self.root / 'sys/class/drm/renderD141/device').unlink()
+        (self.root / 'sys/class/drm/renderD141/dev').unlink()
+        (self.root / 'sys/class/drm/renderD141').rmdir()
+        (self.root / 'sys/class/drm/renderD140/device').unlink()
+        self.link('sys/class/drm/renderD140/device', 'outside')
+        (self.root / 'outside').mkdir()
+        self.assertIn('gpu_nodes=unavailable', self.inspect().stdout)
 
     def test_missing_duplicate_and_wrong_input_must_be_rejected(self):
         event = self.root / 'sys/class/input/event1/device'
@@ -247,8 +308,43 @@ topaz_boot
         self.assertEqual(result.returncode, 1)
         self.assertNotIn('EXEC_INIT', result.stdout)
 
+    def test_failed_boot_keeps_root_read_only_and_starts_ram_diagnostics(self):
+        definitions = INIT.read_text().split('trap topaz_init_failed EXIT\n', 1)[0]
+        script = definitions + '\n' + r'''
+topaz_pid_one() { return 0; }
+topaz_mountpoint() { [ "$1" != /run ]; }
+topaz_mount() { printf 'MOUNT %s\n' "$*"; }
+topaz_check_root() { return 1; }
+topaz_log() { printf 'LOG %s\n' "$1"; }
+topaz_exec_init() { printf 'EXEC_INIT\n'; }
+topaz_launch_failure_debug() { printf 'DEBUG %s\n' "$topaz_init_stage"; }
+topaz_failure_pause() { exit 0; }
+trap topaz_init_failed EXIT
+topaz_boot
+'''
+        result = subprocess.run(['sh', '-eu', '-c', script], capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('ORCA_NATIVE_TOPAZ_INIT_FAILED stage=identity', result.stdout)
+        self.assertIn('MOUNT -t tmpfs -o mode=0755,nosuid,nodev,noexec,size=16m tmpfs /run', result.stdout)
+        self.assertIn('DEBUG identity', result.stdout)
+        self.assertNotIn('remount,rw', result.stdout)
+        self.assertNotIn('EXEC_INIT', result.stdout)
+
+    def test_failure_diagnostics_never_mounts_anything_outside_pid_one(self):
+        definitions = INIT.read_text().split('trap topaz_init_failed EXIT\n', 1)[0]
+        script = definitions + '\n' + r'''
+topaz_pid_one() { return 1; }
+topaz_mount() { printf 'MOUNT\n'; }
+topaz_launch_failure_debug() { printf 'DEBUG\n'; }
+topaz_start_failure_debug
+'''
+        result = subprocess.run(['sh', '-eu', '-c', script], capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, '')
+
     def test_shell_syntax_and_disabled_service_under_errexit(self):
-        subprocess.run(['sh', '-n', INIT, SERVICE], check=True, capture_output=True, timeout=3)
+        subprocess.run(['sh', '-n', INIT, SERVICE, SOURCE.with_name('topaz-debug.sh')],
+                       check=True, capture_output=True, timeout=3)
         script = '. ' + shlex.quote(str(SERVICE)) + '\n' + r'''
 topaz_requested() { return 3; }
 einfo() { printf '%s\n' "$*"; }
@@ -258,3 +354,17 @@ start
         result = subprocess.run(['sh', '-eu', '-c', script], capture_output=True, text=True, timeout=3)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('disabled', result.stdout)
+
+    def test_failure_debug_mode_only_accepts_fixed_init_stages(self):
+        prefix = SOURCE.with_name('topaz-debug.sh').read_text().split('\n[ "$(id -u)"', 1)[0]
+        program = prefix + '\nprintf "stage=%s\n" "$boot_failure"\n'
+        for arguments, expected in (([], 0), (['--boot-failed', 'identity'], 0),
+                                     (['--boot-failed', 'root'], 0), (['--boot-failed'], 2),
+                                     (['--boot-failed', 'private-value'], 2),
+                                     (['--other', 'identity'], 2)):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(['sh', '-c', program, 'fixture', *arguments],
+                                        capture_output=True, text=True, timeout=3)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected == 0:
+                    self.assertEqual(result.stdout, 'stage=' + (arguments[-1] if arguments else '') + '\n')

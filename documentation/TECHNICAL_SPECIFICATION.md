@@ -15,7 +15,7 @@ Main menargetkan [enam lapisan ORCA](ARCHITECTURE.md). Kernel, sistem dasar, Fra
 | Core | Pustaka Rust dengan C ABI membaca power_supply dengan batas ukuran, validasi atribut dan status tidak tersedia yang eksplisit. |
 | Runtime | Rust memvalidasi metadata dan mengelola proses. Shim C menyediakan execveat, pidfd, lingkungan terbatas, no_new_privs dan rlimit. Identitas per aplikasi serta sandbox produksi belum tersedia. |
 | Permukaan | AF_UNIX SOCK_SEQPACKET, memfd berukuran tetap, snapshot RGBA8 premultiplied, fokus tunggal dan channel System UI yang diwariskan. |
-| Tampilan | Implementasi C++20 dengan backend CPU ke fbdev 32-bit atau berkas RGBA untuk uji. GPU dan DRM/KMS native belum terintegrasi. |
+| Tampilan | Compositor C++20 dengan backend CPU ke fbdev 32-bit atau berkas RGBA untuk uji. Backend Adreno eksperimental mengomposisi snapshot CPU melalui GLES2 dan DMA-BUF ke simpledrm, dengan fallback CPU. Eksekusi GPU native fisik belum diuji. |
 | Input | evdev, posisi absolut/multitouch utama dan gestur Home. Teks toolkit awal ASCII. |
 | Aplikasi | Kalkulator dan Terminal terpisah, Beranda serta Setelan daya baca saja. Lock awal tidak memakai autentikasi. |
 
@@ -48,5 +48,6 @@ yang sama. Image ext4 dibuat sebagai berkas biasa dan diperiksa tanpa mount.
 Akun orca 1000 memiliki home privat dan login terkunci. Helper root memeriksa
 board, UFS userdata, framebuffer serta perangkat input sebelum memberi akses
 terbatas dan melepas UID/GID compositor. Penguncian masih tanpa autentikasi.
-Rendering memakai CPU melalui framebuffer. Profil tidak menyatakan GPU native,
-radio, multimedia atau kompatibilitas aplikasi telah bekerja.
+Raster aplikasi memakai CPU. Backend komposisi GPU serta fallback dijelaskan
+dalam [kontrak GPU native](NATIVE_GPU.md). Profil belum membuktikan GPU native,
+radio, multimedia atau kompatibilitas aplikasi bekerja pada perangkat fisik.

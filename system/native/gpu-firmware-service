@@ -1,0 +1,37 @@
+#!/sbin/openrc-run
+description="Prepare device-local Adreno firmware with bounded read-only discovery"
+
+depend() {
+    need devfs sysfs localmount
+    after orca-native-debug
+    before orca-topaz
+}
+
+gpu_firmware_requested() { /usr/libexec/orca/topaz-session --requested; }
+gpu_firmware_discover() {
+    /bin/busybox timeout -s TERM -k 2 20 /bin/sh /usr/libexec/orca/gpu-firmware
+}
+
+start() {
+    local requested result
+    if gpu_firmware_requested; then requested=0; else requested=$?; fi
+    case "$requested" in
+        0) ;;
+        3) einfo "Native GPU firmware discovery disabled"; return 0 ;;
+        *) return 1 ;;
+    esac
+    [ ! -L /run/orca ] || return 1
+    if [ ! -e /run/orca ]; then mkdir -m 0711 /run/orca || return 1; fi
+    [ -d /run/orca ] && [ "$(stat -c %u /run/orca)" = 0 ] || return 1
+    case $(stat -c %a /run/orca) in 700|711|755) ;; *) return 1 ;; esac
+    umask 077
+    ebegin "Preparing native Adreno firmware"
+    if gpu_firmware_discover >/run/orca/gpu-firmware.log 2>&1; then result=ready; else result=unavailable; fi
+    printf '%s\n' "$result" >/run/orca/gpu-firmware.state.tmp
+    chmod 0644 /run/orca/gpu-firmware.state.tmp
+    mv /run/orca/gpu-firmware.state.tmp /run/orca/gpu-firmware.state
+    if [ "$result" = unavailable ]; then
+        ewarn "GPU firmware unavailable. The native CPU renderer remains available"
+    fi
+    eend 0
+}

@@ -1,5 +1,67 @@
 # Hasil integrasi ARM64
 
+## Integrasi boot dan backend Adreno native, 2 Januari 2027
+
+Perubahan berikutnya menggabungkan koreksi pemeriksa board dan diagnosis init
+sebelum OpenRC dengan backend GPU C++20. Helper mengidentifikasi render node
+Adreno 610 serta kartu simpledrm, memberi izin sementara kepada akun orca,
+lalu memulihkannya setelah sesi berakhir. Compositor memakai GLES2 dan DMA-BUF
+untuk komposisi snapshot CPU. Kegagalan init atau presentasi mencoba memulihkan
+framebuffer sebelum mengulang frame yang sama pada backend CPU. Penantian fence
+serta event flip dibatasi satu detik. Kegagalan pemulihan framebuffer dilaporkan
+sebagai ORCA_NATIVE_GPU_FALLBACK_FAILED. Panggilan driver dan teardown masih dapat
+tertahan sehingga fallback terhadap seluruh kondisi hang belum terbukti.
+
+Penemuan ZAP perangkat memakai mount baca saja, parser liblp terbatas serta
+dmsetup readonly. Layanan dimulai sesudah debug dan memiliki tenggat 20 detik.
+Kegagalan firmware tetap mengizinkan UI CPU. ZAP perangkat tidak dibundel.
+SQE bersama sepanjang 34.188 byte diverifikasi dari sumber resmi sesuai digest
+1c21b527d9183487cc550dabbb3f43e555df5a977a461934fc61f0635a9aa90c.
+Autentikasi PAS dipertahankan. [Kontrak GPU](NATIVE_GPU.md) mencatat versi,
+lisensi, batas parser dan jalur frame.
+
+Enam uji GPU host lulus, kemudian keenamnya lulus ASan/UBSan. Shader produksi
+mempertahankan alpha serta orientasi pada fixture software EGL, termasuk tekstur
+setinggi 2.400 baris. Fallback menulis frame yang sama pada berkas CPU, sedangkan
+kegagalan pemulihan tidak menulis frame CPU yang belum dapat ditampilkan.
+Delapan belas regresi compositor lulus. Enam belas uji firmware lulus dan tujuh
+uji parser juga lulus ASan/UBSan. Fixture tidak membuka node DRM, memasang
+filesystem atau membuat pemetaan perangkat host.
+
+Suite gabungan pada checkout HDD menjalankan 462 tes dalam 536,567 detik,
+dengan 458 lulus, empat dilewati, nol kegagalan dan nol error. Satu kasus
+memerlukan UID root dan tiga kasus kernel memerlukan sumber eksternal hasil
+patch. Audit sumber Mesa 26.2.8 sesudah putaran tersebut memperbaiki verifier
+agar memeriksa libgallium-26.2.8.so sesuai target EGL/GBM versi terkunci.
+Empat tes image diulang dan lulus setelah koreksi. Diagnosis USB juga menerima
+penanda ORCA_NATIVE_RENDERER sehingga mode yang dipilih tersedia lewat frames.
+Pengulangan terarah USB meluluskan 21 tes.
+
+Arsip Mesa cocok dengan SHA-256 58878dbad3a4bf7ec29639f5db8e2905631a52169729282a2f2614adf3cecbcf.
+Konfigurasi Buildroot bersih dari checkout HDD menerima Freedreno, EGL, GLES,
+GBM serta perangkat mapper tanpa LLVM, Vulkan, X11 atau Wayland target.
+Compiler Kconfig host mencatat satu warning const dari sumber Buildroot upstream.
+Lint workflow, sintaks shell dan pemeriksaan diff lulus. Pengulangan terarah
+Core sempat gagal karena shell tidak memakai PATH compiler Rust terkunci.
+Kegagalan tersebut dipertahankan dan pengulangan memakai lingkungan compiler
+yang sama dengan suite gabungan meluluskan seluruh 31 tes Core/pengemasan. Tiga tes kontrak resep GPU juga lulus.
+
+Raster aplikasi dan salinan scanout simpledrm tetap memakai CPU. Pengujian host
+ini belum membuktikan boot native Topaz pulih, akses ZAP perangkat berhasil,
+komposisi Adreno bekerja atau latensi membaik. Build ARM64 serta uji fisik paket
+berikutnya tetap diperlukan. Wi-Fi, Bluetooth, modem, audio, kamera dan
+kompatibilitas aplikasi belum diaktifkan pada profil native oleh perubahan ini.
+
+## Boot native Topaz tertahan, 2 Januari 2027
+
+Percobaan fisik paket run 53263282219 menampilkan konsol kernel dengan pesan sync_state() pending. UI native belum tampil. Pengguna melaporkan endpoint CDC ACM 0525:a4a7 terdeteksi, tetapi permintaan logs, status dan report kehabisan tenggat. Pemeriksaan HELLO baca saja dari host dengan tenggat tiga detik juga gagal. Hasil boot fisik profil native ini PHYSICAL_DEVICE_TESTED dengan hasil gagal. Foto tidak memperlihatkan baris init yang lebih awal sehingga belum memastikan tahap terakhirnya.
+
+Pemeriksaan bootstrap menemukan batas pemindaian board hanya 256 entri. Device tree referensi Khaje yang telah digabung memuat 266 node langsung di /soc, sebelum properti sysfs dan overlay ORCA. Pemeriksaan terus memindai sesudah menemukan ST21 untuk menolak duplikat, sehingga batas kecil tersebut dapat menolak board yang benar dan menghentikan PID 1 sebelum OpenRC. Fixture 300 periferal mereproduksi penolakan board-or-root pada kode lama. Batas sekarang 1.024 entri, dengan penghentian langsung ketika anggaran habis. Pemeriksaan Khaje 518, board NFC, ST21 pada alamat 8, UFS userdata dan root ext4 awal baca saja tetap berlaku.
+
+Init sekarang menulis tahap ke konsol serta ring kernel. Pada kegagalan, PID 1 mempertahankan root baca saja, menyiapkan direktori diagnosis pada tmpfs /run dan mencoba menjalankan protokol baca saja dengan opt-in lab yang sama. Penanda tahap diulang setiap sepuluh detik agar tidak tertutup pesan probe tertunda. Jalur normal dan gagal memulai daemon protokol sebelum pekerja snapshot membaca sysfs. Fixture memakai FIFO terblokir untuk memeriksa HELLO tetap merespons sementara SNAPSHOT belum tersedia. Jalur ini tidak menyediakan shell USB atau perintah tulis. Jika proc, sysfs, executable atau transport tidak tersedia, diagnosis USB tetap dapat gagal.
+
+Koreksi ini diuji pada fixture host. Penolakan sebelum koreksi dan log uji disimpan di luar Git. Belum ada pengujian fisik sesudah koreksi. Hubungan batas pemindaian dengan macetnya unit perlu dikonfirmasi pada percobaan Topaz berikutnya. Kelulusan QEMU sebelumnya tetap berlaku untuk mesin virt dan tidak membuktikan kontrak board Topaz.
+
 ## Penemuan sumbu input native, 2 Januari 2027
 
 Run 53257401878 pada revisi 736c8f7 meluluskan Core, sistem sumber ARM64, alat host, kernel virt, kernel Topaz dan perakitan image Topaz. Dua cold boot konsol mencapai OpenRC default. Uji grafis melewati pemeriksaan screenshot locked.ppm lalu kehabisan tenggat saat menunggu frame=home sesudah tap unlock. Arsip UI dengan SHA-256 2837d07af20d4c2a2d02c33f38ce29e757a033a062f0a1acd5ab98fcb419c5d0 cocok dengan metadata Actions. Screenshot lock berukuran 720 × 1600 memiliki SHA-256 fedda0cef180bd1fee3d8c5f4faa7241e1f63caf8048b3da97bb27c5ba8f0003 dan lulus pemeriksaan piksel halaman. Kegagalan terbaru terjadi sesudah presentasi layar kunci.

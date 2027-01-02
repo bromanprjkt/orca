@@ -14,11 +14,15 @@ import tempfile
 import urllib.request
 
 import rust_toolchain
+from source_tools import fetch
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "build/native/source-base.json"
+GPU_FIRMWARE_LOCK = ROOT / "build/firmware/topaz.json"
 EXTERNAL = LOCK.parent / "external"
-SOURCES = [Path(__file__).resolve(), LOCK, ROOT / "build/platform/orca.json",
+SOURCES = [Path(__file__).resolve(), LOCK, GPU_FIRMWARE_LOCK, ROOT / "build/firmware/native-tools.json",
+           ROOT / "scripts/build/source_tools.py", ROOT / "build/platform/orca.json",
+           ROOT / "LICENSES/qcom-firmware-license.txt", ROOT / "LICENSES/qcom-firmware-notice.txt",
            Path(rust_toolchain.__file__).resolve(), rust_toolchain.LOCK,
            ROOT / ".github/workflows/native-platform.yml",
            *sorted(EXTERNAL.rglob("*")), *sorted((ROOT / "core").rglob("*")),
@@ -50,6 +54,10 @@ NATIVE_PROGRAMS = ("usr/bin/orca-compositor", "usr/bin/orca-system-ui",
                    "usr/libexec/orca/topaz-session", "usr/libexec/orca/usb-debug",
                    *("usr/lib/orca/applications/" + name + "/orca-" + name.rsplit(".", 1)[-1]
                      for name in NATIVE_APPLICATIONS))
+NATIVE_GPU_PROGRAMS = ("usr/libexec/orca/gpu-vendor-table", "usr/sbin/dmsetup")
+NATIVE_GPU_LIBRARIES = {"libEGL.so.1", "libGLESv2.so.2", "libgbm.so.1", "libdrm.so.2"}
+# The pinned Mesa recipe links EGL/GBM to this shared Gallium library.
+NATIVE_GPU_DRIVER = "libgallium-26.2.8.so"
 
 NATIVE_SCRIPTS = {
     "usr/libexec/orca/native-ui-check": EXTERNAL / "native-ui-check",
@@ -58,6 +66,8 @@ NATIVE_SCRIPTS = {
     "usr/libexec/orca/usb-log": ROOT / "system/native/usb-log.sh",
     "etc/init.d/orca-topaz": ROOT / "system/native/topaz-service",
     "etc/init.d/orca-native-debug": ROOT / "system/native/topaz-debug-service",
+    "usr/libexec/orca/gpu-firmware": ROOT / "system/native/gpu-firmware.sh",
+    "etc/init.d/orca-gpu-firmware": ROOT / "system/native/gpu-firmware-service",
 }
 
 
@@ -97,6 +107,40 @@ def stable_tar_metadata(item, epoch):
 def source_digest():
     hashes = {str(path.relative_to(ROOT)): digest(path) for path in SOURCES}
     return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
+def prepare_gpu_firmware(selected):
+    """Stage the redistributable pinned SQE only. Device ZAP is never bundled."""
+    spec = json.loads(GPU_FIRMWARE_LOCK.read_text())
+    require(re.fullmatch(r"[0-9a-f]{40}", spec["revision"])
+            and spec["repository"] == "https://gitlab.com/kernel-firmware/linux-firmware",
+            "unexpected GPU firmware origin")
+    require(set(spec["firmware"]) == {"qcom/a630_sqe.fw"}, "unexpected shared GPU firmware")
+    item = spec["firmware"]["qcom/a630_sqe.fw"]
+    require(item["path"] == "qcom/a630_sqe.fw" and item["license"] == "LicenseRef-LICENSE.qcom",
+            "unexpected SQE path or license")
+    cache = os.environ.get("ORCA_FIRMWARE_INPUTS")
+    if cache:
+        source = Path(cache) / "a630_sqe.fw"
+        require(source.is_file() and not source.is_symlink() and source.stat().st_size == item["bytes"],
+                "unsafe local SQE input")
+        data = source.read_bytes()
+    else:
+        data = fetch(dict(item, url=spec["repository"] + "/-/raw/" + spec["revision"] + "/" + item["path"]))
+    require(len(data) == item["bytes"] and hashlib.sha256(data).hexdigest() == item["sha256"],
+            "GPU SQE firmware checksum mismatch")
+    directory = selected / "system/native/firmware"
+    require(not directory.exists(), "GPU firmware staging already exists")
+    (directory / "qcom").mkdir(parents=True)
+    (directory / item["path"]).write_bytes(data)
+    (directory / item["path"]).chmod(0o644)
+    require(set(spec["notices"]) == {"qcom-firmware-license.txt", "qcom-firmware-notice.txt"},
+            "unexpected GPU notices")
+    for name, notice in spec["notices"].items():
+        content = (ROOT / "LICENSES" / name).read_bytes()
+        require(hashlib.sha256(content).hexdigest() == notice["sha256"], "GPU firmware notice checksum mismatch")
+        (directory / name).write_bytes(content)
+        (directory / name).chmod(0o644)
 
 
 def readelf_report(path, options):
@@ -180,7 +224,7 @@ def elf_report(data, program=False):
     return report
 
 
-def check_rootfs(path, build_id=None, native_components=False):
+def check_rootfs(path, build_id=None, native_components=False, native_gpu=False):
     required = {"etc/inittab", "etc/os-release", "usr/bin/orca-power",
                 "usr/share/orca/platform-status", "etc/shadow", "etc/passwd",
                 "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
@@ -190,6 +234,8 @@ def check_rootfs(path, build_id=None, native_components=False):
     if native_components:
         required |= set(NATIVE_PROGRAMS) | set(NATIVE_SCRIPTS)
         required |= {"usr/lib/orca/applications/" + name + "/application.conf" for name in NATIVE_APPLICATIONS}
+    if native_gpu:
+        required |= set(NATIVE_GPU_PROGRAMS)
     with tarfile.open(path, "r:") as archive:
         entries = {}
         members = archive.getmembers()
@@ -277,13 +323,19 @@ def check_rootfs(path, build_id=None, native_components=False):
         reports = [elf_report(read("lib/ld-musl-aarch64.so.1", 4 * 1024 * 1024))]
         programs = ("usr/bin/orca-power", "usr/bin/busybox", "usr/sbin/openrc", "usr/sbin/openrc-run",
                     "usr/bin/rc-status", "usr/sbin/rc-service") + (NATIVE_PROGRAMS if native_components else ())
+        if native_gpu:
+            programs += NATIVE_GPU_PROGRAMS
         for name in programs:
             entry = entries[resolve(name)]
             require(entry.mode & 0o111 and not entry.mode & 0o022, "unsafe native executable")
             data = read(name, 4 * 1024 * 1024)
             if name == "usr/bin/orca-power":
                 check_core_elf(data)
-            reports.append(elf_report(data, program=True))
+            report = elf_report(data, program=True)
+            if native_gpu and name == "usr/bin/orca-compositor":
+                require(NATIVE_GPU_LIBRARIES <= set(re.findall(r"\(NEEDED\).*?\[([^]\n]+)\]", report)),
+                        "native compositor missing GPU dependencies")
+            reports.append(report)
         if native_components:
             for name in ("usr", "usr/lib", "usr/lib/orca", "usr/lib/orca/applications",
                          *("usr/lib/orca/applications/" + name for name in NATIVE_APPLICATIONS)):
@@ -297,6 +349,21 @@ def check_rootfs(path, build_id=None, native_components=False):
                 name = "usr/lib/orca/applications/" + application + "/application.conf"
                 require(read(name) == (ROOT / "applications/native" / application / "application.conf").read_bytes()
                         and not entries[resolve(name)].mode & 0o022, "different or unsafe native application metadata")
+        if native_gpu:
+            require(native_components, "GPU profile requires native components")
+            for library in sorted(NATIVE_GPU_LIBRARIES):
+                reports.append(elf_report(read("usr/lib/" + library, 64 * 1024 * 1024)))
+            driver = resolve("usr/lib/" + NATIVE_GPU_DRIVER)
+            reports.append(elf_report(read(driver, 64 * 1024 * 1024)))
+            require(not entries[driver].mode & 0o022, "unsafe GPU Gallium library")
+            firmware = json.loads(GPU_FIRMWARE_LOCK.read_text())
+            for name, item in firmware["firmware"].items():
+                content = read("usr/lib/firmware/" + name, 1024 * 1024)
+                require(len(content) == item["bytes"] and hashlib.sha256(content).hexdigest() == item["sha256"],
+                        "wrong native GPU firmware")
+            for name, item in firmware["notices"].items():
+                require(hashlib.sha256(read("usr/share/licenses/orca-firmware/" + name)).hexdigest() == item["sha256"],
+                        "wrong native GPU notice")
         visited = set()
         while reports:
             report = reports.pop()
@@ -307,7 +374,7 @@ def check_rootfs(path, build_id=None, native_components=False):
                 if name not in visited:
                     visited.add(name)
                     require(len(visited) <= 64 and not entries[name].mode & 0o022, "unsafe native library")
-                    reports.append(elf_report(read(name, 4 * 1024 * 1024)))
+                    reports.append(elf_report(read(name, 64 * 1024 * 1024 if native_gpu else 4 * 1024 * 1024)))
         for name in entries:
             if name.startswith("etc/runlevels/") and not entries[name].isdir():
                 service = entries[resolve(name)]
@@ -369,7 +436,8 @@ def verify(output):
         require(report["revision"] == os.environ["GITHUB_SHA"], "different native revision")
     check_config((output / "buildroot.config").read_text())
     if report["verification"] == "COMPILED":
-        check_rootfs(output / "rootfs.tar", report["build_id"], components)
+        check_rootfs(output / "rootfs.tar", report["build_id"], components,
+                     "BR2_PACKAGE_ORCA_NATIVE_GPU=y" in (output / "buildroot.config").read_text().splitlines())
         check_framework(output / "framework.tar", components)
     return report
 
@@ -406,12 +474,15 @@ def build(output, offline=None, configure_only=False, jobs=2):
         check_config(config.read_text())
         shutil.copyfile(config, output / "buildroot.config")
         if not configure_only:
+            gpu = "BR2_PACKAGE_ORCA_NATIVE_GPU=y" in config.read_text().splitlines()
+            if gpu:
+                prepare_gpu_firmware(selected)
             run("-j" + str(jobs), "BR2_JLEVEL=" + str(jobs))
             run("legal-info", timeout=600)
             for name in ("rootfs.tar", "rootfs.cpio.gz"):
                 shutil.copyfile(target / "images" / name, output / name)
             components = bool(spec.get("native_components", False))
-            check_rootfs(output / "rootfs.tar", environment["ORCA_NATIVE_BUILD_ID"], components)
+            check_rootfs(output / "rootfs.tar", environment["ORCA_NATIVE_BUILD_ID"], components, gpu)
             def stable_metadata(item):
                 return stable_tar_metadata(item, spec["source_date_epoch"])
 

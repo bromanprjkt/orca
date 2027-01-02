@@ -3,7 +3,7 @@ description="Run the opt-in Topaz native graphics prototype as the orca account"
 
 depend() {
     need localmount devfs sysfs
-    after orca-native-check
+    after orca-native-check orca-gpu-firmware
 }
 
 topaz_requested() {

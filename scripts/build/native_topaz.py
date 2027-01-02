@@ -27,7 +27,8 @@ SOURCES = {Path(__file__).resolve(), ROOT / '.github/workflows/native-platform.y
            ROOT / 'scripts/build/native_topaz_kernel.py', ROOT / 'scripts/build/topaz_kernel.py',
            ROOT / 'system/native/topaz-init.sh', ROOT / 'system/native/topaz-session.c',
            ROOT / 'system/native/topaz-service', ROOT / 'system/native/topaz-debug-service',
-           ROOT / 'system/native/topaz-debug.sh', ROOT / 'system/native/usb-log.sh'}
+           ROOT / 'system/native/topaz-debug.sh', ROOT / 'system/native/usb-log.sh',
+           ROOT / 'system/native/gpu-firmware.sh', ROOT / 'system/native/gpu-firmware-service'}
 PATH_PATTERN = re.compile(r'[a-zA-Z0-9_./:+@\[\]-]+')
 
 
@@ -121,7 +122,10 @@ def overlay(tree, records):
                  (ROOT / 'system/native/topaz-init.sh').read_bytes(), 0o755)
     write_record(tree, records, 'etc/fstab',
                  b'# Root is checked by orca-init before remounting.\n/dev/root / ext4 defaults,nosuid,nodev 0 0\n')
-    for service in ('orca-topaz', 'orca-native-debug'):
+    services = ['orca-topaz', 'orca-native-debug']
+    if 'etc/init.d/orca-gpu-firmware' in records:
+        services.append('orca-gpu-firmware')
+    for service in services:
         name = 'etc/runlevels/default/' + service
         require(name not in records, 'native Topaz service already enabled')
         (tree / name).symlink_to('../../init.d/' + service)
@@ -253,7 +257,8 @@ def verify(base, kernel_folder, output):
             and report['source_sha256'] == digest_files(ROOT, SOURCES)
             and report['device'] == report['boot'] == 'NOT_TESTED' and report['signed'] is False
             and report['session_uid'] == report['session_gid'] == 1000
-            and report['renderer'] == 'CPU' and report['prebuilt_distribution_packages'] is False,
+            and report['renderer'] == 'auto' and report['renderer_fallback'] == 'CPU'
+            and report['prebuilt_distribution_packages'] is False,
             'different native Topaz profile or status')
     with tempfile.TemporaryDirectory(prefix='orca-topaz-recheck-') as temporary:
         tree = Path(temporary) / 'root'
@@ -277,9 +282,9 @@ def build(base, kernel_folder, output):
     topaz_kernel.package(kernel_folder / 'Image', output / 'boot.img')
     (output / 'filesystem.json').write_text(json.dumps(records, sort_keys=True, indent=2) + '\n')
     report = dict(project='ORCA', profile='topaz-native', origin=origin, source_sha256=digest_files(ROOT, SOURCES),
-                  session_uid=1000, session_gid=1000, renderer='CPU', signed=False, boot='NOT_TESTED',
+                  session_uid=1000, session_gid=1000, renderer='auto', renderer_fallback='CPU', signed=False, boot='NOT_TESTED',
                   device='NOT_TESTED', prebuilt_distribution_packages=False, verification='INTEGRATION_TESTED',
-                  limitations=['Physical boot and recovery untested', 'CPU framebuffer prototype',
+                  limitations=['Physical boot and recovery untested', 'Adreno composition with CPU application raster and fbdev fallback',
                                'No authenticated lock or per-app isolation', 'Radio, audio, camera and compatibility not activated'])
     (output / 'manifest.json').write_text(json.dumps(report, sort_keys=True, indent=2) + '\n')
     (output / 'SHA256SUMS').write_text(''.join(f'{native_base.digest(path)}  {path.name}\n'

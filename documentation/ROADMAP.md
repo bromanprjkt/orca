@@ -2,7 +2,7 @@
 
 ## Platform independen
 
-Main memakai sistem dasar dari sumber, compiler kernel terpisah, API C, compositor, toolkit, runtime dan Kalkulator native. Alur APK serta Qt lama dikeluarkan dari main. QEMU dan OpenSSL host juga dialihkan ke sumber upstream. UI Toolkit, compositor dan raster memakai C++20. Core daya serta runtime memakai Rust dengan C ABI dan shim C Linux. Compiler Rust host serta standard library target berasal dari arsip biner resmi terkunci. Uji host lulus pada komponen awal. Kelulusan pipeline ARM64 serta emulasi dicatat di laporan integrasi. Fungsi produksi dan uji fisik masih terpisah.
+Main memakai sistem dasar dari sumber, compiler kernel terpisah, API C, compositor, toolkit, runtime dan Kalkulator native. Alur APK serta Qt lama dikeluarkan dari main. QEMU dan OpenSSL host juga dialihkan ke sumber upstream. UI Toolkit, compositor dan raster memakai C++20. Core daya serta runtime memakai Rust dengan C ABI dan shim C Linux. Compiler Rust host serta standard library target berasal dari arsip biner resmi terkunci. Uji host lulus pada komponen awal. Kelulusan pipeline ARM64 serta emulasi dicatat di laporan integrasi. Build ARM64 dan UI QEMU run 53263282219 lulus. Percobaan fisik native pada run tersebut tertahan di konsol kernel. Koreksi pemeriksa board, diagnosis init serta backend Adreno dengan fallback CPU sudah diimplementasikan. Pengulangan build dan uji fisik koreksi masih diperlukan. Fungsi produksi dan uji fisik tetap dicatat terpisah.
 
 ## Sistem transisi
 

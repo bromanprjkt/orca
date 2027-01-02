@@ -36,6 +36,8 @@ struct inventory {
     char events[4][32];
     dev_t devices[5];
     unsigned int inputs;
+    char gpu_paths[2][64];
+    dev_t gpu_devices[2];
 };
 
 struct grant {
@@ -233,7 +235,10 @@ static int check_board(struct inventory *inventory)
     DIR *parents;
     struct dirent *parent;
     int length, seen = 0, matches = 0;
-    unsigned int budget = 256;
+    /* The downstream Khaje /soc already has 266 nodes, before properties and
+     * ORCA overlays. Keep the scan bounded while covering the complete board.
+     */
+    unsigned int budget = 1024;
 
     if (path_join(base, inventory->prefix, DT_BASE) || path_join(path, base, "/compatible") ||
         !property_has(path, "qcom,khaje") || path_join(path, base, "/qcom,board-id") ||
@@ -257,10 +262,11 @@ static int check_board(struct inventory *inventory)
 
         if (!strcmp(parent->d_name, ".") || !strcmp(parent->d_name, ".."))
             continue;
-        if (budget-- == 0 || snprintf(bus, sizeof(bus), "%s/%s/i2c@4a90000", soc, parent->d_name) >= PATH_MAX) {
-            matches = -1000;
+        if (budget == 0 || snprintf(bus, sizeof(bus), "%s/%s/i2c@4a90000", soc, parent->d_name) >= PATH_MAX) {
+            matches = -1;
             break;
         }
+        --budget;
         children = opendir(bus);
         if (children == NULL)
             continue;
@@ -269,17 +275,22 @@ static int check_board(struct inventory *inventory)
 
             if (child->d_name[0] == '.')
                 continue;
-            if (budget-- == 0 || snprintf(node, sizeof(node), "%s/%s", bus, child->d_name) >= PATH_MAX) {
-                matches = -1000;
+            if (budget == 0 || snprintf(node, sizeof(node), "%s/%s", bus, child->d_name) >= PATH_MAX) {
+                matches = -1;
                 break;
             }
+            --budget;
             if (!path_join(path, node, "/compatible") && property_has(path, "st,st21nfc")) {
-                if (path_join(path, node, "/reg") || !exact_cells(path, address, 1))
-                    matches = -1000;
+                if (path_join(path, node, "/reg") || !exact_cells(path, address, 1)) {
+                    matches = -1;
+                    break;
+                }
                 ++matches;
             }
         }
         closedir(children);
+        if (matches < 0)
+            break;
     }
     closedir(parents);
     return matches == 1;
@@ -491,6 +502,68 @@ static int check_inputs(struct inventory *inventory)
     return (seen & 6) == 6;
 }
 
+static int check_gpu(struct inventory *inventory)
+{
+    char path[PATH_MAX], node[PATH_MAX], base[PATH_MAX], actual[PATH_MAX], expected[PATH_MAX];
+    char display[PATH_MAX], gpu_driver[PATH_MAX];
+    DIR *directory;
+    struct dirent *entry;
+    unsigned int found = 0, budget = 64;
+
+    memset(inventory->gpu_paths, 0, sizeof(inventory->gpu_paths));
+    if (path_join(path, inventory->prefix, "/sys/class/graphics/fb0/device") ||
+        path_join(base, inventory->prefix, "/sys/devices") || !resolve_beneath(path, base, display) ||
+        path_join(path, inventory->prefix, "/sys/bus/platform/drivers/adreno") ||
+        realpath(path, gpu_driver) == NULL ||
+        path_join(path, inventory->prefix, "/sys/class/drm") || (directory = opendir(path)) == NULL)
+        return 0;
+    while ((entry = readdir(directory)) != NULL) {
+        unsigned int number, slot, bit;
+        const char *digits;
+        dev_t device;
+
+        if (!strncmp(entry->d_name, "renderD", 7)) { slot = 0; digits = entry->d_name + 7; }
+        else if (!strncmp(entry->d_name, "card", 4)) { slot = 1; digits = entry->d_name + 4; }
+        else continue;
+        /* Connector entries such as card0-DSI-1 are not DRM device nodes. */
+        if (strchr(digits, '-'))
+            continue;
+        if (budget == 0 || !decimal(digits, &number)) { found = 0; break; }
+        --budget;
+        if ((slot == 0 && (number < 128 || number > 191)) || (slot == 1 && number > 63))
+            continue;
+        if (snprintf(path, sizeof(path), "%s/sys/class/drm/%s/device",
+                     inventory->prefix, entry->d_name) >= PATH_MAX || !resolve_beneath(path, base, node) ||
+            path_join(path, node, "/driver") || realpath(path, actual) == NULL)
+            continue;
+        if (slot == 1) {
+            if (strcmp(node, display))
+                continue;
+        } else {
+            const char *component = strrchr(node, '/');
+            if (strcmp(actual, gpu_driver) || component == NULL || strncmp(component, "/5900000.", 9) ||
+                path_join(path, node, "/of_node") || path_join(expected, inventory->prefix, DT_BASE) ||
+                !resolve_beneath(path, expected, actual) || path_join(path, actual, "/compatible") ||
+                !property_has(path, "qcom,adreno-610.1"))
+                continue;
+        }
+        bit = 1u << slot;
+        if ((found & bit) || snprintf(path, sizeof(path), "/sys/class/drm/%s/dev", entry->d_name) >= PATH_MAX ||
+            !class_device(inventory, path, &device) || major(device) != 226 || minor(device) != number ||
+            snprintf(inventory->gpu_paths[slot], sizeof(inventory->gpu_paths[slot]),
+                     "/dev/dri/%s", entry->d_name) >= (int)sizeof(inventory->gpu_paths[slot])) {
+            found = 0;
+            break;
+        }
+        inventory->gpu_devices[slot] = device;
+        found |= bit;
+    }
+    closedir(directory);
+    if (found != 3)
+        memset(inventory->gpu_paths, 0, sizeof(inventory->gpu_paths));
+    return found == 3;
+}
+
 static int account_records(char *passwd_text, char *group_text)
 {
     char *line, *save;
@@ -664,11 +737,12 @@ static int await_exec(int descriptor, pid_t child)
 
 static int run_session(struct inventory *inventory)
 {
-    struct grant grants[5] = { 0 };
+    struct grant grants[7] = { 0 };
+    char gpu_render[96], gpu_card[96];
     char *arguments[24] = { "/usr/bin/orca-compositor", "--socket", SESSION_DIRECTORY "/display",
         "--width", "1080", "--height", "2400", "--fbdev", "/dev/fb0" };
     char *environment[] = { "PATH=/usr/bin:/bin", "HOME=/home/orca", "USER=orca", "LOGNAME=orca",
-        "LANG=C", "XDG_RUNTIME_DIR=" SESSION_DIRECTORY, NULL };
+        "LANG=C", "XDG_RUNTIME_DIR=" SESSION_DIRECTORY, NULL, NULL, NULL };
     struct stat status;
     struct sigaction action = { .sa_handler = stop_session };
     unsigned int count = 1 + inventory->inputs, argument = 9;
@@ -677,7 +751,7 @@ static int run_session(struct inventory *inventory)
     int console = -1, console_mode = -1, console_changed = 0;
     pid_t child = -1, supervisor = getpid();
 
-    for (unsigned int index = 0; index < 5; ++index)
+    for (unsigned int index = 0; index < 7; ++index)
         grants[index].descriptor = -1;
     if (!check_account(inventory->prefix) || !trusted_directory("/dev", 0) || !trusted_directory("/dev/input", 0))
         goto done;
@@ -698,6 +772,31 @@ static int run_session(struct inventory *inventory)
     arguments[argument] = NULL;
     if (!device_attributes(grants, count) || (lock = prepare_runtime()) < 0)
         goto done;
+    /* GPU access is optional. Retain the checked fbdev path on any failure. */
+    if (check_gpu(inventory) && trusted_directory("/dev/dri", 0)) {
+        int available = 1;
+        for (unsigned int index = 0; index < 2; ++index)
+            if (pin_device(inventory->gpu_paths[index], inventory->gpu_devices[index],
+                           O_RDWR, &grants[count + index]) != 0)
+                available = 0;
+        /* Linux DRM_IOCTL_DROP_MASTER. The compositor acquires its own master. */
+        if (available && ioctl(grants[count + 1].descriptor, _IO('d', 0x1f), 0) < 0)
+            available = 0;
+        if (available) {
+            snprintf(gpu_render, sizeof(gpu_render), "ORCA_GPU_RENDER_NODE=%s", inventory->gpu_paths[0]);
+            snprintf(gpu_card, sizeof(gpu_card), "ORCA_GPU_KMS_CARD=%s", inventory->gpu_paths[1]);
+            environment[6] = gpu_render;
+            environment[7] = gpu_card;
+            count += 2;
+        } else {
+            for (unsigned int index = 0; index < 2; ++index) {
+                if (grants[count + index].descriptor >= 0)
+                    close(grants[count + index].descriptor);
+                grants[count + index].descriptor = -1;
+            }
+            fputs("ORCA_NATIVE_GPU_FALLBACK stage=device-access renderer=cpu\n", stderr);
+        }
+    }
     console = open("/dev/tty0", O_RDWR | O_NOCTTY | O_NOFOLLOW | O_CLOEXEC);
     if (console < 0 || fstat(console, &status) < 0 || !S_ISCHR(status.st_mode) ||
         status.st_rdev != makedev(4, 0) || ioctl(console, KDGETMODE, &console_mode) < 0)
@@ -714,7 +813,7 @@ static int run_session(struct inventory *inventory)
     for (unsigned int index = 0; index < count; ++index) {
         grants[index].changed = 1;
         if (fchown(grants[index].descriptor, 0, SESSION_GID) < 0 ||
-            fchmod(grants[index].descriptor, index == 0 ? 0660 : 0440) < 0)
+            fchmod(grants[index].descriptor, index == 0 || index > inventory->inputs ? 0660 : 0440) < 0)
             goto done;
     }
     if (stopping || pipe2(startup, O_CLOEXEC) < 0)
@@ -760,7 +859,7 @@ child_failed:
         goto done;
     close(startup[0]);
     startup[0] = -1;
-    puts("ORCA_NATIVE_TOPAZ_PROCESS_STARTED uid=1000 gid=1000 renderer=cpu lock=unauthenticated-prototype");
+    puts("ORCA_NATIVE_TOPAZ_PROCESS_STARTED uid=1000 gid=1000 renderer=auto fallback=cpu lock=unauthenticated-prototype");
     fflush(stdout);
     while (!stopping) {
         siginfo_t ended = { 0 };
@@ -876,8 +975,8 @@ int main(int argc, char **argv)
         return 1;
     }
     if (fixture || !run) {
-        printf("%s framebuffer=fb0 inputs=%u\n", fixture ? "ORCA_TOPAZ_FIXTURE_SESSION_CHECKED" :
-               "ORCA_NATIVE_TOPAZ_SESSION_CHECKED", inventory.inputs);
+        printf("%s framebuffer=fb0 inputs=%u gpu_nodes=%s\n", fixture ? "ORCA_TOPAZ_FIXTURE_SESSION_CHECKED" :
+               "ORCA_NATIVE_TOPAZ_SESSION_CHECKED", inventory.inputs, check_gpu(&inventory) ? "available" : "unavailable");
         return 0;
     }
     return run_session(&inventory);

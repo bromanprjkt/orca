@@ -4,6 +4,7 @@
 #include "wire.h"
 #include "output.h"
 #include "resources.hpp"
+#include "gpu.hpp"
 
 #include <array>
 
@@ -76,6 +77,7 @@ struct compositor {
     orca::byte_buffer canvas_storage, scratch;
     struct orca_graphics_surface canvas{};
     struct orca_output output{};
+    orca::gpu_backend *gpu = nullptr;
 
     compositor() { output.file = -1; }
     compositor(const compositor &) = delete;
@@ -86,6 +88,7 @@ struct compositor {
             close(listener);
         if (test_input >= 0)
             close(test_input);
+        orca::gpu_close(gpu);
         orca_output_close(&output);
     }
 };
@@ -127,37 +130,82 @@ static int event_to(struct compositor *server, int slot, uint32_t type, int valu
     return 0;
 }
 
+static const char *output_backend(const struct compositor *server)
+{
+    return server->gpu ? "adreno-dmabuf" : server->output.mapping ? "fbdev" : "headless";
+}
+
+static void initialize_gpu(struct compositor *server, int framebuffer)
+{
+    const char *render = getenv("ORCA_GPU_RENDER_NODE");
+    const char *kms = getenv("ORCA_GPU_KMS_CARD");
+    if (framebuffer && render && kms) {
+        const char *stage;
+        int error;
+        server->gpu = orca::gpu_open(server->width, server->height, render, kms, &stage, &error);
+        if (!server->gpu)
+            fprintf(stderr, "ORCA_NATIVE_GPU_FALLBACK stage=%s errno=%d backend=%s\n",
+                    stage, -error, output_backend(server));
+    } else if (framebuffer) {
+        fprintf(stderr, "ORCA_NATIVE_GPU_FALLBACK stage=unconfigured-nodes errno=0 backend=fbdev\n");
+    }
+    printf("ORCA_NATIVE_RENDERER backend=%s renderer=%s app_raster=cpu composition=%s presentation=%s\n",
+           output_backend(server), orca::gpu_renderer(server->gpu), server->gpu ? "gles2" : "cpu",
+           server->gpu ? "simpledrm-copy" : server->output.mapping ? "fbdev-copy" : "file");
+    fflush(stdout);
+}
+
 static int render(struct compositor *server)
 {
-    struct orca_graphics_rect all = { 0, 0, server->width, server->height };
-    struct orca_graphics_color black = { 0, 0, 0, 255 };
-
-    orca_graphics_fill_rect(&server->canvas, &all, nullptr, black, ORCA_GRAPHICS_SOURCE);
-    if (server->active >= 0 && server->clients[server->active].presented &&
-        (!server->locked || server->active == server->shell)) {
-        struct orca_graphics_surface source;
-
-        orca_graphics_surface_init(&source, server->clients[server->active].frame.get(),
-                                   server->bytes, server->width, server->height,
-                                   (size_t)server->width * 4);
-        orca_graphics_blit(&server->canvas, 0, 0, &source, nullptr, nullptr, ORCA_GRAPHICS_SOURCE_OVER);
-    }
-    {
-        int result = orca_output_present(&server->output, server->canvas.pixels);
-
-        if (result == 0) {
-            server->dirty = 0;
-            if (!server->first_frame && server->output.file >= 0 && server->active >= 0 &&
-                server->clients[server->active].presented) {
-                printf("ORCA compositor first frame backend=%s width=%u height=%u\n",
-                       server->output.mapping == nullptr ? "headless" : "fbdev",
-                       server->width, server->height);
-                fflush(stdout);
-                server->first_frame = 1;
+    const bool visible = server->active >= 0 && server->clients[server->active].presented &&
+                         (!server->locked || server->active == server->shell);
+    const uint8_t *rgba = visible ? server->clients[server->active].frame.get() : nullptr;
+    int result = 0;
+    if (server->gpu) {
+        const char *stage;
+        result = orca::gpu_present(server->gpu, rgba, &stage);
+        if (result != 0) {
+            const int restored = orca::gpu_close(server->gpu);
+            server->gpu = nullptr;
+            server->first_frame = 0;
+            if (restored != 0) {
+                fprintf(stderr, "ORCA_NATIVE_GPU_FALLBACK_FAILED stage=restore errno=%d\n", -restored);
+                return restored;
             }
+            fprintf(stderr, "ORCA_NATIVE_GPU_FALLBACK stage=%s errno=%d backend=%s\n",
+                    stage, -result, output_backend(server));
         }
-        return result;
     }
+    if (!server->gpu) {
+        struct orca_graphics_rect all = { 0, 0, server->width, server->height };
+        struct orca_graphics_color black = { 0, 0, 0, 255 };
+        result = orca_graphics_fill_rect(&server->canvas, &all, nullptr, black, ORCA_GRAPHICS_SOURCE);
+        if (result != 0)
+            return result;
+        if (rgba) {
+            struct orca_graphics_surface source;
+
+            result = orca_graphics_surface_init(&source, server->clients[server->active].frame.get(),
+                                                server->bytes, server->width, server->height,
+                                                (size_t)server->width * 4);
+            if (result != 0)
+                return result;
+            result = orca_graphics_blit(&server->canvas, 0, 0, &source, nullptr, nullptr, ORCA_GRAPHICS_SOURCE_OVER);
+            if (result != 0)
+                return result;
+        }
+        result = orca_output_present(&server->output, server->canvas.pixels);
+    }
+    if (result == 0) {
+        server->dirty = 0;
+        if (!server->first_frame && server->output.file >= 0 && visible) {
+            printf("ORCA compositor first frame backend=%s width=%u height=%u\n",
+                   output_backend(server), server->width, server->height);
+            fflush(stdout);
+            server->first_frame = 1;
+        }
+    }
+    return result;
 }
 
 static void focus(struct compositor *server, int slot)
@@ -645,6 +693,7 @@ int main(int argc, char **argv)
         goto done;
     if (console_path && orca_output_console(&server.output, console_path) != 0)
         goto done;
+    initialize_gpu(&server, framebuffer);
     server.listener = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (server.listener < 0)
         goto done;

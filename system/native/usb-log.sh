@@ -379,6 +379,8 @@ usb_kernel_log() {
         dmesg | grep -F 'ORCA Topaz' | head -n 64 | cut -c1-200 >"$1/kernel-bindings.log" || :
     fi
     cat "$1/kernel-bindings.log"
+    dmesg | grep -E '^\[[^]]*\] ORCA_NATIVE_TOPAZ_(INIT|REJECT|ROOT_CHECKED)' |
+        tail -n 12 | cut -c1-200 || :
     dmesg | grep -Ei 'dwc3|g_serial|udc|pm8941|qcom-pon|topaz-fts|sm5602|topaz-bq2589x|4a84000|cpufreq|1613000|spmi|simpledrm|adreno|gpu_cc|ubwc|a630_sqe|a610_zap|59a0000|drm.*(error|fail)|failed to get clocks' |
         grep -vF 'ORCA Topaz' | awk '
             /remote wakeup not configured/ { if (seen_usb++) next }
