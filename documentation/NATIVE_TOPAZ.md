@@ -13,7 +13,7 @@ USB, mount host, penulisan partisi atau flashing dalam pipeline ini.
 | Rootfs | ext4 256 MiB dengan identitas ORCA, OpenRC dan userspace ARM64 dari sumber. |
 | Akun | Root terkunci. Akun orca 1000 dengan GID 1000, home 0700 dan login dinonaktifkan. |
 | Tampilan | Compositor C++20 mencoba komposisi Adreno melalui GLES2 dan DMA-BUF. Raster aplikasi tetap CPU. fbdev menjadi fallback. |
-| Status | Build 53290198865 lulus CI. Uji fisik melewati identity dan mencapai root ext4 rw, dengan USB debug serta node Adreno. Sesi UI belum menghasilkan frame. Koreksi pemeriksaan resource layar dan pemasok radio menunggu build serta uji ulang. |
+| Status | Build 53290198865 mencapai root rw pada pengujian fisik. Run 53303771607 lulus CI tetapi berhenti sebelum rootfs dan mengalami reset berulang di Topaz. Koreksi UART FIFO dan penanda probe menunggu uji ulang. |
 
 Kernel mengaktifkan orca.native_topaz_lab=1 secara eksplisit. Init memeriksa
 board Khaje 518, varian NFC, partisi userdata, pengendali UFS serta root ext4
@@ -88,6 +88,13 @@ dibatasi 45 detik. Pengikatan modem dan hasil start setelah koreksi masih
 memerlukan uji fisik. Layanan Wi-Fi/Bluetooth, ALSA, kamera, sensor, kompatibilitas
 Wayland/XWayland serta Android belum diaktifkan pada profil native.
 Hasil fisik Qt lama tetap dicatat pada revisi asalnya.
+
+UART Bluetooth memakai mode FIFO khusus Topaz karena adaptor input menghapus
+pemetaan IOMMU wrapper QUP. Port tetap non-console ttyHS dengan flow control.
+Mode DMA upstream tetap tersedia untuk compatible UART lain. Jalur FIFO
+membaca byte biner meskipun konsol serial tidak dikompilasi. Penanda probe
+Bluetooth dan UART ditulis sebelum rootfs untuk membantu menelusuri kegagalan
+boot. Koreksi ini belum membuktikan reset fisik teratasi.
 
 ## Diagnosis sebelum OpenRC
 

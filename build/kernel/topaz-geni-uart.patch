@@ -1,0 +1,188 @@
+--- a/drivers/tty/serial/qcom_geni_serial.c
++++ b/drivers/tty/serial/qcom_geni_serial.c
+@@ -465,7 +465,6 @@
+ }
+ #endif
+ 
+-#ifdef CONFIG_SERIAL_QCOM_GENI_CONSOLE
+ static void handle_rx_console(struct uart_port *uport, u32 bytes, bool drop)
+ {
+ 	u32 i;
+@@ -487,13 +486,13 @@
+ 			int sysrq;
+ 
+ 			uport->icount.rx++;
+-			if (port->brk && buf[c] == 0) {
++			if (uart_console(uport) && port->brk && buf[c] == 0) {
+ 				port->brk = false;
+ 				if (uart_handle_break(uport))
+ 					continue;
+ 			}
+ 
+-			sysrq = uart_prepare_sysrq_char(uport, buf[c]);
++			sysrq = uart_console(uport) && uart_prepare_sysrq_char(uport, buf[c]);
+ 
+ 			if (!sysrq)
+ 				tty_insert_flip_char(tport, buf[c], TTY_NORMAL);
+@@ -502,12 +501,6 @@
+ 	if (!drop)
+ 		tty_flip_buffer_push(tport);
+ }
+-#else
+-static void handle_rx_console(struct uart_port *uport, u32 bytes, bool drop)
+-{
+-
+-}
+-#endif
+ 
+ static void qcom_geni_serial_handle_rx_fifo(struct uart_port *uport, bool drop)
+ {
+@@ -1403,12 +1396,19 @@
+ 	return 0;
+ }
+ 
++static void topaz_geni_uart_stage(struct uart_port *uport, const char *stage)
++{
++	if (of_device_is_compatible(uport->dev->of_node, "xiaomi,topaz-geni-uart-fifo"))
++		dev_notice(uport->dev, "ORCA Topaz UART stage=%s mode=FIFO\n", stage);
++}
++
+ static int qcom_geni_serial_startup(struct uart_port *uport)
+ {
+ 	int ret;
+ 	struct qcom_geni_serial_port *port = to_dev_port(uport);
+ 	struct tty_port *tport = &uport->state->port;
+ 
++	topaz_geni_uart_stage(uport, "power");
+ 	ret = pm_runtime_resume_and_get(uport->dev);
+ 	if (ret < 0) {
+ 		dev_err(uport->dev, "Failed to resume and get %d\n", ret);
+@@ -1416,6 +1416,7 @@
+ 	}
+ 
+ 	if (!port->setup) {
++		topaz_geni_uart_stage(uport, "setup");
+ 		ret = qcom_geni_serial_port_setup(uport);
+ 		if (ret) {
+ 			pm_runtime_put_sync(uport->dev);
+@@ -1430,12 +1431,14 @@
+ 	if (uart_console(uport))
+ 		tport->closing_wait = ASYNC_CLOSING_WAIT_NONE;
+ 
++	topaz_geni_uart_stage(uport, "rx");
+ 	uart_port_lock_irq(uport);
+ 	qcom_geni_serial_start_rx(uport);
+ 	uart_port_unlock_irq(uport);
+ 
+ 	enable_irq(uport->irq);
+ 	WRITE_ONCE(port->tx_kick_enabled, true);
++	topaz_geni_uart_stage(uport, "ready");
+ 
+ 	return 0;
+ }
+@@ -1915,6 +1918,9 @@
+ 
+ 	uport->dev = &pdev->dev;
+ 	port->dev_data = data;
++	/* A non-console port can use FIFO without a wrapper DMA mapping. */
++	uport->ops = data->mode == GENI_SE_FIFO ?
++		     &qcom_geni_console_pops : &qcom_geni_uart_pops;
+ 	port->se.dev = &pdev->dev;
+ 	port->se.wrapper = dev_get_drvdata(pdev->dev.parent);
+ 
+@@ -1936,7 +1942,7 @@
+ 	port->rx_fifo_depth = DEF_FIFO_DEPTH_WORDS;
+ 	port->tx_fifo_width = DEF_FIFO_WIDTH_BITS;
+ 
+-	if (!data->console) {
++	if (data->mode == GENI_SE_DMA) {
+ 		port->rx_buf = devm_kzalloc(uport->dev,
+ 					    DMA_RX_BUF_SIZE, GFP_KERNEL);
+ 		if (!port->rx_buf) {
+@@ -2163,6 +2169,16 @@
+ static const struct qcom_geni_device_data qcom_geni_uart_data = {
+ 	.console = false,
+ 	.mode = GENI_SE_DMA,
++	.resources_init = geni_se_resources_init,
++	.set_rate = geni_serial_set_rate,
++	.power_on = geni_se_resources_activate,
++	.power_off = geni_se_resources_deactivate,
++};
++
++/* The Topaz adapter validates SE3 and removes the downstream QUP IOMMU. */
++static const struct qcom_geni_device_data topaz_geni_uart_fifo_data = {
++	.console = false,
++	.mode = GENI_SE_FIFO,
+ 	.resources_init = geni_se_resources_init,
+ 	.set_rate = geni_serial_set_rate,
+ 	.power_on = geni_se_resources_activate,
+@@ -2206,6 +2222,10 @@
+ 	},
+ #endif
+ 	{
++		.compatible = "xiaomi,topaz-geni-uart-fifo",
++		.data = &topaz_geni_uart_fifo_data,
++	},
++	{
+ 		.compatible = "qcom,geni-uart",
+ 		.data = &qcom_geni_uart_data,
+ 	},
+--- a/Documentation/devicetree/bindings/serial/qcom,serial-geni-qcom.yaml
++++ b/Documentation/devicetree/bindings/serial/qcom,serial-geni-qcom.yaml
+@@ -14,11 +14,17 @@
+   - $ref: /schemas/serial/serial.yaml#
+   - $ref: /schemas/soc/qcom/qcom,se-common-props.yaml#
+ 
++description: |
++  The Topaz FIFO compatible is used only by the validated ORCA board adapter.
++  That adapter removes the downstream wrapper IOMMU binding. The UART uses
++  programmed FIFO I/O while retaining the non-console ttyHS port and flow control.
++
+ properties:
+   compatible:
+     enum:
+       - qcom,geni-uart
+       - qcom,geni-debug-uart
++      - xiaomi,topaz-geni-uart-fifo
+ 
+   clocks:
+     maxItems: 1
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -2422,6 +2422,13 @@
+ 	return 0;
+ }
+ 
++static void topaz_qca_probe_stage(struct serdev_device *serdev, const char *stage)
++{
++	if (serdev->dev.parent &&
++	    of_device_is_compatible(serdev->dev.parent->of_node, "xiaomi,topaz-geni-uart-fifo"))
++		dev_notice(&serdev->dev, "ORCA Topaz Bluetooth probe=%s\n", stage);
++}
++
+ static int qca_serdev_probe(struct serdev_device *serdev)
+ {
+ 	struct qca_serdev *qcadev;
+@@ -2430,6 +2437,7 @@
+ 	int err;
+ 	bool power_ctrl_enabled = true;
+ 
++	topaz_qca_probe_stage(serdev, "resources");
+ 	qcadev = devm_kzalloc(&serdev->dev, sizeof(*qcadev), GFP_KERNEL);
+ 	if (!qcadev)
+ 		return -ENOMEM;
+@@ -2572,12 +2580,14 @@
+ 		}
+ 	}
+ 	
++	topaz_qca_probe_stage(serdev, "uart-open");
+ 	err = hci_uart_register_device(&qcadev->serdev_hu, &qca_proto);
+ 	if (err) {
+ 		BT_ERR("serdev registration failed");
+ 		return err;
+ 	}
+ 
++	topaz_qca_probe_stage(serdev, "registered");
+ 	hdev = qcadev->serdev_hu.hdev;
+ 
+ 	if (power_ctrl_enabled) {

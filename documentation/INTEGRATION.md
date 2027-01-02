@@ -1,5 +1,50 @@
 # Hasil integrasi ARM64
 
+## Regresi boot sebelum rootfs dan UART Bluetooth, 2 Januari 2027
+
+Run 53303771607 pada revisi 0ed76fd103a2282e9eb494d512809e61a77bbbc4
+meluluskan tujuh job native. Uji fisik penguji gagal. Foto dan video 16,83 detik
+berakhir pada registrasi pm8941_resin sekitar detik kernel 11,8. Rekaman
+tidak mencapai penanda init atau rootfs dan tidak memperlihatkan panic.
+Penguji melaporkan reset berulang dalam 5 sampai 30 detik sampai bootloader.
+Penyebab reset perangkat belum terkonfirmasi. Baris registrasi input yang
+terakhir terlihat belum membuktikan kerusakan driver tombol.
+
+Koreksi phandle pada run tersebut memungkinkan UART Bluetooth terikat untuk
+pertama kalinya pada profil native. Audit sumber menemukan bahwa adaptor
+input menghapus IOMMU wrapper QUP untuk transfer FIFO, sedangkan compatible
+qcom,geni-uart memilih GENI_SE_DMA. Penghapusan properti dmas hanya menghapus
+deskripsi GPI dan tidak mengubah mode DMA internal serial engine. HCI serdev
+membuka UART saat probe, sehingga jalur tersebut dapat berjalan sebelum
+rootfs tersedia. Ketidakcocokan DMA dengan wrapper ini adalah cacat integrasi
+yang dibuktikan dari sumber. Hubungannya dengan reset fisik masih HYPOTHESIS.
+
+Overlay kini memilih compatible Topaz tersendiri dengan GENI_SE_FIFO,
+operasi TX/RX FIFO dan tanpa alokasi maupun pemetaan DMA. Port tetap ttyHS
+non-console dengan flow control. Descriptor UART upstream lain tetap DMA.
+Penerima FIFO tersedia saat CONFIG_SERIAL_QCOM_GENI_CONSOLE dinonaktifkan.
+Break dan SysRq konsol tidak menafsirkan byte biner pada port non-console.
+Penanda UART power, setup, rx dan ready serta probe Bluetooth resources,
+uart-open dan registered memberi titik pemeriksaan sebelum rootfs.
+Tidak ada MAC, isi firmware atau identitas unit dalam penanda tersebut.
+
+Patch menerapkan sumber Linux terkunci dan memeriksa digest input serta output.
+Fixture host mengeksekusi fungsi RX produksi tanpa konsol serial, mencakup
+FIFO kosong, penuh, kata parsial, byte NUL, 0xff dan pembuangan data error.
+Pemilihan operasi FIFO dibandingkan dengan dua descriptor DMA upstream.
+Tes dijalankan lagi terhadap pohon sumber yang sudah dipatch dalam build
+kernel Topaz. Objek UART ikut dicatat dalam manifes kernel native.
+Suite gabungan lokal menjalankan 480 tes dalam 503,351 detik, dengan hasil
+OK dan satu tes dilewati. Fixture PAS, SNOC dan UART memakai sumber produksi
+yang sudah dipatch. Semua port diterapkan ulang dari input upstream dengan
+digest yang cocok dan tanpa fuzz.
+
+Koreksi ini mempertahankan backend Adreno, fallback CPU, worker modem dan
+batas DMA audio yang sudah ada. Keberhasilan boot, frame GPU dan fungsi
+Bluetooth, modem serta audio tetap memerlukan pengujian fisik. Peringatan
+OF tentang memory leak jika overlay dilepas tetap dicatat dan belum
+menjadi bukti penyebab reset.
+
 ## Startup sesi dan pemasok radio native, 2 Januari 2027
 
 Run 53290198865 pada revisi 738908893efe375e97b62493bed5c9fd3cd60631

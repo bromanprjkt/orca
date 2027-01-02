@@ -75,6 +75,7 @@ PORTS = {"fuel_gauge": (GAUGE, "sm5602.patch"), "qup_clocks": (CLOCKS, "gcc-khaj
          "mdt_elf64": (MDT_ELF64, "mdt-elf64-khaje.patch"),
          "ath10k_khaje": ((), "ath10k-khaje.patch"),
          "topaz_radio": (TOPAZ_RADIO, "topaz-radio.patch"),
+         "topaz_uart": ((), "topaz-geni-uart.patch"),
          "topaz_audio": (TOPAZ_AUDIO, "topaz-audio.patch"),
          "audio_pas": (AUDIO_POWER, "audio-pas-khaje.patch")}
 SOURCES = [LOCK, WORKFLOW, Path(__file__).resolve(), ROOT / "scripts/build/source_tools.py",

@@ -320,7 +320,7 @@ static void apply(const char *dtbo)
 		assert(!fdt_node_check_compatible(tree, node(TOPAZ_MODEM_PATH),
 			mask & TOPAZ_RADIO_MODEM ? "qcom,sm6225-mpss-pas" : "qcom,khaje-modem-pas"));
 		assert(!fdt_node_check_compatible(tree, node(TOPAZ_UART_PATH),
-			mask & TOPAZ_RADIO_BT ? "qcom,geni-uart" : "qcom,msm-geni-serial-hs"));
+			mask & TOPAZ_RADIO_BT ? "xiaomi,topaz-geni-uart-fifo" : "qcom,msm-geni-serial-hs"));
 		assert(!fdt_node_check_compatible(tree, node(TOPAZ_WIFI_PATH),
 			mask & TOPAZ_RADIO_WIFI ? "qcom,sm6225-wcn3990-wifi" : "qcom,icnss"));
 		if (mask & TOPAZ_RADIO_BT)

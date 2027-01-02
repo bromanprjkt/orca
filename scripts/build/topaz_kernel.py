@@ -25,9 +25,11 @@ GPU_FIXTURE = ROOT / "tests/kernel/topaz_gpu.dts"
 RADIO_TEST = ROOT / "tests/kernel/topaz_radio_fdt_test.c"
 RADIO_FIXTURE = ROOT / "tests/kernel/topaz_radio.dts"
 AUDIO_TEST = ROOT / "tests/unit/topaz_audio_fdt_test.c"
+UART_TEST = ROOT / "tests/unit/test_topaz_uart.py"
+UART_FIXTURE = ROOT / "tests/unit/topaz_uart_test.c"
 BOOT_POLICY = ROOT / "build/kernel/topaz-boot.json"
 SOURCES = {*kernel.SOURCES, Path(__file__).resolve(), BOOTFB_TEST, INPUT_TEST, STORAGE_TEST,
-           GPU_TEST, GPU_FIXTURE, RADIO_TEST, RADIO_FIXTURE, AUDIO_TEST,
+           GPU_TEST, GPU_FIXTURE, RADIO_TEST, RADIO_FIXTURE, AUDIO_TEST, UART_TEST, UART_FIXTURE,
            BOOT_POLICY,
            ROOT / "scripts/build/topaz_kernel.py"}
 PAGE = 4096
@@ -137,6 +139,10 @@ def bundle(folder, userdebug, dest, *, check=False):
     return result
 
 def check_bootfb(src, out, env, log):
+    subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s',
+                    str(UART_TEST.parent), '-p', UART_TEST.name, '-v'],
+                   env={**env, 'ORCA_GENI_UART_TREE': str(src)}, stdout=log,
+                   stderr=subprocess.STDOUT, check=True, timeout=60)
     library = src / "scripts/dtc/libfdt"
     test = out / "topaz-bootfb-fdt-test"
     names = ("fdt", "fdt_ro", "fdt_rw", "fdt_wip", "fdt_sw", "fdt_empty_tree")

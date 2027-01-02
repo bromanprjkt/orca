@@ -57,7 +57,8 @@
 };
 
 &{/soc/qcom,qupv3_0_geni_se@4ac0000/qcom,qup_uart@4a8c000} {
-	compatible = "qcom,geni-uart";
+	/* The wrapper has no DMA mapping after the input adapter. */
+	compatible = "xiaomi,topaz-geni-uart-fifo";
 	clock-names = "se";
 	interrupt-parent = <0>;
 	interrupts = <0 330 4>;

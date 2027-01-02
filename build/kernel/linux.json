@@ -575,5 +575,21 @@
     "firmware_selection": "not adapted",
     "device": "NOT_TESTED",
     "reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom/khaje-regulator.dtsi"
+  },
+  "topaz_uart": {
+    "reference": "Linux 5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f drivers/tty/serial/qcom_geni_serial.c",
+    "board_reference": "topnotchfreaks/android_kernel_xiaomi_sm6225-devicetrees@733af9533a754684023a7839b64e086bb7b9bfcd/qcom",
+    "license": "GPL-2.0-only",
+    "input_sha256": {
+      "drivers/tty/serial/qcom_geni_serial.c": "978ceabe1f5b50f78698a1ce6451a134009aa596889a39715957ba58d11be977",
+      "Documentation/devicetree/bindings/serial/qcom,serial-geni-qcom.yaml": "4699deed49c3506a884cef257d48ae104fb749699dc45e478cf430b8ed512022",
+      "drivers/bluetooth/hci_qca.c": "336b619f3bf1360e9de05048bad5fea95ce0dc39fc93b487090f57aa30f62f24"
+    },
+    "patched_sha256": {
+      "drivers/tty/serial/qcom_geni_serial.c": "6eb3ff8984055071d6c4f3941452a987ee6353c2b11d2b4cc3f32b094549601b",
+      "Documentation/devicetree/bindings/serial/qcom,serial-geni-qcom.yaml": "8383e3a7495d10e67d688878f9b199b2fa8a56a9cb5c1b9b14921f12d7cf8da3",
+      "drivers/bluetooth/hci_qca.c": "4be757000ca21ca60331b20d6cd3a7d84d485b57a55057d520fe774e4d933d19"
+    },
+    "runtime": "SE3 uses programmed FIFO I/O without QUP DMA. Non-console ttyHS and flow control remain enabled. Physical boot and Bluetooth require validation."
   }
 }

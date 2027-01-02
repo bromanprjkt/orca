@@ -77,6 +77,9 @@ class TopazTest(unittest.TestCase):
         for name in ("xiaomi", "codelinaro", "zepharo", "google", "tnf_dts", "dts"):
             self.assertRegex(pins[name]["commit"], r"^[a-f0-9]{40}$")
         for name in kernel.PORTS:
+            if name == "topaz_uart":
+                self.assertIn(kernel.SPEC["linux"]["commit"], kernel.SPEC[name]["reference"])
+                continue
             source = "tnf_dts" if name in ("fingerprint_irq", "topaz_fts", "boot_display", "topaz_input",
                                            "topaz_usb", "topaz_gpu", "adreno_khaje", "rpm_power",
                                            "topaz_radio", "topaz_audio", "audio_pas") else "xiaomi"

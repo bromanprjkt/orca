@@ -7,7 +7,10 @@ Main memakai sistem dasar dari sumber, compiler kernel terpisah, API C, composit
 Uji fisik run 53290198865 melewati identity dan mencapai root ext4 rw. Sesi
 native belum menghasilkan frame. Koreksi startup layar, referensi pemasok
 modem/Bluetooth dan extent ADSP digabung dengan worker firmware modem native.
-Perubahan itu masih menunggu build serta pengujian Topaz. [Laporan integrasi](INTEGRATION.md#startup-sesi-dan-pemasok-radio-native-2-januari-2027) memuat bukti dan batasnya.
+Run 53303771607 meluluskan build gabungan tetapi uji fisiknya berhenti sebelum
+rootfs dan mengalami reset berulang. Koreksi berikutnya menyelaraskan UART
+Bluetooth dengan wrapper QUP tanpa DMA dan menambahkan penanda probe.
+[Laporan integrasi](INTEGRATION.md#regresi-boot-sebelum-rootfs-dan-uart-bluetooth-2-januari-2027) memuat bukti dan batasnya.
 
 ## Sistem transisi
 
