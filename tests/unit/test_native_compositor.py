@@ -370,6 +370,23 @@ class NativeCompositorTests(unittest.TestCase):
         result = subprocess.run([executable], capture_output=True, check=True, text=True, timeout=5)
         self.assertEqual(result.stdout, "ORCA framebuffer layout passed\n")
 
+    def test_framebuffer_console_mode_is_scoped_validated_and_restored(self):
+        executable = self.directory / "console-fixture"
+        subprocess.run([self.compiler, *self.flags, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                        "-pedantic", ROOT / "tests/unit/native_compositor_console.c",
+                        self.build / "output.o", "-lstdc++", "-Wl,--wrap=open,--wrap=fstat,--wrap=ioctl,--wrap=close",
+                        "-o", executable], capture_output=True, check=True, timeout=20)
+        result = subprocess.run([executable], capture_output=True, check=True, text=True, timeout=5)
+        self.assertEqual(result.stdout, "ORCA virtual console ownership passed\n")
+
+    def test_console_option_is_rejected_for_headless_output(self):
+        result = subprocess.run([self.build / "orca-compositor", "--socket", self.socket_path,
+                                 "--width", "8", "--height", "6", "--output", self.output,
+                                 "--tty", "/dev/tty0"], capture_output=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.socket_path.exists())
+
     def test_client_timeout_and_pending_event_overflow_disconnect(self):
         import fcntl
         for mutation, expected in (("timeout", -errno.ETIMEDOUT), ("overflow", -errno.EOVERFLOW)):

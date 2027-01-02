@@ -77,6 +77,15 @@ Markers `ORCA_NATIVE_SYSTEM_UI frame=locked`, `frame=home`, `frame=settings`,
 surface presentation. They support CI evidence and do not prove physical display
 operation or GPU acceleration. The host test uses a headless output file.
 
+The VM lab starts the fbdev compositor with `--tty /dev/tty0` to keep fbcon's
+cursor and text from overwriting its frames. This explicit option checks the
+console device, saves its mode, selects KD_GRAPHICS and restores the saved mode
+on cleanup. The Topaz session helper already owns that console transition.
+Headless output rejects this option and host tests never access a real console.
+The ARM64 screenshot harness waits for the expected page pixels within a bounded
+deadline, including the rendered Calculator result. Serial frame markers can
+precede deferred framebuffer updates.
+
 For a 720×1600 canvas, tap centers are Open `(360,1118)`, Calculator `(360,585)`,
 Settings `(360,721)`, Terminal `(360,857)` and Lock or Home `(360,1468)`. A bottom gesture at
 `(360,1595)` returns to Home.

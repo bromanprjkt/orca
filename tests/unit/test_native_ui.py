@@ -6,11 +6,14 @@ import re
 import select
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/build"))
+import native_ui_boot
 
 
 class Color(ctypes.Structure):
@@ -341,6 +344,18 @@ class NativeUITests(unittest.TestCase):
         offset = (y * 720 + x) * 4
         return frame[offset:offset + 4]
 
+    def check_capture(self, name):
+        # Exercise the VM pixel checks on real host-rendered process output.
+        # This covers their contract with the renderer, without claiming a VM.
+        rgba = self.output.read_bytes()
+        self.assertEqual(len(rgba), 720 * 1600 * 4)
+        rgb = bytearray(720 * 1600 * 3)
+        for channel in range(3):
+            rgb[channel::3] = rgba[channel::4]
+        path = self.directory / name
+        path.write_bytes(b"P6\n720 1600\n255\n" + rgb)
+        native_ui_boot.check_screen(path, name in ("calculator.ppm", "result.ppm"), scene=name)
+
     def expect_background(self, rgba):
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
@@ -355,10 +370,13 @@ class NativeUITests(unittest.TestCase):
         shell_pid = int(shell.rsplit("=", 1)[-1])
         self.assertNotEqual(shell_pid, self.server.pid)
         self.assertEqual(self.frame_pixel(0, 0), bytes((8, 20, 38, 255)))
+        self.check_capture("locked.ppm")
         self.tap(360, 1118)
         self.expect("ORCA_NATIVE_SYSTEM_UI frame=home")
+        self.check_capture("home.ppm")
         self.tap(360, 721)
         self.expect("ORCA_NATIVE_SYSTEM_UI frame=settings")
+        self.check_capture("settings.ppm")
         self.assertEqual(self.expect("ORCA_NATIVE_POWER "),
                          "ORCA_NATIVE_POWER valid=15 capacity=67 status=3 voltage_mv=4100 cycles=42")
         self.tap(360, 1468)
@@ -368,6 +386,7 @@ class NativeUITests(unittest.TestCase):
         application_pid = int(re.search(r"pid=(\d+)", ready).group(1))
         self.assertNotIn(application_pid, (shell_pid, self.server.pid))
         self.assertEqual(self.frame_pixel(0, 0), bytes((11, 16, 28, 255)))
+        self.check_capture("calculator.ppm")
         result_before = self.output.read_bytes()
         # Pointer input goes through the real four-column app keypad.
         for x, y in ((99, 1257), (621, 1257), (273, 1257), (621, 1465)):
@@ -378,6 +397,7 @@ class NativeUITests(unittest.TestCase):
         # Its leftmost pixel in row zero is foreground, row one is background.
         self.assertEqual(self.frame_pixel(674, 493), bytes((239, 244, 255, 255)))
         self.assertEqual(self.frame_pixel(674, 498), bytes((11, 16, 28, 255)))
+        self.check_capture("result.ppm")
         # Real Linux key codes are delivered to the focused app as well.
         for key in (46, 9, 12, 4, 28):  # C, 8, minus, 3, Enter.
             self.inject(5, code=key)

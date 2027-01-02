@@ -35,5 +35,5 @@ mkdir -m 0700 /run/orca-ui-lab
 printf 'ORCA_NATIVE_UI_START width=%s height=%s\n' "$width" "$height"
 stage=compositor
 exec /usr/bin/orca-compositor --socket /run/orca-ui-lab/display \
-    --width "$width" --height "$height" --fbdev /dev/fb0 --input "$input" \
+    --width "$width" --height "$height" --fbdev /dev/fb0 --tty /dev/tty0 --input "$input" \
     --shell /usr/bin/orca-system-ui --shell-arg --lab-allow-root

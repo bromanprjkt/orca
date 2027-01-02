@@ -546,7 +546,7 @@ int main(int argc, char **argv)
     struct sockaddr_un address{};
     address.sun_family = AF_UNIX;
     struct stat socket_status{}, current;
-    const char *socket_path = nullptr, *output_path = nullptr, *shell_program = nullptr;
+    const char *socket_path = nullptr, *output_path = nullptr, *shell_program = nullptr, *console_path = nullptr;
     char *shell_arguments[10] = { nullptr };
     unsigned int argument_count = 0;
     int framebuffer = 0, bound = 0, ready = 0, exit_status = 1;
@@ -557,7 +557,7 @@ int main(int argc, char **argv)
         uint32_t value;
 
         if (!strcmp(option, "--help")) {
-            puts("orca-compositor --socket PATH --width N --height N [--shell EXECUTABLE] [--shell-arg ARG] [--output NEW_RGBA_FILE | --fbdev DEVICE] [--input EVDEV] [--test-input-fd FD]");
+            puts("orca-compositor --socket PATH --width N --height N [--shell EXECUTABLE] [--shell-arg ARG] [--output NEW_RGBA_FILE | --fbdev DEVICE] [--tty /dev/tty0] [--input EVDEV] [--test-input-fd FD]");
             return 0;
         }
         if (++index == argc)
@@ -566,6 +566,8 @@ int main(int argc, char **argv)
             socket_path = argv[index];
         else if (!strcmp(option, "--shell"))
             shell_program = argv[index];
+        else if (!strcmp(option, "--tty") && console_path == nullptr)
+            console_path = argv[index];
         else if (!strcmp(option, "--shell-arg") && argument_count < 8)
             shell_arguments[++argument_count] = argv[index];
         else if (!strcmp(option, "--output") || !strcmp(option, "--fbdev")) {
@@ -593,7 +595,7 @@ int main(int argc, char **argv)
     if (!server.width || !server.height || server.width > ORCA_IPC_MAX_DIMENSION ||
         server.height > ORCA_IPC_MAX_DIMENSION || server.bytes > ORCA_IPC_MAX_BYTES ||
         orca_ipc_private_path(socket_path) != 0 || (shell_program && shell_program[0] != '/') ||
-        (argument_count != 0 && shell_program == nullptr))
+        (argument_count != 0 && shell_program == nullptr) || (console_path && !framebuffer))
         goto done;
     if (server.test_input >= 0) {
         struct stat input_status;
@@ -611,6 +613,8 @@ int main(int argc, char **argv)
     orca_graphics_surface_init(&server.canvas, server.canvas.pixels, server.bytes,
                                server.width, server.height, (size_t)server.width * 4);
     if (orca_output_open(&server.output, output_path, framebuffer, server.width, server.height) != 0)
+        goto done;
+    if (console_path && orca_output_console(&server.output, console_path) != 0)
         goto done;
     server.listener = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (server.listener < 0)

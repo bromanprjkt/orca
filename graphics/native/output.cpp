@@ -9,10 +9,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <linux/kd.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 
 static int byte_field(struct fb_bitfield field)
@@ -155,6 +158,29 @@ int orca_output_present(struct orca_output *output, const uint8_t *rgba)
     return 0;
 }
 
+int orca_output_console(struct orca_output *output, const char *path)
+{
+    if (output->console_active || output->mapping == nullptr || path == nullptr || strcmp(path, "/dev/tty0"))
+        return -EINVAL;
+    orca::unique_fd console(open(path, O_RDWR | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW));
+    if (console.get() < 0)
+        return -errno;
+    struct stat status;
+    if (fstat(console.get(), &status) < 0)
+        return -errno;
+    if (!S_ISCHR(status.st_mode) || status.st_rdev != makedev(4, 0))
+        return -ENODEV;
+    int mode;
+    if (ioctl(console.get(), KDGETMODE, &mode) < 0)
+        return -errno;
+    if (mode != KD_GRAPHICS && ioctl(console.get(), KDSETMODE, KD_GRAPHICS) < 0)
+        return -errno;
+    output->console_mode = mode;
+    output->console_file = console.release();
+    output->console_active = 1;
+    return 0;
+}
+
 void orca_output_close(struct orca_output *output)
 {
     if (output->mapping != nullptr)
@@ -163,4 +189,11 @@ void orca_output_close(struct orca_output *output)
         close(output->file);
     output->mapping = nullptr;
     output->file = -1;
+    if (output->console_active) {
+        if (output->console_mode != KD_GRAPHICS &&
+            ioctl(output->console_file, KDSETMODE, output->console_mode) < 0)
+            fprintf(stderr, "ORCA console mode restoration failed errno=%d\n", errno);
+        close(output->console_file);
+        output->console_active = 0;
+    }
 }

@@ -20,6 +20,11 @@ ROOT = boot.ROOT
 WIDTH, HEIGHT = 720, 1600
 SCREEN_NAMES = ("locked.ppm", "home.ppm", "calculator.ppm", "result.ppm", "settings.ppm")
 TIMEOUT = 300
+CAPTURE_TIMEOUT = 10
+
+
+class ScreenPending(ValueError):
+    """A valid screenshot does not yet show the expected guest frame."""
 
 
 def require(condition, message):
@@ -44,7 +49,8 @@ def arguments(config, qmp_path):
                    "-device", "virtio-tablet-device", "-qmp", f"unix:{qmp_path},server=on,wait=off"]
 
 
-def check_screen(path, application=False):
+def check_screen(path, application=False, *, scene=None):
+    require(scene is None or scene in SCREEN_NAMES, "unknown native UI scene")
     require(path.is_file() and not path.is_symlink()
             and path.stat().st_size <= WIDTH * HEIGHT * 3 + 128, "unsafe native UI screen")
     data = path.read_bytes()
@@ -55,9 +61,29 @@ def check_screen(path, application=False):
     # The corner is an opaque color from the real rendered UI. Kernel console
     # text, a blank scanout or an unrelated desktop cannot satisfy this check.
     corner = bytes((11, 16, 28) if application else (8, 20, 38))
-    require(pixels[:3] == corner and pixels[-3:] == corner, "native UI background missing")
+    if pixels[:3] != corner or pixels[-3:] != corner:
+        raise ScreenPending("native UI background missing (first=" + pixels[:3].hex()
+                            + ", last=" + pixels[-3:].hex() + ")")
     colors = {pixels[index:index + 3] for index in range(0, len(pixels), 3 * 17)}
-    require(len(colors) >= 3, "native UI screen contains no rendered controls")
+    if len(colors) < 3:
+        raise ScreenPending("native UI screen contains no rendered controls")
+    if scene is not None:
+        # Lock, Home and Settings share the background. Check their different
+        # control locations so a previous page cannot satisfy a later capture.
+        background, blue, panel = (8, 20, 38), (40, 107, 226), (27, 43, 67)
+        anchors = {
+            "locked.ppm": ((48, 1074, blue), (48, 541, background)),
+            "home.ppm": ((48, 541, blue), (48, 677, panel), (48, 1424, panel)),
+            "settings.ppm": ((48, 541, background), (48, 1424, panel), (48, 1074, background)),
+            "calculator.ppm": ((24, 541, (35, 45, 65)), (600, 541, (45, 104, 218))),
+            "result.ppm": ((24, 541, (35, 45, 65)), (600, 541, (45, 104, 218))),
+        }
+        for x, y, expected in anchors[scene]:
+            offset = (y * WIDTH + x) * 3
+            if pixels[offset:offset + 3] != bytes(expected):
+                raise ScreenPending("native UI controls differ for " + scene)
+        if scene == "result.ppm":
+            check_calculator_result(path)
     return {"sha256": boot.digest(path), "bytes": len(data), "width": WIDTH, "height": HEIGHT}
 
 
@@ -76,7 +102,8 @@ def check_calculator_result(path):
             for dy in range(scale):
                 for dx in range(scale):
                     offset = ((y + row * scale + dy) * WIDTH + x + column * scale + dx) * 3
-                    require(pixels[offset:offset + 3] == expected, "native calculator result pixels differ")
+                    if pixels[offset:offset + 3] != expected:
+                        raise ScreenPending("native calculator result pixels differ")
 
 
 def check_transitions(screens):
@@ -160,9 +187,23 @@ class VirtualMachine:
             {"type": "btn", "data": {"down": False, "button": "left"}}]})
 
     def screenshot(self, path, application=False):
-        self.pump(0.15)
-        self.command("screendump", {"filename": str(path)})
-        return check_screen(path, application)
+        require(path.name in SCREEN_NAMES, "unknown native UI capture")
+        deadline = min(self.deadline, time.monotonic() + CAPTURE_TIMEOUT)
+        pending = ScreenPending("no frame captured")
+        # Present acknowledgements precede fbdev deferred I/O and virtio GPU
+        # transfers. Serial readability also makes pump() return early. Wait
+        # for the actual pixels, while retaining all VM and screenshot checks.
+        while time.monotonic() < deadline:
+            self.pump(0)
+            self.command("screendump", {"filename": str(path)})
+            try:
+                return check_screen(path, application, scene=path.name)
+            except ScreenPending as error:
+                pending = error
+            next_capture = min(deadline, time.monotonic() + 0.1)
+            while (remaining := next_capture - time.monotonic()) > 0:
+                self.pump(min(remaining, 0.05))
+        raise ValueError("native UI capture timed out for " + path.name + " (" + str(pending) + ")") from pending
 
     def close(self):
         if self.vm.poll() is None:
@@ -236,7 +277,8 @@ def verify(base, kernel, output):
                    b"ORCA_NATIVE_SYSTEM_UI frame=settings"):
         require(marker in console, "missing native UI console evidence")
     for name in SCREEN_NAMES:
-        require(report["screens"][name] == check_screen(output / name, name in ("calculator.ppm", "result.ppm")),
+        require(report["screens"][name] == check_screen(output / name, name in ("calculator.ppm", "result.ppm"),
+                                                      scene=name),
                 "different native UI screen evidence")
     check_transitions(report["screens"])
     check_calculator_result(output / "result.ppm")

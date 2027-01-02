@@ -9,6 +9,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/build"))
@@ -16,6 +17,130 @@ import native_ui_boot as ui_boot
 
 
 class NativeUiBootTests(unittest.TestCase):
+    @staticmethod
+    def screen(scene):
+        # These PPM fixtures exercise capture ordering, without emulating a VM.
+        application = scene in ("calculator.ppm", "result.ppm")
+        background = (11, 16, 28) if application else (8, 20, 38)
+        pixels = bytearray(bytes(background) * (720 * 1600))
+        pixels[51:54], pixels[102:105] = bytes((40, 107, 226)), bytes((239, 245, 255))
+        anchors = {
+            "locked.ppm": ((48, 1074, (40, 107, 226)),),
+            "home.ppm": ((48, 541, (40, 107, 226)), (48, 677, (27, 43, 67)),
+                         (48, 1424, (27, 43, 67))),
+            "settings.ppm": ((48, 1424, (27, 43, 67)),),
+            "calculator.ppm": ((24, 541, (35, 45, 65)), (600, 541, (45, 104, 218))),
+            "result.ppm": ((24, 541, (35, 45, 65)), (600, 541, (45, 104, 218))),
+        }
+        for x, y, color in anchors[scene]:
+            offset = (y * 720 + x) * 3
+            pixels[offset:offset + 3] = bytes(color)
+        if scene == "result.ppm":
+            for row, bits in enumerate((30, 1, 1, 14, 1, 1, 30)):
+                for column in range(5):
+                    color = (239, 244, 255) if bits & (1 << (4 - column)) else background
+                    for dy in range(5):
+                        for dx in range(5):
+                            offset = ((493 + row * 5 + dy) * 720 + 674 + column * 5 + dx) * 3
+                            pixels[offset:offset + 3] = bytes(color)
+        return b"P6\n720 1600\n255\n" + pixels
+
+    def capture(self, path, frames):
+        clock = [100.0]
+        vm = ui_boot.VirtualMachine.__new__(ui_boot.VirtualMachine)
+        vm.deadline = clock[0] + 30
+        vm.pump = mock.Mock(side_effect=lambda seconds=0: clock.__setitem__(0, clock[0] + seconds))
+        frames = iter(frames)
+
+        def command(name, arguments):
+            self.assertEqual(name, "screendump")
+            self.assertEqual(arguments, {"filename": str(path)})
+            path.write_bytes(next(frames))
+
+        vm.command = mock.Mock(side_effect=command)
+        return vm, clock
+
+    def test_capture_waits_for_the_rendered_frame_after_blank_scanout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "locked.ppm"
+            blank = b"P6\n720 1600\n255\n" + bytes(720 * 1600 * 3)
+            expected = self.screen("locked.ppm")
+            vm, clock = self.capture(path, (blank, blank, expected))
+            # Pending serial data can return immediately from every pump.
+            vm.pump.side_effect = lambda seconds=0: clock.__setitem__(0, clock[0] + 0.001)
+            with mock.patch.object(ui_boot.time, "monotonic", side_effect=lambda: clock[0]):
+                report = vm.screenshot(path)
+            self.assertEqual(vm.command.call_count, 3)
+            self.assertGreaterEqual(clock[0], 100.2)
+            self.assertEqual(path.read_bytes(), expected)
+            self.assertEqual(report["sha256"], ui_boot.boot.digest(path))
+
+    def test_capture_times_out_and_retains_the_last_invalid_frame(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "locked.ppm"
+            blank = b"P6\n720 1600\n255\n" + bytes(720 * 1600 * 3)
+            vm, clock = self.capture(path, (blank,) * 400)
+            vm.deadline = clock[0] + 0.25
+            with mock.patch.object(ui_boot.time, "monotonic", side_effect=lambda: clock[0]), \
+                    self.assertRaisesRegex(ValueError, r"capture timed out.*locked\.ppm"):
+                vm.screenshot(path)
+            self.assertGreater(vm.command.call_count, 1)
+            self.assertEqual(path.read_bytes(), blank)
+            self.assertLessEqual(clock[0], vm.deadline)
+
+    def test_capture_also_has_a_shorter_deadline_than_the_whole_vm(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "locked.ppm"
+            blank = b"P6\n720 1600\n255\n" + bytes(720 * 1600 * 3)
+            vm, clock = self.capture(path, (blank,) * 10)
+            with mock.patch.object(ui_boot.time, "monotonic", side_effect=lambda: clock[0]), \
+                    mock.patch.object(ui_boot, "CAPTURE_TIMEOUT", 0.25), \
+                    self.assertRaisesRegex(ValueError, "capture timed out"):
+                vm.screenshot(path)
+            self.assertAlmostEqual(clock[0], 100.25)
+            self.assertLess(clock[0], vm.deadline)
+
+    def test_capture_rejects_previous_pages_and_waits_for_result_pixels(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for previous, scene in (("locked.ppm", "home.ppm"), ("home.ppm", "settings.ppm"),
+                                    ("calculator.ppm", "result.ppm")):
+                with self.subTest(scene=scene):
+                    path = Path(temporary) / scene
+                    vm, clock = self.capture(path, (self.screen(previous), self.screen(scene)))
+                    with mock.patch.object(ui_boot.time, "monotonic", side_effect=lambda: clock[0]):
+                        vm.screenshot(path, scene == "result.ppm")
+                    self.assertEqual(vm.command.call_count, 2)
+                    self.assertEqual(path.read_bytes(), self.screen(scene))
+
+    def test_scene_checks_preserve_each_page_and_the_calculator_result(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "screen.ppm"
+            for scene in ui_boot.SCREEN_NAMES:
+                with self.subTest(scene=scene):
+                    path.write_bytes(self.screen(scene))
+                    application = scene in ("calculator.ppm", "result.ppm")
+                    ui_boot.check_screen(path, application, scene=scene)
+                    if scene == "result.ppm":
+                        pixels = bytearray(path.read_bytes())
+                        pixels[len(b"P6\n720 1600\n255\n") + (493 * 720 + 674) * 3] ^= 1
+                        path.write_bytes(pixels)
+                        with self.assertRaises(ui_boot.ScreenPending):
+                            ui_boot.check_screen(path, application, scene=scene)
+
+    def test_capture_does_not_retry_invalid_geometry_or_guest_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "locked.ppm"
+            vm, clock = self.capture(path, (b"P6\n1 1\n255\n\0\0\0",))
+            with mock.patch.object(ui_boot.time, "monotonic", side_effect=lambda: clock[0]), \
+                    self.assertRaisesRegex(ValueError, "different screen geometry"):
+                vm.screenshot(path)
+            self.assertEqual(vm.command.call_count, 1)
+            vm.pump.side_effect = ValueError("native graphical guest reported failure (BUG:)")
+            with mock.patch.object(ui_boot.time, "monotonic", side_effect=lambda: clock[0]), \
+                    self.assertRaisesRegex(ValueError, "guest reported failure"):
+                vm.screenshot(path)
+            self.assertEqual(vm.command.call_count, 1)
+
     def test_graphical_arguments_retain_diskless_networkless_vm(self):
         args = ui_boot.arguments(ui_boot.boot.configuration(), Path("/tmp/private/qmp.sock"))
         self.assertEqual(args[args.index("-nic") + 1], "none")
@@ -150,6 +275,7 @@ class NativeUiBootTests(unittest.TestCase):
         self.assertIn("orca.native_ui_lab=1", source)
         self.assertIn("linux,dummy-virt", source)
         self.assertIn("--shell-arg --lab-allow-root", source)
+        self.assertIn("--tty /dev/tty0", source)
         self.assertLess(source.index('[ "$requested" = 1 ] || exit 0'), source.index("mkdir -m 0700"))
         ready = (ROOT / "build/native/external/native-ready").read_text()
         self.assertLess(ready.index("ORCA_NATIVE_DEFAULT_READY"), ready.index("/usr/libexec/orca/native-ui-check"))
