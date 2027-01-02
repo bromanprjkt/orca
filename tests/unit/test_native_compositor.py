@@ -361,6 +361,20 @@ class NativeCompositorTests(unittest.TestCase):
         result = subprocess.run([executable], capture_output=True, check=True, text=True, timeout=5)
         self.assertEqual(result.stdout, "ORCA evdev translation passed\n")
 
+    def test_evdev_discovery_checks_capabilities_before_reading_absolute_ranges(self):
+        executable = self.directory / "input-open-fixture"
+        result = subprocess.run(
+            [self.cxx, *self.flags, "-std=c++20", "-fno-exceptions", "-fno-rtti",
+             "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", ROOT / "framework/include",
+             ROOT / "tests/unit/native_compositor_input_open.cpp", self.build / "transport.o",
+             self.build / "output.o", self.build / "raster.o",
+             "-Wl,--wrap=open,--wrap=fstat,--wrap=ioctl", "-o", executable],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run([executable], capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "ORCA evdev capability discovery passed\n")
+
     def test_framebuffer_layout_and_pixel_conversion_preserve_padding(self):
         executable = self.directory / "output-fixture"
         subprocess.run([self.compiler, *self.flags, "-std=c11", "-Wall", "-Wextra", "-Werror",

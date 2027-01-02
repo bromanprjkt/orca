@@ -412,8 +412,10 @@ static int scale(int value, int minimum, int maximum, uint32_t extent)
 
 static int open_input(struct input_device *device, const char *path)
 {
-    struct input_absinfo axis;
+    std::array<unsigned char, (ABS_CNT + 7) / 8> axes{};
+    struct input_absinfo x{}, y{};
     struct stat status;
+    unsigned int x_axis = ABS_X, y_axis = ABS_Y;
     int version;
 
     device->descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
@@ -427,15 +429,42 @@ static int open_input(struct input_device *device, const char *path)
         device->descriptor = -1;
         return -EINVAL;
     }
-    if (ioctl(device->descriptor, (int)EVIOCGABS(ABS_MT_POSITION_X), &axis) == 0 ||
-        ioctl(device->descriptor, (int)EVIOCGABS(ABS_X), &axis) == 0) {
-        device->minimum_x = axis.minimum;
-        device->maximum_x = axis.maximum;
+    if (ioctl(device->descriptor, (int)EVIOCGBIT(EV_ABS, axes.size()), axes.data()) < 0) {
+        int error = errno;
+        close(device->descriptor);
+        device->descriptor = -1;
+        return -error;
     }
-    if (ioctl(device->descriptor, (int)EVIOCGABS(ABS_MT_POSITION_Y), &axis) == 0 ||
-        ioctl(device->descriptor, (int)EVIOCGABS(ABS_Y), &axis) == 0) {
-        device->minimum_y = axis.minimum;
-        device->maximum_y = axis.maximum;
+    auto supports = [&axes](unsigned int code) noexcept {
+        return (axes[code / 8] & (1u << (code % 8))) != 0;
+    };
+    // EVIOCGABS can succeed with a zeroed record for an unsupported axis.
+    // Select one advertised coordinate pair before reading its ranges.
+    if (supports(ABS_MT_POSITION_X) && supports(ABS_MT_POSITION_Y)) {
+        x_axis = ABS_MT_POSITION_X;
+        y_axis = ABS_MT_POSITION_Y;
+    }
+    if (supports(x_axis) && supports(y_axis)) {
+        int result = 0;
+        if (ioctl(device->descriptor, (int)EVIOCGABS(x_axis), &x) < 0 ||
+            ioctl(device->descriptor, (int)EVIOCGABS(y_axis), &y) < 0)
+            result = -errno;
+        else if (x.maximum <= x.minimum || y.maximum <= y.minimum)
+            result = -EINVAL;
+        if (result != 0) {
+            close(device->descriptor);
+            device->descriptor = -1;
+            return result;
+        }
+        device->minimum_x = x.minimum;
+        device->maximum_x = x.maximum;
+        device->minimum_y = y.minimum;
+        device->maximum_y = y.maximum;
+    } else if (supports(ABS_X) || supports(ABS_Y) ||
+               supports(ABS_MT_POSITION_X) || supports(ABS_MT_POSITION_Y)) {
+        close(device->descriptor);
+        device->descriptor = -1;
+        return -EINVAL;
     }
     device->type = ORCA_SURFACE_POINTER;
     return 0;

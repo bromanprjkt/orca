@@ -143,7 +143,12 @@ class VirtualMachine:
 
     def wait(self, marker, after=0):
         while marker.encode() not in self.console[after:].replace(b"\r", b""):
-            self.pump()
+            try:
+                self.pump()
+            except ValueError as error:
+                if str(error) == "native graphical boot timed out":
+                    raise ValueError("native graphical boot timed out waiting for " + marker[:160]) from error
+                raise
         return len(self.console)
 
     def connect(self):

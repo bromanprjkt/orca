@@ -86,6 +86,13 @@ The ARM64 screenshot harness waits for the expected page pixels within a bounded
 deadline, including the rendered Calculator result. Serial frame markers can
 precede deferred framebuffer updates.
 
+Evdev discovery reads the advertised absolute-axis bitmap before selecting a
+complete multitouch or single-touch coordinate pair. EVIOCGABS may return an
+empty record successfully for an unsupported axis. Advertised coordinate pairs
+require increasing ranges. Relative pointers and keyboards can have no absolute
+coordinates. Host fixtures cover discovery and actual input translation without
+opening a hardware device.
+
 For a 720×1600 canvas, tap centers are Open `(360,1118)`, Calculator `(360,585)`,
 Settings `(360,721)`, Terminal `(360,857)` and Lock or Home `(360,1468)`. A bottom gesture at
 `(360,1595)` returns to Home.

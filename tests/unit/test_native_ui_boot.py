@@ -176,6 +176,26 @@ class NativeUiBootTests(unittest.TestCase):
                 self.assertEqual(vm.log.getvalue(), data)
                 self.assertNotIn("private", str(raised.exception))
 
+    def test_wait_timeout_identifies_the_expected_frame_without_masking_guest_failure(self):
+        vm = ui_boot.VirtualMachine.__new__(ui_boot.VirtualMachine)
+        vm.console = bytearray(b"ORCA_NATIVE_SYSTEM_UI frame=locked\n")
+        vm.pump = mock.Mock(side_effect=ValueError("native graphical boot timed out"))
+        with self.assertRaisesRegex(ValueError, "timed out waiting for ORCA_NATIVE_SYSTEM_UI frame=home"):
+            vm.wait("ORCA_NATIVE_SYSTEM_UI frame=home")
+        failure = ValueError("native graphical guest reported failure (BUG:)")
+        vm.pump.side_effect = failure
+        with self.assertRaises(ValueError) as raised:
+            vm.wait("ORCA_NATIVE_SYSTEM_UI frame=home")
+        self.assertIs(raised.exception, failure)
+        # A marker from a previous interaction cannot satisfy a later wait.
+        vm.console.extend(b"ORCA_NATIVE_SYSTEM_UI frame=home\r\n")
+        vm.pump.reset_mock()
+        vm.pump.side_effect = ValueError("native graphical boot timed out")
+        vm.wait("ORCA_NATIVE_SYSTEM_UI frame=home")
+        vm.pump.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "timed out waiting for"):
+            vm.wait("ORCA_NATIVE_SYSTEM_UI frame=home", len(vm.console))
+
     def test_guest_lab_preconditions_report_the_failing_stage(self):
         source = (ROOT / "build/native/external/native-ui-check").read_text()
         with tempfile.TemporaryDirectory(prefix="orca-ui-prerequisites-") as temporary:
