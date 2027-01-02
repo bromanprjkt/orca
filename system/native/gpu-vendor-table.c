@@ -20,6 +20,8 @@
 #define MAX_EXTENTS 128u
 #define MAX_DEVICE_BYTES (UINT64_C(8) * 1024 * 1024 * 1024 * 1024)
 
+_Static_assert(sizeof(int) == 4, "Linux ioctl request width");
+
 struct geometry { uint32_t maximum, slots, block; };
 struct table { uint32_t offset, count, size; };
 struct extent { uint64_t start, size; };
@@ -280,7 +282,7 @@ int main(int argc, char **argv)
         if (!S_ISREG(status.st_mode) || status.st_size < 0)
             goto done;
         size = (uint64_t)status.st_size;
-    } else if (!S_ISBLK(status.st_mode) || ioctl(descriptor, BLKGETSIZE64, &size) < 0) {
+    } else if (!S_ISBLK(status.st_mode) || ioctl(descriptor, (int)BLKGETSIZE64, &size) < 0) {
         goto done;
     }
     if (size < 16384 || size > MAX_DEVICE_BYTES || size % 512 ||

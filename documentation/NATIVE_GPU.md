@@ -69,7 +69,7 @@ pergantian build CPU/GPU, fallback pada frame yang sama, batas tunggu dan shader
 produksi. Shader diuji memakai EGL software terisolasi, termasuk alpha, orientasi
 serta tekstur setinggi 2.400 baris. Tes tidak membuka node DRM perangkat.
 Delapan belas regresi compositor serta pengulangan GPU ASan/UBSan lulus.
-Parser dan layanan firmware mempunyai 16 tes host, termasuk tujuh tes parser
+Parser dan layanan firmware mempunyai 17 tes host, termasuk delapan tes parser
 yang juga lulus ASan/UBSan. Fixture tidak melakukan mount atau pemetaan perangkat
 host. Kompilasi ARM64 penuh, akses firmware perangkat, akselerasi Adreno serta
 pemulihan fallback di Topaz tetap memerlukan build dan uji fisik berikutnya.

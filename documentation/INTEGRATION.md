@@ -52,6 +52,14 @@ komposisi Adreno bekerja atau latensi membaik. Build ARM64 serta uji fisik paket
 berikutnya tetap diperlukan. Wi-Fi, Bluetooth, modem, audio, kamera dan
 kompatibilitas aplikasi belum diaktifkan pada profil native oleh perubahan ini.
 
+Audit terakhir pada b68fa8c menemukan request BLKGETSIZE64 masih memakai
+konversi implisit ke parameter int ioctl musl. Regresi prototipe musl
+mereproduksi satu error overflow sebelum koreksi. Cast eksplisit dengan
+pemeriksaan lebar int 32 bit kemudian meluluskan 17 tes firmware dan delapan
+uji parser ASan/UBSan. Run native berikutnya menggantikan run revisi sebelumnya
+pada cabang yang sama agar kompilasi penuh yang sudah kedaluwarsa dibatalkan.
+Kegagalan awal serta log pengulangan dipertahankan pada bukti lokal.
+
 ## Boot native Topaz tertahan, 2 Januari 2027
 
 Percobaan fisik paket run 53263282219 menampilkan konsol kernel dengan pesan sync_state() pending. UI native belum tampil. Pengguna melaporkan endpoint CDC ACM 0525:a4a7 terdeteksi, tetapi permintaan logs, status dan report kehabisan tenggat. Pemeriksaan HELLO baca saja dari host dengan tenggat tiga detik juga gagal. Hasil boot fisik profil native ini PHYSICAL_DEVICE_TESTED dengan hasil gagal. Foto tidak memperlihatkan baris init yang lebih awal sehingga belum memastikan tahap terakhirnya.

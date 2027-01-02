@@ -93,6 +93,16 @@ class NativeGpuVendorTableTests(unittest.TestCase):
                                                           valid_metadata=metadata, slot=slot), slot=slot)
                     self.assertEqual(result.stdout, '0 128 linear /dev/sda1 2048\n')
 
+    def test_block_ioctl_compiles_with_musl_integer_request_prototype(self):
+        header = self.image.with_name('ioctl-prototype.h')
+        header.write_text('#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n#include <sys/ioctl.h>\n'
+                          'int orca_test_ioctl(int descriptor, int request, ...);\n'
+                          '#define ioctl orca_test_ioctl\n')
+        result = subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-pedantic',
+                                 '-include', header, '-fsyntax-only', SYSTEM / 'gpu-vendor-table.c'],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_legacy_headers_and_discontiguous_physical_extents(self):
         for minor in (0, 1, 2):
             result = self.inspect(metadata_fixture(header_minor=minor,

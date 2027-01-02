@@ -43,4 +43,8 @@ Untuk uji tanda tangan, OpenSSL dari PATH dapat dipakai jika menyediakan ML-DSA-
 
 [Pipeline native](../.github/workflows/native-platform.yml) memisahkan userspace, alat host, kernel dan emulasi. [Validasi umum](../.github/workflows/validate.yml) membangun OpenSSL privat lalu menjalankan lint dan uji unit. Kompilasi penuh serta emulasi berat dilakukan di CI. Retensi artefak satu hari dan tidak ada layanan berbayar yang ditambahkan.
 
+Run native terbaru pada cabang yang sama membatalkan run sebelumnya yang masih
+berjalan. Perilaku ini menghindari kompilasi penuh atas revisi yang sudah
+digantikan dan menghemat kuota runner.
+
 [Build](BUILD.md) menjelaskan keluaran serta cara memeriksanya. [Pengujian](TESTING.md) membedakan hasil host, kompilasi ARM64, emulasi dan perangkat fisik.
